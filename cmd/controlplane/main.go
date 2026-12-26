@@ -624,7 +624,7 @@ func readOptional(path string) (string, error) {
 	if path == "" {
 		return "", nil
 	}
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(path) // #nosec G304 -- arquivo passado na configuração da inicialização
 	return string(data), err
 }
 
@@ -708,7 +708,7 @@ func scanConfig(instance string) (provider.ScanConfig, error) {
 			return scan, fmt.Errorf("CP_SCAN_CA_DIR: %w", err)
 		}
 		for _, file := range files {
-			pem, err := os.ReadFile(file)
+			pem, err := os.ReadFile(file) // #nosec G304 -- certificado de CA passado na configuração
 			if err != nil {
 				return scan, fmt.Errorf("CP_SCAN_CA_DIR: %w", err)
 			}

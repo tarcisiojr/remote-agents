@@ -291,7 +291,7 @@ func wait(attempts int) time.Duration {
 			break
 		}
 	}
-	return d/2 + rand.N(d/2)
+	return d/2 + rand.N(d/2) // #nosec G404 -- jitter de reenvio, não é valor secreto
 }
 
 // reaches confere, na hora da entrega, se quem criou o webhook ainda pode

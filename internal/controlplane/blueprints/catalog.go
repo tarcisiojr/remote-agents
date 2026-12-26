@@ -29,7 +29,7 @@ type Catalog struct {
 // pasta não tem subpastas para caber num ConfigMap.
 func LoadCatalog(dir string) (Catalog, error) {
 	var c Catalog
-	org, err := os.ReadFile(filepath.Join(dir, orgContextFile))
+	org, err := os.ReadFile(filepath.Join(dir, orgContextFile)) // #nosec G304 -- caminho do catálogo de blueprints, não entrada do usuário
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return Catalog{}, fmt.Errorf("lendo as instruções da empresa: %w", err)
 	}
@@ -39,7 +39,7 @@ func LoadCatalog(dir string) (Catalog, error) {
 		return Catalog{}, fmt.Errorf("lendo o catálogo de blueprints: %w", err)
 	}
 	for _, path := range files {
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(path) // #nosec G304 -- caminho do catálogo de blueprints, não entrada do usuário
 		if err != nil {
 			return Catalog{}, fmt.Errorf("lendo o catálogo de blueprints: %w", err)
 		}

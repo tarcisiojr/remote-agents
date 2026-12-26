@@ -99,6 +99,8 @@ jobs:
       - run: make go-check TEST_DATABASE_URL='postgres://ra:ci@127.0.0.1:5432/remote_agents?sslmode=disable' 2>&1 | tee "$RUNNER_TEMP/testes.log"
       - if: failure()
         run: test ! -f "$RUNNER_TEMP/testes.log" || sh scripts/ci-failures.sh "Testes do Go" "$RUNNER_TEMP/testes.log"
+      # Análise estática de segurança (gosec). O control plane fica com cobertura total.
+      - run: make go-sast
 
   web:
     name: Web

@@ -16,6 +16,10 @@ export WEB_PORT
 # Cobertura mínima do código Go de produção, em %. Só sobe.
 GO_COVERAGE_MIN := 95
 
+# gosec: análise estática de segurança. Roda via `go run` (não imagem fixa),
+# porque precisa do mesmo toolchain do projeto para entender o código.
+GOSEC_VERSION := v2.31.0
+
 .PHONY: help
 help: ## Lista os alvos disponíveis
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -111,6 +115,19 @@ go-check: ## Formatação, vet e testes do Go (com race detector)
 	RA_TEST_DATABASE_URL="$(TEST_DATABASE_URL)" go test -race -covermode=atomic -coverpkg=./internal/... -coverprofile=coverage/go.out ./...
 	@# Sem o Postgres, o pgstore fica sem teste: a cobertura só avisa.
 	sh scripts/go-coverage.sh coverage/go.out $(GO_COVERAGE_MIN) $(if $(TEST_DATABASE_URL),,avisa)
+
+.PHONY: go-sast
+go-sast: ## Análise estática de segurança do control plane com o gosec
+	@# O internal/agentd e o internal/editorcli rodam dentro da sandbox e por
+	@# desenho executam comandos e leem arquivos (G204/G304): ficam de fora, e o
+	@# control plane — a fronteira entre pessoas e times — fica com cobertura total.
+	@# G104 (erro não tratado) é ruído de Close/Write best-effort; G101 (segredo no
+	@# código) é coberto pelo scan de segredos do gate e tem muito falso-positivo;
+	@# G505 (SHA-1) só acusa o import do TOTP (RFC 6238). Os poucos casos benignos
+	@# restantes levam // #nosec com a razão no próprio código.
+	go run github.com/securego/gosec/v2/cmd/gosec@$(GOSEC_VERSION) -quiet \
+		-exclude-dir=internal/agentd -exclude-dir=internal/editorcli -exclude-dir=examples \
+		-exclude=G104,G101,G505 ./...
 
 .PHONY: flaky
 flaky: ## Repete os testes em ordem sorteada e diz quais variam (SUITE=go|web|e2e ROUNDS=5 ARGS="-- ./internal/relay")
