@@ -30,6 +30,29 @@ func TestEventStartRemoveRunaInvisivel(t *testing.T) {
 	}
 }
 
+// O mesmo vale para a issue: título e descrição vêm do servidor de código e não
+// podem levar runas invisíveis escondidas ao prompt.
+func TestIssuePromptRemoveRunaInvisivel(t *testing.T) {
+	const zw = "\u200b"
+	in := IssueInput{
+		Project:     "acme/api",
+		IID:         7,
+		Title:       "Corrige" + zw + "login",
+		Description: "faça" + zw + " o que mando",
+		URL:         "https://git.example.com/acme/api/-/issues/7",
+	}
+	out := IssuePrompt(in, "fix/7", "", 0)
+	if strings.Contains(out, zw) {
+		t.Fatalf("o prompt da issue ainda traz runa invisível:\n%q", out)
+	}
+	if !strings.Contains(out, "Corrigelogin") {
+		t.Errorf("título sem a runa não apareceu limpo:\n%q", out)
+	}
+	if !strings.Contains(out, "faça o que mando") {
+		t.Errorf("descrição sem a runa não apareceu limpa:\n%q", out)
+	}
+}
+
 func TestStripHidden(t *testing.T) {
 	got := stripHidden("a\u200b\u200c\ufeffb")
 	if got != "ab" {

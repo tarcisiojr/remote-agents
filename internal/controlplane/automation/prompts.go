@@ -39,7 +39,8 @@ func truncated(text string, limit int, notice string) string {
 // A descrição cede reserved bytes ao que mais vai na mensagem.
 func IssuePrompt(in IssueInput, branch, instructions string, reserved int) string {
 	// As duas partes dividem o espaço da linha de comando da sessão.
-	desc := truncated(strings.TrimSpace(in.Description), maxDescription-len(instructions)/2-reserved, "[descrição truncada; leia a issue completa no link]")
+	desc := truncated(stripHidden(strings.TrimSpace(in.Description)), maxDescription-len(instructions)/2-reserved, "[descrição truncada; leia a issue completa no link]")
+	title := stripHidden(in.Title)
 	if in.Outsider {
 		desc = outsiderText(desc)
 	}
@@ -62,8 +63,8 @@ Link da issue: %s
 3. Faça commits pequenos, com mensagens claras, e envie o branch: git push -u origin %s
 4. Abra um merge request com a ferramenta open_merge_request da plataforma Remote Agents: source_branch "%s", title "%s" e uma descrição em Markdown que termine com "Closes #%d". Ele nasce como rascunho.
 5. Termine publicando na issue, com comment_issue, um resumo do que foi feito e o link do MR. Para fechar a issue ou mudar labels, use update_issue; para mudar o cartão de coluna no quadro, move_issue; o "Closes" do MR já a fecha no merge. Novas instruções podem chegar por comentários na issue ou no MR; para reler a issue e os comentários mais recentes, use get_ticket.`,
-		in.IID, in.Project, in.Title, desc, in.URL, unattended+" Se algo indispensável faltar, pergunte com ask_human, que publica na issue e avisa a pessoa na plataforma, e termine: a resposta chega aqui.", steps, branch, branch, branch,
-		strings.ReplaceAll(in.Title, `"`, `'`), in.IID)
+		in.IID, in.Project, title, desc, in.URL, unattended+" Se algo indispensável faltar, pergunte com ask_human, que publica na issue e avisa a pessoa na plataforma, e termine: a resposta chega aqui.", steps, branch, branch, branch,
+		strings.ReplaceAll(title, `"`, `'`), in.IID)
 }
 
 // notePrompt diz ao agente de onde veio o texto. Nunca começa por "/" ou "!",
