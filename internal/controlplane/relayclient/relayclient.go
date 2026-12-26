@@ -345,7 +345,7 @@ const watchReadLimit = 1 << 20
 func (c *Client) dial(ctx context.Context, path string, query url.Values) (*websocket.Conn, *http.Response, error) {
 	u := *c.base
 	u.Scheme = strings.Replace(u.Scheme, "http", "ws", 1)
-	u = *u.JoinPath(path) // #nosec G125 -- path é rota interna constante, não entrada do usuário
+	u = *u.JoinPath(path) // #nosec G125 -- rota interna control plane→relay; os segmentos são IDs já escapados, não entrada do usuário
 	u.RawQuery = query.Encode()
 	header := http.Header{"Authorization": {"Bearer " + c.token}}
 	logging.Propagate(ctx, header)
