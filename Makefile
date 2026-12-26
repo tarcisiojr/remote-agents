@@ -17,8 +17,11 @@ export WEB_PORT
 GO_COVERAGE_MIN := 95
 
 # gosec: análise estática de segurança. Roda via `go run` (não imagem fixa),
-# porque precisa do mesmo toolchain do projeto para entender o código.
+# porque precisa do mesmo toolchain do projeto para entender o código. O gosec é
+# compilado COM o Go do projeto (GO_TOOLCHAIN), senão um binário feito com um Go
+# mais antigo não type-checa o código e a análise fica vazia.
 GOSEC_VERSION := v2.31.0
+GO_TOOLCHAIN  := go$(shell awk '/^go /{print $$2; exit}' go.mod)
 
 .PHONY: help
 help: ## Lista os alvos disponíveis
@@ -123,11 +126,13 @@ go-sast: ## Análise estática de segurança do control plane com o gosec
 	@# control plane — a fronteira entre pessoas e times — fica com cobertura total.
 	@# G104 (erro não tratado) é ruído de Close/Write best-effort; G101 (segredo no
 	@# código) é coberto pelo scan de segredos do gate e tem muito falso-positivo;
-	@# G505 (SHA-1) só acusa o import do TOTP (RFC 6238). Os poucos casos benignos
-	@# restantes levam // #nosec com a razão no próprio código.
-	go run github.com/securego/gosec/v2/cmd/gosec@$(GOSEC_VERSION) -quiet \
+	@# G505 (SHA-1) só acusa o import do TOTP (RFC 6238); G115 (overflow) acusa
+	@# conversões de tamanho já limitadas; G703 duplica o G304 por taint. As regras
+	@# de SSRF, XSS, redirect, cookie e slice ficam ativas; os casos benignos levam
+	@# // #nosec com a razão no próprio código.
+	GOTOOLCHAIN=$(GO_TOOLCHAIN) go run github.com/securego/gosec/v2/cmd/gosec@$(GOSEC_VERSION) -quiet \
 		-exclude-dir=internal/agentd -exclude-dir=internal/editorcli -exclude-dir=examples \
-		-exclude=G104,G101,G505 ./...
+		-exclude=G104,G101,G505,G115,G703 ./...
 
 .PHONY: flaky
 flaky: ## Repete os testes em ordem sorteada e diz quais variam (SUITE=go|web|e2e ROUNDS=5 ARGS="-- ./internal/relay")

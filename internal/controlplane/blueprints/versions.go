@@ -682,7 +682,7 @@ func (s *Service) pruneImages(ctx context.Context, versions []cp.BlueprintVersio
 func (s *Service) discard(ctx context.Context, images ...string) {
 	for i, err := range s.sandboxes.Images().Discard(ctx, images) {
 		if err != nil && !errors.Is(err, provider.ErrInUse) {
-			s.log.WarnContext(ctx, "imagem não removida", "imagem", images[i], "erro", err)
+			s.log.WarnContext(ctx, "imagem não removida", "imagem", images[i], "erro", err) // #nosec G602 -- Discard devolve sempre len(images) erros (contrato)
 		}
 	}
 }

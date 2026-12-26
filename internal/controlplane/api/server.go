@@ -316,7 +316,7 @@ func (s *Server) Allowed(action cp.Action, next http.HandlerFunc) http.HandlerFu
 
 // setCookie grava um dos cookies de webcookie.
 func (s *Server) setCookie(w http.ResponseWriter, name, value string, maxAge time.Duration) {
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure segue CP_SECURE_COOKIES (HTTPS em produção); HttpOnly sempre, SameSite Lax, prefixo __Host- quando seguro
 		Name: webcookie.Name(name, s.cfg.SecureCookies), Value: value, Path: "/", HttpOnly: true, Secure: s.cfg.SecureCookies,
 		SameSite: http.SameSiteLaxMode, MaxAge: int(maxAge.Seconds()),
 	})
@@ -347,7 +347,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	state, nonce := ids.Hex(32), ids.Hex(32)
 	s.setCookie(w, webcookie.OAuth, state+"."+nonce+"."+id, 10*time.Minute)
-	http.Redirect(w, r, authn.AuthCodeURL(state, nonce, groups), http.StatusFound)
+	http.Redirect(w, r, authn.AuthCodeURL(state, nonce, groups), http.StatusFound) // #nosec G710 -- URL de autorização do IdP configurado, não entrada do usuário
 }
 
 func (s *Server) handleCallback(w http.ResponseWriter, r *http.Request) {

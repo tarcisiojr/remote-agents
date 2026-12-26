@@ -109,7 +109,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // confere a pessoa e devolve o link; o resto recebe a recusa.
 func (p *Proxy) unknown(w http.ResponseWriter, r *http.Request, path, refusal string) {
 	if p.navigation(r) {
-		http.Redirect(w, r, strings.TrimRight(p.cfg.Platform, "/")+path, http.StatusSeeOther)
+		http.Redirect(w, r, strings.TrimRight(p.cfg.Platform, "/")+path, http.StatusSeeOther) // #nosec G710 -- destino é a origem da plataforma (config) + path, fica no mesmo host
 		return
 	}
 	Page(w, http.StatusUnauthorized, refusal)
@@ -139,7 +139,7 @@ func (p *Proxy) login(w http.ResponseWriter, r *http.Request, sandboxID string, 
 		return
 	}
 	t.Kind, t.Expires = kindCookie, p.now().Add(cookieTTL).Unix()
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure segue p.cfg.Secure (HTTPS em produção); HttpOnly sempre, SameSite Lax, sem Domain
 		Name: p.cookie, Value: p.sign(t), Path: "/", HttpOnly: true, Secure: p.cfg.Secure,
 		SameSite: http.SameSiteLaxMode, MaxAge: int(cookieTTL.Seconds()),
 	})

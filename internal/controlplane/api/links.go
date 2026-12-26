@@ -55,7 +55,7 @@ func (s *Server) handleChanges(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(data)
+	_, _ = w.Write(data) // #nosec G705 -- resposta JSON (Content-Type application/json + nosniff global), não HTML
 }
 
 type linkInput struct {

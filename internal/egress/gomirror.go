@@ -51,7 +51,7 @@ func (p *Proxy) handleGo(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "caminho de módulo inválido", http.StatusBadRequest)
 		return
 	}
-	resp, err := p.goClient.Do(out)
+	resp, err := p.goClient.Do(out) // #nosec G704 -- este é o proxy de egress; o dialer do cliente valida o destino (netguard)
 	if inside, ok := errors.AsType[*addressError](err); ok {
 		p.denyAddress(w, r, v, inside)
 		return
