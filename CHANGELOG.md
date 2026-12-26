@@ -4,6 +4,16 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+### Segurança
+
+- **Política de segurança** ([SECURITY.md](SECURITY.md)): como relatar uma falha em particular, pelo aviso privado do GitHub, as versões atendidas e o escopo.
+- **Análise estática de segurança (gosec)** no CI, com cobertura total do control plane — a fronteira entre pessoas e times.
+- **HSTS** na interface web.
+
+### Corrigido
+
+- **Runas invisíveis** no título e no corpo de um evento de automação sem playbook já não chegam escondidas ao prompt do agente, como já acontecia nos outros caminhos.
+
 ## [0.13.0] - 2026-12-26
 
 Dá para ver, editar, commitar e enviar o código pelo navegador, sem instalar nada.
