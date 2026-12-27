@@ -15,7 +15,7 @@ Endurecimento de segurança e documentação em dia. Não há migração do banc
 ### Segurança
 
 - **Política de segurança** ([SECURITY.md](SECURITY.md)): como relatar uma falha em particular, pelo aviso privado do GitHub, as versões atendidas e o escopo.
-- **Análise estática de segurança (gosec)** no CI, com cobertura total do control plane — a fronteira entre pessoas e times.
+- **Análise estática de segurança (gosec)** no CI, em todo o control plane — a fronteira entre pessoas e times.
 - **HSTS** na interface web: quem já a abriu por HTTPS não volta ao HTTP nesse endereço. Vale por um ano e não alcança os subdomínios.
 
 ### Mudado
@@ -25,7 +25,7 @@ Endurecimento de segurança e documentação em dia. Não há migração do banc
 
 ### Corrigido
 
-- **Runas invisíveis** no título e no corpo de um evento de automação sem playbook já não chegam escondidas ao prompt do agente, como já acontecia nos outros caminhos.
+- **Runas invisíveis** já não chegam escondidas ao agente pelo título e pelo texto de uma issue, por um comentário nela ou no MR, nem por um evento de ferramenta sem playbook.
 
 ## [0.13.0] - 2026-12-26
 

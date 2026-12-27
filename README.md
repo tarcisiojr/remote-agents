@@ -22,7 +22,7 @@ Run coding agents in isolated remote environments and operate them from the brow
 - **Autonomous agents.** Label an issue and an agent implements it and opens the merge request. Comments on the issue or on the merge request continue the work. Grafana, Datadog and any tool with webhooks can also start tasks.
 - **Code review and split tasks.** An agent reviews merge and pull requests without being able to publish code. A large task can be split among several agents, and a final step combines the parts.
 - **Edit the code yourself.** Open the sandbox in a browser editor or, over SSH, in the editor on your machine. Both are off by default.
-- **Share a session.** Let teammates watch live, suggest text or, if the organization allows it, take control for a few minutes. You can also talk to the agent through Slack or Google Chat.
+- **Share a session.** Let teammates watch live, suggest text or, if the organization allows it, take control for a limited time. You can also talk to the agent through Slack or Google Chat.
 - **Shared instructions and tools.** Profiles, skills, playbooks and MCP servers for the organization, the team and each person. MCP credentials stay outside the sandbox.
 - **Teams, policies and budget.** Security rules that teams can only tighten, usage and estimated cost, monthly budgets and an audit log you can export.
 - **Flexible login.** Single sign-on (OIDC), email and password with a second factor, Google or other providers, with accounts and groups managed through SCIM.

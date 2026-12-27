@@ -22,7 +22,7 @@ Rode agentes de código em ambientes remotos isolados e opere-os pelo navegador.
 - **Agentes autônomos.** Ponha uma label na issue, e um agente a implementa e abre o MR. Comentários na issue ou no MR continuam o trabalho. Grafana, Datadog e qualquer ferramenta com webhook também podem iniciar tarefas.
 - **Revisão de código e tarefas divididas.** Um agente revisa MRs e PRs sem poder publicar código. Uma tarefa grande pode ser dividida entre vários agentes, e uma etapa final junta as partes.
 - **Edite você também.** Abra a sandbox num editor no navegador ou, por SSH, no editor da sua máquina. Os dois vêm desligados.
-- **Compartilhe uma sessão.** Outras pessoas acompanham ao vivo, sugerem um texto ou, se a organização deixar, assumem o controle por alguns minutos. Também dá para conversar com o agente pelo Slack ou pelo Google Chat.
+- **Compartilhe uma sessão.** Outras pessoas acompanham ao vivo, sugerem um texto ou, se a organização deixar, assumem o controle por tempo limitado. Também dá para conversar com o agente pelo Slack ou pelo Google Chat.
 - **Instruções e ferramentas em comum.** Perfis, skills, playbooks e servidores MCP da organização, do time e de cada pessoa. As credenciais dos servidores MCP não entram na sandbox.
 - **Times, políticas e orçamento.** Regras de segurança que o time só pode restringir, uso e custo estimado, orçamento mensal e auditoria que pode ser exportada.
 - **Login flexível.** SSO (OIDC), e-mail e senha com segundo fator, Google ou outros provedores, com contas e grupos gerenciados por SCIM.
