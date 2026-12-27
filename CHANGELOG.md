@@ -4,6 +4,10 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+## [0.14.0] - 2026-12-27
+
+Login dos agentes em armazenamento de rede, para a mesma pessoa ter sandboxes em vários nós, e a Nova sessão só com os agentes que a sandbox tem. Não há migração do banco.
+
 ### Mudado
 
 - **A Nova sessão não oferece mais um agente que a sandbox não tem.** Ele aparece desabilitado, com o motivo: a sandbox é anterior a ele, e basta criar uma nova, ou a instalação não o tem, e é preciso falar com quem administra. Se o padrão falta, o primeiro disponível já vem escolhido. As sandboxes criadas antes desta versão não informam os agentes: nelas a oferta continua como era.
@@ -511,7 +515,8 @@ A primeira versão. A plataforma funciona no ambiente local e no Kubernetes, mas
 
 - Uma sandbox com mais de 30 dias deixava de conectar para sempre, no Docker e no Kubernetes. Agora ela continua conectada, e as que já tinham parado voltam ao retomar.
 
-[Não lançado]: https://github.com/tarcisiojr/remote-agents/compare/v0.13.2...main
+[Não lançado]: https://github.com/tarcisiojr/remote-agents/compare/v0.14.0...main
+[0.14.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.13.2...v0.14.0
 [0.13.2]: https://github.com/tarcisiojr/remote-agents/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/tarcisiojr/remote-agents/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.12.0...v0.13.0
