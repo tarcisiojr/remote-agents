@@ -16,6 +16,11 @@ nodes:
 Y
 KIND_CONFIG="$DIR/kind.yaml"
 create_cluster
+if [ "$(kubectl get nodes -o name | wc -l)" -lt 2 ]; then
+  echo "O cluster $CLUSTER é de antes do segundo nó. Apague-o e rode de novo: kind delete cluster --name $CLUSTER" >&2
+  KEEP=1 # quem o apaga é quem o guardou
+  exit 1
+fi
 kind load docker-image --name "$CLUSTER" remote-agents/sandbox:dev remote-agents/web:dev remote-agents/web-editor:dev \
   remote-agents/agent-claude:dev remote-agents/agent-opencode:dev \
   remote-agents-relay:latest remote-agents-egress:latest remote-agents-controlplane:latest
