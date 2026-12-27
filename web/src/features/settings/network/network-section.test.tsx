@@ -248,3 +248,11 @@ it("encerra a liberação de um time", async () => {
   await user.click(await screen.findByRole("button", { name: "Encerrar" }))
   await waitFor(() => expect(api.revokeTeamHost).toHaveBeenCalledWith("team-web", "b.com"))
 })
+
+it("desligar um destino da instalação avisa, como ligar", async () => {
+  renderWithQuery(<NetworkSection />)
+  await userEvent.click(await screen.findByRole("switch", { name: "Permitir pypi.org" }))
+  await waitFor(() =>
+    expect(toast.success).toHaveBeenCalledWith("pypi.org desligado", { description: expect.any(String) })
+  )
+})

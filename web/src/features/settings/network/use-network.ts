@@ -24,11 +24,14 @@ export function useAllowHost(onDone?: () => void) {
 }
 
 /** Remove um destino liberado na tela, ou desliga um da instalação. */
-export function useRemoveHost() {
+export function useRemoveHost(onDone?: () => void) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (host: string) => api.removeNetworkHost(host),
-    onSuccess: () => refreshNetwork(queryClient),
+    onSuccess: () => {
+      onDone?.()
+      return refreshNetwork(queryClient)
+    },
     onError: toastError("Não foi possível mudar o destino"),
   })
 }

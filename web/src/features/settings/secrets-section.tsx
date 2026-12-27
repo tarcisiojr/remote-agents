@@ -16,6 +16,7 @@ export function SecretsSection({ initialName = "" }: { initialName?: string }) {
   const queryClient = useQueryClient()
   // Quem chega com o nome de uma variável que o agente pediu já encontra o formulário aberto.
   const [adding, setAdding] = useState(initialName !== "")
+  const [asked, setAsked] = useState(initialName)
   // Fechado o formulário, o foco volta para o botão que o abriu.
   const [closed, setClosed] = useState(false)
   const close = () => {
@@ -57,9 +58,14 @@ export function SecretsSection({ initialName = "" }: { initialName?: string }) {
         {adding && (
           <div onKeyDown={(e) => e.key === "Escape" && close()}>
             <NewVariableForm
-              autoFocus={!initialName}
-              initialName={initialName}
-              onSave={(v) => save(v).then(close)}
+              autoFocus={!asked}
+              initialName={asked}
+              onSave={(v) =>
+                save(v).then(() => {
+                  setAsked("")
+                  close()
+                })
+              }
               onCancel={close}
             />
           </div>

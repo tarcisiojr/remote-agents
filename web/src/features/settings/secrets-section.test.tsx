@@ -121,3 +121,12 @@ it("guarda e remove uma que vale num repositório só", async () => {
   await waitFor(() => expect(api.deleteVariable).toHaveBeenCalledWith("var-1"))
   expect(api.deleteSecret).not.toHaveBeenCalled()
 })
+
+it("depois de salvar a variável que o agente pediu, a próxima começa vazia", async () => {
+  renderWithQuery(<SecretsSection initialName="API_KEY" />)
+  expect(screen.getByLabelText("Nome")).toHaveValue("API_KEY")
+  await userEvent.type(screen.getByLabelText("Valor"), "segredo{Enter}")
+  await userEvent.click(await screen.findByRole("button", { name: "Nova variável" }))
+  expect(screen.getByLabelText("Nome")).toHaveValue("")
+  expect(screen.getByLabelText("Nome")).toHaveFocus()
+})

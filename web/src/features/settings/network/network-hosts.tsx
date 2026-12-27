@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { PlusIcon, UploadIcon } from "lucide-react"
+import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
@@ -155,7 +156,9 @@ function origin(host: NetworkHost): string {
 
 function InstallationToggle({ host }: { host: NetworkHost }) {
   const allow = useAllowHost()
-  const remove = useRemoveHost()
+  const remove = useRemoveHost(() =>
+    toast.success(`${host.host} desligado`, { description: "As sandboxes deixam de alcançá-lo em até 15 segundos." })
+  )
   const pending = allow.isPending || remove.isPending
   return (
     <Switch
