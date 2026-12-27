@@ -102,7 +102,7 @@ it("não oferece desligar quando a organização exige", async () => {
 it("avisa quando não consegue ler, e tenta de novo", async () => {
   api.getSecondFactor.mockRejectedValueOnce(new Error("fora do ar"))
   renderWithQuery(<SecondFactorBlock access={{ tokens: false, chats: false }} />)
-  expect(await screen.findByText("fora do ar")).toBeTruthy()
+  expect(await screen.findByText("Não foi possível carregar o segundo fator: fora do ar")).toBeTruthy()
   await click("Tentar de novo")
   expect(await screen.findByText("Desligado")).toBeTruthy()
 })

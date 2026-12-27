@@ -12,6 +12,7 @@ import { toastError } from "@/lib/toast-error"
 import { useAgentLogins } from "./agent-login-notice"
 import { ConfirmDeleteButton } from "./confirm-delete-button"
 import { LoadError } from "./load-error"
+import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock, SettingsSection } from "./settings-section"
 
 const STATES = {
@@ -86,7 +87,7 @@ export function AgentLoginsSection() {
               pode estar desatualizado.
             </p>
           )}
-          <ul className="flex flex-col divide-y divide-border border-y border-border">
+          <SettingsList>
             {data.items.map((l) => (
               <LoginRow key={l.agent} login={l}>
                 {l.state === "asked" && !l.odd && (
@@ -101,14 +102,14 @@ export function AgentLoginsSection() {
                     title={`Apagar o login do ${l.name}?`}
                     description={ERASED}
                     confirmLabel="Apagar o login"
-                    className={denies(l) ? "" : "-ml-2"}
+                    className=""
                     disabled={busy}
                     onConfirm={() => erase.mutate(l)}
                   />
                 )}
               </LoginRow>
             ))}
-          </ul>
+          </SettingsList>
           <p className="max-w-[65ch] text-sm text-pretty text-muted-foreground">
             A plataforma lê o id que o agente guarda junto do login, e só quando uma sandbox liga. Ela não confere o
             token com o provedor: trocar só o token, e manter o id, passa sem aviso.
@@ -126,10 +127,12 @@ function LoginRow({ login, children }: { login: AgentLogin; children: ReactNode 
   const { icon: Icon, className, text } = STATES[login.state]
   const asked = login.state === "asked"
   const when = asked ? login.askedAt : login.seenAt
+  // A resposta a uma pergunta fica logo abaixo dela; fora isso, a ação vai à direita, como nas outras listas.
+  const answer = <div className="flex flex-wrap items-center gap-2 empty:hidden">{children}</div>
   return (
-    <li className="flex gap-3 py-3">
+    <li className="flex flex-wrap gap-3 py-3">
       <Icon aria-hidden className={`mt-0.5 size-4 shrink-0 ${className}`} />
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
+      <div className="flex min-w-0 flex-1 basis-60 flex-col gap-2">
         <div className="flex flex-col gap-0.5">
           <h4 className="text-sm font-medium">{login.name}</h4>
           <p className="max-w-[65ch] text-sm text-pretty text-muted-foreground">
@@ -157,8 +160,9 @@ function LoginRow({ login, children }: { login: AgentLogin; children: ReactNode 
             Se você não trocou de conta, um agente pode ter trocado: suspenda as sandboxes ligadas que não reconhece.
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-2 empty:hidden">{children}</div>
+        {asked && answer}
       </div>
+      {!asked && answer}
     </li>
   )
 }

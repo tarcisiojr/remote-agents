@@ -10,6 +10,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { ConfirmDeleteButton } from "@/features/settings/confirm-delete-button"
 import { toastError } from "@/lib/toast-error"
 import { PLATFORM_CA, validateVariableName } from "./variable-name"
+import { SettingsList } from "@/features/settings/settings-list"
 
 export interface VariableItem {
   /** Vazio na variável da pessoa que vale em todos os repositórios: o nome a identifica. */
@@ -47,7 +48,7 @@ export function VariableList({
   canSave?: boolean
 }) {
   return (
-    <ul aria-label={label} className="flex max-w-2xl flex-col divide-y divide-border border-y border-border">
+    <SettingsList aria-label={label}>
       {items.map((item) => (
         <VariableRow
           key={`${item.repo} ${item.name}`}
@@ -58,7 +59,7 @@ export function VariableList({
           onRemove={onRemove}
         />
       ))}
-    </ul>
+    </SettingsList>
   )
 }
 
@@ -236,7 +237,7 @@ export function NewVariableForm({
   })
   return (
     <form
-      className="flex max-w-2xl flex-col gap-4"
+      className="flex max-w-xl flex-col gap-4 pb-3"
       onSubmit={(e) => {
         e.preventDefault()
         if (name && value && !nameError && !save.isPending) save.mutate()
@@ -295,6 +296,7 @@ export function NewVariableForm({
       <div className="flex gap-2">
         <Button
           type="submit"
+          size="sm"
           className="pointer-coarse:h-11"
           disabled={!name || !value || !!nameError || save.isPending}
         >
@@ -302,7 +304,7 @@ export function NewVariableForm({
           Salvar
         </Button>
         {onCancel && (
-          <Button type="button" variant="ghost" className="pointer-coarse:h-11" onClick={onCancel}>
+          <Button type="button" size="sm" variant="ghost" className="pointer-coarse:h-11" onClick={onCancel}>
             Cancelar
           </Button>
         )}

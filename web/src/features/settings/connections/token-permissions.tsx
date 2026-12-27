@@ -8,6 +8,7 @@ import { queryKeys } from "@/lib/query-keys"
 import type { ScmProvider } from "@/lib/scm"
 import { cn } from "@/lib/utils"
 import { LoadError } from "../load-error"
+import { SettingsList } from "../settings-list"
 
 /** O que cada permissão deixa o agente fazer, nas palavras de cada servidor. */
 const ACTIONS: Record<ScmProvider, Partial<Record<TokenPermissionKey, string>>> = {
@@ -72,11 +73,11 @@ export function TokenPermissions({ connection: { id, teamId, provider, auth } }:
       {report.isPending && <Skeleton className="h-40 w-full" />}
       {report.isError && <LoadError what="as permissões" error={report.error} onRetry={() => void report.refetch()} />}
       {report.data && (
-        <ul className="flex flex-col divide-y divide-border border-y border-border">
+        <SettingsList>
           {report.data.permissions.map((p) => (
             <PermissionRow key={p.key} action={ACTIONS[provider][p.key] ?? p.key} permission={p} />
           ))}
-        </ul>
+        </SettingsList>
       )}
       {!!report.data?.unchecked && (
         <p className="max-w-[65ch] text-sm text-muted-foreground">

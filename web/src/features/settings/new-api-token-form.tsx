@@ -10,8 +10,10 @@ import { useMe } from "@/features/auth/auth-gate"
 import { api, type ApiTokenPolicy, type CreatedApiToken } from "@/lib/api"
 import { scopeResources, toScopes, validityOptions, type ScopeLevel, type ScopeResource } from "@/lib/api-tokens"
 import type { TokenDraft } from "./duplicate/drafts"
+import { helpId, SettingRow, SettingsList } from "./settings-list"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
+import { OptionSelect } from "@/components/option-select"
 
 const DEFAULT_DAYS = 30
 const LEVELS: { value: ScopeLevel; label: string }[] = [
@@ -90,7 +92,7 @@ export function NewApiTokenForm({ policy, copy, onCancel, onCreated }: NewApiTok
             Escolha só o que o script usa. Com “Ver e alterar” em sandboxes, gatilhos, tarefas agendadas ou blueprints,
             ele faz agentes agirem com as suas contas e variáveis.
           </FieldDescription>
-          <div className="flex flex-col divide-y divide-border border-y border-border">
+          <SettingsList>
             {resources.map((r) => (
               <ScopeField
                 key={r.id}
@@ -99,7 +101,7 @@ export function NewApiTokenForm({ policy, copy, onCancel, onCreated }: NewApiTok
                 onChange={(level) => setLevels({ ...levels, [r.id]: level })}
               />
             ))}
-          </div>
+          </SettingsList>
         </FieldSet>
         <div className="flex gap-2">
           <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={!ready || create.isPending}>
@@ -127,29 +129,14 @@ function ScopeField({ resource, value, onChange }: ScopeFieldProps) {
     ? LEVELS
     : LEVELS.slice(0, 2).map((l) => (l.value === "read" && resource.verb ? { ...l, label: resource.verb } : l))
   return (
-    <div className="flex items-center gap-3 py-2">
-      <div className="min-w-0 flex-1">
-        <label htmlFor={id} className="text-sm font-medium">
-          {resource.label}
-        </label>
-        <p id={`${id}-hint`} className="text-xs text-pretty text-muted-foreground">
-          {resource.hint}
-        </p>
-      </div>
-      <Select items={levels} value={value} onValueChange={(v) => v && onChange(v as ScopeLevel)}>
-        <SelectTrigger id={id} size="sm" aria-describedby={`${id}-hint`} className="w-36 shrink-0 pointer-coarse:h-11">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectGroup>
-            {levels.map((l) => (
-              <SelectItem key={l.value} value={l.value}>
-                {l.label}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
-    </div>
+    <SettingRow label={resource.label} htmlFor={id} help={resource.hint}>
+      <OptionSelect
+        id={id}
+        describedBy={helpId(id)}
+        options={levels}
+        value={value}
+        onChange={(level) => onChange(level as ScopeLevel)}
+      />
+    </SettingRow>
   )
 }

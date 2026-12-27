@@ -9,6 +9,7 @@ import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import { ConfirmDeleteButton } from "./confirm-delete-button"
 import { DuplicateButton } from "./duplicate/row-menu"
+import { SettingsList } from "./settings-list"
 
 /** Tokens de API com o que cada um pode; `showOwner` diz de quem é. */
 export function ApiTokenList({
@@ -31,7 +32,7 @@ export function ApiTokenList({
     onError: toastError("Não foi possível revogar"),
   })
   return (
-    <ul className="flex flex-col divide-y divide-border border-y border-border">
+    <SettingsList>
       {tokens.map((t) => (
         <TokenRow
           key={t.id}
@@ -42,7 +43,7 @@ export function ApiTokenList({
           onDuplicate={onDuplicate && ((from) => onDuplicate(t, from))}
         />
       ))}
-    </ul>
+    </SettingsList>
   )
 }
 

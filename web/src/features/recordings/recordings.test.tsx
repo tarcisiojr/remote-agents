@@ -142,5 +142,5 @@ it("apaga depois de confirmar", async () => {
   api.listRecordings.mockResolvedValue([])
   await userEvent.click(await screen.findByRole("button", { name: "Apagar" }))
   expect(api.deleteRecording).toHaveBeenCalledWith("rec-1")
-  expect(await screen.findByText("Nenhuma gravação")).toBeTruthy()
+  expect(await screen.findByText(/^Nenhuma gravação/)).toBeTruthy()
 })

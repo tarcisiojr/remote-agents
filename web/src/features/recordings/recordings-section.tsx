@@ -1,11 +1,10 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowLeftIcon, VideoIcon, DownloadIcon, PlayIcon } from "lucide-react"
+import { ArrowLeftIcon, DownloadIcon, PlayIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
 import { api, type Recording } from "@/lib/api"
 import { formatUntil } from "@/lib/duration"
@@ -15,6 +14,7 @@ import { toastError } from "@/lib/toast-error"
 import { cn } from "@/lib/utils"
 import { ConfirmDeleteButton } from "../settings/confirm-delete-button"
 import { LoadError } from "../settings/load-error"
+import { SettingsList } from "@/features/settings/settings-list"
 import { SettingsSection } from "../settings/settings-section"
 
 // Traz o terminal (xterm), que é grande: só ao abrir uma gravação.
@@ -65,21 +65,13 @@ export function RecordingsSection() {
           {list.isError && <LoadError what="as gravações" error={list.error} onRetry={() => void list.refetch()} />}
           {list.isPending && <Skeleton className="h-24 w-full" />}
           {list.data?.length === 0 && (
-            <Empty className="border border-dashed border-border">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <VideoIcon />
-                </EmptyMedia>
-                <EmptyTitle>Nenhuma gravação</EmptyTitle>
-                <EmptyDescription>
-                  Com uma sessão aberta, use Gravar no cabeçalho. O botão aparece se a sua organização e o seu time
-                  deixam gravar.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
+            <p className="max-w-[65ch] text-sm text-muted-foreground">
+              Nenhuma gravação. Com uma sessão aberta, use Gravar no cabeçalho. O botão aparece se a sua organização e o
+              seu time deixam gravar.
+            </p>
           )}
           {!!list.data?.length && (
-            <ul className="flex flex-col divide-y divide-border border-y border-border">
+            <SettingsList>
               {list.data.map((r) => (
                 <RecordingRow
                   key={r.id}
@@ -90,7 +82,7 @@ export function RecordingsSection() {
                   onDelete={() => remove.mutate(r)}
                 />
               ))}
-            </ul>
+            </SettingsList>
           )}
         </>
       )}
@@ -180,7 +172,7 @@ function DeleteButton({
   return (
     <ConfirmDeleteButton
       label={`Apagar a gravação ${nameOf(r)}`}
-      title="Apagar a gravação?"
+      title={`Apagar a gravação ${nameOf(r)}?`}
       description={`${r.recording ? "A sessão deixa de ser gravada, e o" : "O"} que foi gravado some, sem volta. O que você já baixou continua com você.`}
       confirmLabel="Apagar"
       className=""

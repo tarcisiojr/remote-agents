@@ -18,6 +18,7 @@ import { hostOf, type ScmProvider } from "@/lib/scm"
 import { toastError } from "@/lib/toast-error"
 import { LoadError } from "../load-error"
 import { ConfirmIdentity } from "./confirm-identity"
+import { SettingsList } from "../settings-list"
 
 /** A partir de quantos repositórios a lista ganha um filtro. */
 const FILTER_FROM = 8
@@ -196,7 +197,7 @@ function RepoChecklist({ id, installing }: { id: string; installing: Installing 
           onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
         />
       )}
-      <ul className="flex max-h-72 flex-col divide-y divide-border overflow-y-auto border-y border-border">
+      <SettingsList className="max-h-72 overflow-y-auto">
         {shown.map((path) => (
           <li key={path}>
             <label
@@ -209,7 +210,7 @@ function RepoChecklist({ id, installing }: { id: string; installing: Installing 
           </li>
         ))}
         {shown.length === 0 && <li className="px-1 py-2 text-sm text-muted-foreground">Nenhum com este nome.</li>}
-      </ul>
+      </SettingsList>
       <p aria-live="polite" className="text-sm text-muted-foreground">
         {selected.length === 0
           ? "Escolha pelo menos um."

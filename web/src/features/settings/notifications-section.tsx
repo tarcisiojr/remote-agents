@@ -14,6 +14,8 @@ import { toastError } from "@/lib/toast-error"
 import { ChatAccountsBlock } from "./chat-accounts-block"
 import { LoadError } from "./load-error"
 import { SettingsGroupBlock, SettingsSection } from "./settings-section"
+import { SettingsItem, SettingsList } from "./settings-list"
+import { ConfirmDeleteButton } from "./confirm-delete-button"
 
 /** Onde a pessoa recebe os avisos da plataforma, fora dela. */
 export function NotificationsSection() {
@@ -33,7 +35,10 @@ export function NotificationsSection() {
   })
   const disconnect = useMutation({
     mutationFn: () => api.disconnectGoogleChat(),
-    onSuccess: refresh,
+    onSuccess: async () => {
+      await refresh()
+      toast.success("Avisos desligados")
+    },
     onError: toastError("Não foi possível desligar os avisos"),
   })
 
@@ -49,25 +54,31 @@ export function NotificationsSection() {
           <p className="max-w-[65ch] text-sm text-muted-foreground">
             Só avisos, sem resposta: também quando um agente abre um MR ou PR para revisão ou uma tarefa autônoma falha.
           </p>
-          {status.isPending && <Skeleton className="h-8 w-64" />}
+          {status.isPending && <Skeleton className="h-16 w-full" />}
           {status.isError && <LoadError what="os avisos" error={status.error} onRetry={() => void status.refetch()} />}
           {status.data?.googleChat ? (
-            <div className="flex flex-wrap items-center gap-3 text-sm">
-              <span className="flex min-w-0 items-start gap-2">
-                <CheckCircle2Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
-                <span>Os avisos chegam no seu espaço do Google Chat.</span>
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                className="pointer-coarse:h-11"
-                onClick={() => disconnect.mutate()}
-                disabled={disconnect.isPending}
+            <SettingsList>
+              <SettingsItem
+                actions={
+                  <ConfirmDeleteButton
+                    label="Desligar os avisos do espaço"
+                    text="Desligar"
+                    icon={<BellOffIcon data-icon="inline-start" />}
+                    className=""
+                    title="Desligar os avisos do espaço?"
+                    description="O endereço do webhook é apagado do cofre. Para ligar de novo, será preciso colá-lo outra vez."
+                    confirmLabel="Desligar"
+                    disabled={disconnect.isPending}
+                    onConfirm={() => disconnect.mutate()}
+                  />
+                }
               >
-                <BellOffIcon data-icon="inline-start" />
-                Desligar
-              </Button>
-            </div>
+                <span className="flex items-start gap-2 text-sm">
+                  <CheckCircle2Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+                  <span>Os avisos chegam no seu espaço do Google Chat.</span>
+                </span>
+              </SettingsItem>
+            </SettingsList>
           ) : (
             status.data && (
               <form

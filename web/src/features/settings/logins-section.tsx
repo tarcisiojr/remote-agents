@@ -12,6 +12,7 @@ import { formatRelative } from "@/lib/session-status"
 import { toastError } from "@/lib/toast-error"
 import { ConfirmDeleteButton } from "./confirm-delete-button"
 import { LoadError } from "./load-error"
+import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock, SettingsSection } from "./settings-section"
 
 const MOMENT = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" })
@@ -70,11 +71,11 @@ export function LoginsSection() {
             )
           }
         >
-          <ul className="flex flex-col divide-y divide-border border-y border-border">
+          <SettingsList>
             {places.data.map((p) => (
               <PlaceRow key={p.id} place={p} disabled={busy} onEnd={() => end.mutate(p)} />
             ))}
-          </ul>
+          </SettingsList>
           <p className="max-w-[65ch] text-sm text-pretty text-muted-foreground">
             Ao sair de um navegador, os terminais e previews abertos nele fecham. Os agentes continuam nas sandboxes, e
             os seus tokens de API e as contas de chat ligadas continuam valendo.

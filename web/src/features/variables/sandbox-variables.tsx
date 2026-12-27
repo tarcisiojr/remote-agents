@@ -11,6 +11,7 @@ import { api, type SandboxVariable, type TaskVariables, type VariableScope } fro
 import { allows } from "@/lib/permissions"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
+import { SettingsList } from "@/features/settings/settings-list"
 
 const FROM: Record<VariableScope, string> = {
   own_repo: "Sua, só neste repositório",
@@ -119,7 +120,7 @@ export function SandboxVariablesDialog({
         {reason && <Note>{reason}</Note>}
         {data?.items.length === 0 && <p className="text-sm">Nenhuma variável sua ou do time chega a esta sandbox.</p>}
         {!!data?.items.length && (
-          <ul aria-label="Variáveis da sandbox" className="flex flex-col divide-y divide-border border-y border-border">
+          <SettingsList aria-label="Variáveis da sandbox">
             {data.items.map((v) => (
               <li key={v.name} className="flex items-start gap-3 py-2">
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -135,14 +136,14 @@ export function SandboxVariablesDialog({
                 {undo(v.name)}
               </li>
             ))}
-          </ul>
+          </SettingsList>
         )}
         {!!task && task.held.length + pending.length > 0 && (
           <section aria-labelledby={held} className="flex flex-col gap-1">
             <h3 id={held} className="text-sm font-medium">
               Suas, e não chegam aqui
             </h3>
-            <ul aria-labelledby={held} className="flex flex-col divide-y divide-border border-y border-border">
+            <SettingsList aria-labelledby={held}>
               {[...task.held, ...pending].map((name) => (
                 <li key={name} className="flex min-h-10 items-center gap-3 py-1">
                   <span className="min-w-0 flex-1">
@@ -168,7 +169,7 @@ export function SandboxVariablesDialog({
                   )}
                 </li>
               ))}
-            </ul>
+            </SettingsList>
             {frees && (
               <p className="text-xs text-pretty text-muted-foreground">
                 Liberar vale só nesta sandbox. O agente dela passa a ler o valor.

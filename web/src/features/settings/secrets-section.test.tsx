@@ -39,6 +39,7 @@ it("valida o nome da variável", () => {
 it("salva uma variável nova com o nome em maiúsculas", async () => {
   renderWithQuery(<SecretsSection />)
   await screen.findByText("NPM_TOKEN")
+  await userEvent.click(screen.getByRole("button", { name: "Nova variável" }))
   const save = screen.getByRole("button", { name: "Salvar" }) as HTMLButtonElement
   await userEvent.type(screen.getByLabelText("Nome"), "api-key")
   expect(screen.getByText(/Use MAIÚSCULAS/)).toBeTruthy()
@@ -48,6 +49,7 @@ it("salva uma variável nova com o nome em maiúsculas", async () => {
   await userEvent.type(screen.getByLabelText("Valor"), "segredo{Enter}")
   await waitFor(() => expect(api.putSecret).toHaveBeenCalledWith("API_KEY", "segredo"))
   expect(toast.success).toHaveBeenCalledWith("API_KEY salva")
+  await waitFor(() => expect(screen.getByRole("button", { name: "Nova variável" })).toHaveFocus())
 })
 
 it("troca o valor de uma variável e cancela com Esc", async () => {
@@ -79,6 +81,7 @@ it("mostra a lista vazia e os erros", async () => {
   api.putSecret.mockRejectedValue(new Error("cofre fora do ar"))
   renderWithQuery(<SecretsSection />)
   expect(await screen.findByText("Nenhuma variável salva.")).toBeTruthy()
+  await userEvent.click(screen.getByRole("button", { name: "Nova variável" }))
   await userEvent.type(screen.getByLabelText("Nome"), "X")
   await userEvent.type(screen.getByLabelText("Valor"), "y")
   await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
@@ -106,6 +109,7 @@ it("guarda e remove uma que vale num repositório só", async () => {
   api.listVariables.mockResolvedValue({ items: [{ id: "var-1", name: "NPM_TOKEN", repo }], limit: 50 })
   renderWithQuery(<SecretsSection />)
   expect(await screen.findByText("em todos os repositórios")).toBeTruthy()
+  await userEvent.click(screen.getByRole("button", { name: "Nova variável" }))
   await userEvent.type(screen.getByLabelText("Nome"), "API_KEY")
   await userEvent.type(screen.getByLabelText("Valor"), "x")
   await userEvent.type(screen.getByLabelText(/Repositório/), `${repo}{Enter}`)

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
+import { SettingRow, SettingsList, helpId } from "@/features/settings/settings-list"
 import { ApiError, type Connection, type RepoRule, type RepoRuleChange } from "@/lib/api/types"
 import { queryKeys } from "@/lib/query-keys"
 import { addEntry, ALL_REPOS, NO_REPOS, parseRepoEntry, repoName, sameRule } from "@/lib/repo-rule"
@@ -76,6 +77,7 @@ function RuleForm<T>({
   onCancel,
 }: RepoRuleFormProps<T>) {
   const id = useId()
+  const kind = `${id}-kind`
   const queryClient = useQueryClient()
   const [draft, setDraft] = useState(rule)
   const [text, setText] = useState("")
@@ -143,7 +145,7 @@ function RuleForm<T>({
   }
   return (
     <form
-      className="flex max-w-md flex-col gap-4"
+      className="flex flex-col gap-4"
       aria-label="Repositórios liberados"
       onSubmit={(e) => {
         e.preventDefault()
@@ -151,21 +153,26 @@ function RuleForm<T>({
       }}
     >
       {onlyList && !rule.all ? (
-        <p className="text-sm text-muted-foreground">{ACCOUNT_LIMIT}</p>
+        <p className="max-w-[65ch] text-sm text-muted-foreground">{ACCOUNT_LIMIT}</p>
       ) : (
-        <Field>
-          <FieldLabel htmlFor={`${id}-kind`}>Repositórios em que os agentes trabalham</FieldLabel>
-          <OptionSelect
-            id={`${id}-kind`}
-            options={[
-              { value: "all", label: allLabel },
-              { value: "only", label: "Só estes" },
-            ]}
-            value={draft.all ? "all" : "only"}
-            onChange={(v) => setDraft(v === "all" ? ALL_REPOS : rule.all ? NO_REPOS : rule)}
-          />
-          {!draft.all && <FieldDescription>{host ? ACCOUNT_LIMIT : LEVEL_LIMIT}</FieldDescription>}
-        </Field>
+        <SettingsList>
+          <SettingRow
+            label="Repositórios em que os agentes trabalham"
+            htmlFor={kind}
+            help={!draft.all && (host ? ACCOUNT_LIMIT : LEVEL_LIMIT)}
+          >
+            <OptionSelect
+              id={kind}
+              describedBy={draft.all ? undefined : helpId(kind)}
+              options={[
+                { value: "all", label: allLabel },
+                { value: "only", label: "Só estes" },
+              ]}
+              value={draft.all ? "all" : "only"}
+              onChange={(v) => setDraft(v === "all" ? ALL_REPOS : rule.all ? NO_REPOS : rule)}
+            />
+          </SettingRow>
+        </SettingsList>
       )}
       {!draft.all && (
         <EntryList
@@ -200,7 +207,7 @@ function RuleForm<T>({
         <div className="flex gap-2">
           <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={!ready}>
             {saving.isPending && <Spinner data-icon="inline-start" />}
-            Salvar repositórios
+            Salvar
           </Button>
           <Button
             type="button"
@@ -214,7 +221,7 @@ function RuleForm<T>({
               setError("")
             }}
           >
-            Cancelar
+            {onCancel ? "Cancelar" : "Descartar mudanças"}
           </Button>
         </div>
       )}
@@ -297,10 +304,7 @@ function EntryList({
       {only.length === 0 ? (
         <p className="text-sm text-muted-foreground">Lista vazia: nenhum repositório é liberado.</p>
       ) : (
-        <ul
-          aria-label="Repositórios da lista"
-          className="flex max-h-72 flex-col divide-y divide-border overflow-y-auto border-y border-border"
-        >
+        <SettingsList aria-label="Repositórios da lista" className="max-h-72 overflow-y-auto">
           {only.map((entry) => (
             <li key={entry} className="flex items-center gap-2 py-1">
               <span className="min-w-0 flex-1 font-mono text-xs">
@@ -319,7 +323,7 @@ function EntryList({
               </Button>
             </li>
           ))}
-        </ul>
+        </SettingsList>
       )}
     </>
   )

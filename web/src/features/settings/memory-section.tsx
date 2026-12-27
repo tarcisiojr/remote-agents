@@ -1,13 +1,13 @@
 import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronRightIcon, PlusIcon } from "lucide-react"
+import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { useMe } from "@/features/auth/auth-gate"
 import { TeamField } from "@/features/teams/team-field"
@@ -23,6 +23,7 @@ import { DuplicateForm } from "./duplicate/duplicate-form"
 import { DuplicateButton } from "./duplicate/row-menu"
 import { useCopyContext, useDuplicate } from "./duplicate/use-duplicate"
 import { LoadError } from "./load-error"
+import { SettingsList, SwitchRow } from "./settings-list"
 import { SettingsGroupBlock, SettingsSection } from "./settings-section"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
@@ -36,7 +37,7 @@ export function MemorySection() {
       title="Memória"
       description="Os agentes anotam o que aprendem e consultam essas notas nas próximas tarefas. Cada um vê as notas gerais e as do repositório em que trabalha. Só os seus agentes leem as suas notas; as de um time chegam também a quem trabalha nele."
     >
-      {list.isPending && <Skeleton className="h-16 w-full max-w-xl" />}
+      {list.isPending && <Skeleton className="h-16 w-full" />}
       {list.isError && <LoadError what="a memória" error={list.error} onRetry={() => void list.refetch()} />}
       {list.data && (
         <>
@@ -52,21 +53,21 @@ function EnableMemory({ enabled }: { enabled: boolean }) {
   const queryClient = useQueryClient()
   const save = useMutation({
     mutationFn: (on: boolean) => api.setMemoryEnabled(on),
+    onSuccess: (_, on) => void toast.success(on ? "Memória ligada" : "Memória desligada"),
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.memories }),
     onError: toastError("Não foi possível mudar a memória"),
   })
   return (
-    <Field orientation="horizontal" className="max-w-[65ch]">
-      <FieldContent>
-        <FieldLabel htmlFor="memory-enabled">Agentes usam a memória</FieldLabel>
-        <FieldDescription>Vale para as sessões abertas depois de mudar. Desligar não apaga as notas.</FieldDescription>
-      </FieldContent>
-      <Switch
+    <SettingsList>
+      <SwitchRow
         id="memory-enabled"
+        label="Agentes usam a memória"
+        help="Vale para as sessões abertas depois de mudar. Desligar não apaga as notas."
         checked={save.isPending ? save.variables : enabled}
-        onCheckedChange={(on) => save.mutate(on)}
+        disabled={save.isPending}
+        onChange={(on) => save.mutate(on)}
       />
-    </Field>
+    </SettingsList>
   )
 }
 
@@ -82,7 +83,7 @@ function Notes({ notes, enabled }: { notes: Memory[]; enabled: boolean }) {
       action={
         !creating &&
         !copy.copying && (
-          <Button size="sm" className="pointer-coarse:h-11" onClick={() => setCreating(true)}>
+          <Button variant="outline" size="sm" className="pointer-coarse:h-11" onClick={() => setCreating(true)}>
             <PlusIcon data-icon="inline-start" />
             Nova nota
           </Button>
@@ -126,7 +127,7 @@ function Notes({ notes, enabled }: { notes: Memory[]; enabled: boolean }) {
           <h4 className="text-xs font-medium text-muted-foreground">
             {g.repo ? <span className="font-mono break-all">{g.repo}</span> : "Todos os repositórios"}
           </h4>
-          <ul className="flex flex-col divide-y divide-border border-y border-border">
+          <SettingsList>
             {g.notes.map((n) => (
               <NoteRow
                 key={n.id}
@@ -137,7 +138,7 @@ function Notes({ notes, enabled }: { notes: Memory[]; enabled: boolean }) {
                 }}
               />
             ))}
-          </ul>
+          </SettingsList>
         </section>
       ))}
     </SettingsGroupBlock>
@@ -213,7 +214,7 @@ function NoteContent({
             {allows({ can }, "memory:delete") && (
               <ConfirmDeleteButton
                 label={`Excluir a nota ${title}`}
-                title="Excluir esta nota?"
+                title={`Excluir a nota ${title}?`}
                 description="Os agentes deixam de vê-la. Não dá para desfazer."
                 confirmLabel="Excluir"
                 disabled={remove.isPending}
@@ -328,7 +329,7 @@ function NoteForm({
         )}
         <div className="flex gap-2">
           <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={!complete || save.isPending}>
-            Salvar
+            {note ? "Salvar" : "Criar nota"}
           </Button>
           <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" onClick={onClose}>
             Cancelar

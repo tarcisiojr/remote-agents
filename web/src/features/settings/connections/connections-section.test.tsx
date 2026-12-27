@@ -292,7 +292,7 @@ it("conta nova com lista nasce fechada e já abre a escolha", async () => {
   await userEvent.type(entry, "acme{Enter}")
   expect(within(list).getAllByRole("listitem")).toHaveLength(1)
   expect(await screen.findByText("Nada do que usa esta conta perde o repositório.")).toBeInTheDocument()
-  await userEvent.click(screen.getByRole("button", { name: "Salvar repositórios" }))
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Repositórios alterados"))
   expect(api.updateConnection).toHaveBeenCalledWith(
     "con-nova",
@@ -309,7 +309,7 @@ it("um termo de busca esquecido não vira um grupo ao salvar", async () => {
   show()
   await userEvent.click(await screen.findByRole("button", { name: "Repositórios de Trabalho" }))
   const entry = await screen.findByLabelText(ENTRY)
-  const save = screen.getByRole("button", { name: "Salvar repositórios" })
+  const save = screen.getByRole("button", { name: "Salvar" })
   for (const term of ["api", "api/"]) {
     await userEvent.clear(entry)
     await userEvent.type(entry, term)
@@ -333,7 +333,7 @@ it("mostra o que perde o repositório antes de salvar", async () => {
   show()
   expect(await screen.findByText("Só em 2 repositórios ou grupos")).toBeInTheDocument()
   await userEvent.click(screen.getByRole("button", { name: "Repositórios de Trabalho" }))
-  const save = () => screen.getByRole("button", { name: "Salvar repositórios" })
+  const save = () => screen.getByRole("button", { name: "Salvar" })
   expect(save()).toBeDisabled()
   await userEvent.click(screen.getByRole("button", { name: "Tirar gitlab.com/acme/api da lista" }))
   // Sem saber o que para, não salva.

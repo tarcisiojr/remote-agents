@@ -56,6 +56,8 @@ it("avisa quando o Google Chat recusa", async () => {
 it("desliga os avisos", async () => {
   api.getNotifications.mockResolvedValue({ googleChat: true })
   renderWithQuery(<NotificationsSection />)
+  await userEvent.click(await screen.findByRole("button", { name: "Desligar os avisos do espaço" }))
+  expect(api.disconnectGoogleChat).not.toHaveBeenCalled()
   await userEvent.click(await screen.findByRole("button", { name: "Desligar" }))
   await waitFor(() => expect(api.disconnectGoogleChat).toHaveBeenCalled())
 })

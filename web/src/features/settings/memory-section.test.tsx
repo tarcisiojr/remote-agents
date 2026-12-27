@@ -70,7 +70,7 @@ it("abre, edita e exclui uma nota", async () => {
   const form = screen.getByRole("form", { name: "Editar Testes" })
   await userEvent.clear(within(form).getByLabelText("Título"))
   await userEvent.type(within(form).getByLabelText("Título"), "Testes rápidos")
-  await userEvent.click(within(form).getByRole("button", { name: "Salvar" }))
+  await userEvent.click(within(form).getByRole("button", { name: /^(Salvar|Criar nota)$/ }))
   await waitFor(() =>
     expect(api.updateMemory).toHaveBeenCalledWith("m1", {
       title: "Testes rápidos",
@@ -93,10 +93,10 @@ it("cria uma nota de um repositório", async () => {
   await userEvent.type(within(form).getByLabelText("Resumo"), "Postgres 17")
   await userEvent.type(within(form).getByLabelText("Conteúdo"), "Use a imagem oficial.")
   await userEvent.type(within(form).getByLabelText("Repositório (opcional)"), "ftp://x")
-  expect((within(form).getByRole("button", { name: "Salvar" }) as HTMLButtonElement).disabled).toBe(true)
+  expect((within(form).getByRole("button", { name: /^(Salvar|Criar nota)$/ }) as HTMLButtonElement).disabled).toBe(true)
   await userEvent.clear(within(form).getByLabelText("Repositório (opcional)"))
   await userEvent.type(within(form).getByLabelText("Repositório (opcional)"), "https://github.com/dono/api")
-  await userEvent.click(within(form).getByRole("button", { name: "Salvar" }))
+  await userEvent.click(within(form).getByRole("button", { name: /^(Salvar|Criar nota)$/ }))
   await waitFor(() =>
     expect(api.createMemory).toHaveBeenCalledWith({
       title: "Banco",
@@ -118,7 +118,7 @@ it("orienta quando a memória está desligada e avisa erros", async () => {
   expect(screen.queryByRole("form")).toBeNull()
   await userEvent.click(screen.getByRole("button", { name: "Nova nota" }))
   for (const label of ["Título", "Resumo", "Conteúdo"]) await userEvent.type(screen.getByLabelText(label), "x")
-  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+  await userEvent.click(screen.getByRole("button", { name: /^(Salvar|Criar nota)$/ }))
   await waitFor(() => expect(toast.error).toHaveBeenCalled())
 })
 
@@ -157,7 +157,7 @@ it("mostra a nota do time sem deixar mudá-la, e cria outra para ele", async () 
   await userEvent.type(screen.getByLabelText("Conteúdo"), "C")
   await userEvent.click(screen.getByRole("combobox", { name: "Quem vê" }))
   await userEvent.click(await screen.findByRole("option", { name: "Time Web" }))
-  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+  await userEvent.click(screen.getByRole("button", { name: /^(Salvar|Criar nota)$/ }))
   await waitFor(() => expect(api.createMemory).toHaveBeenCalledWith(expect.objectContaining({ teamId: "team-web" })))
 })
 
@@ -167,7 +167,7 @@ it("duplica uma nota com o repositório dela", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Duplicar Deploy" }))
   const form = within(screen.getByRole("form", { name: "Duplicar Deploy" }))
   expect(form.getByLabelText("Título")).toHaveFocus()
-  await userEvent.click(form.getByRole("button", { name: "Salvar" }))
+  await userEvent.click(form.getByRole("button", { name: /^(Salvar|Criar nota)$/ }))
   await waitFor(() =>
     expect(api.createMemory).toHaveBeenCalledWith({
       title: "Deploy (cópia)",

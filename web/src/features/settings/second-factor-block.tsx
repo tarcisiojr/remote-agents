@@ -15,6 +15,7 @@ import { RecoveryCodes } from "@/features/auth/recovery-codes"
 import { api, type NewFactor, type SecondFactor } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import { SettingsGroupBlock } from "./settings-section"
+import { LoadError } from "./load-error"
 
 /** O que a pessoa pediu para fazer. */
 type Task = "setup" | "codes" | "disable"
@@ -93,16 +94,9 @@ export function SecondFactorBlock({ access }: { access: StandingAccess }) {
   } else if (data) {
     content = <Status factor={data} onTask={setTask} />
   } else if (error) {
-    content = (
-      <div role="alert" className="flex flex-col items-start gap-3 text-sm">
-        <p className="text-destructive">{error.message}</p>
-        <Button variant="outline" size="sm" className="pointer-coarse:h-11" onClick={() => void refetch()}>
-          Tentar de novo
-        </Button>
-      </div>
-    )
+    content = <LoadError what="o segundo fator" error={error} onRetry={() => void refetch()} />
   } else {
-    content = <Skeleton className="h-16 max-w-sm" />
+    content = <Skeleton className="h-16 w-full" />
   }
   return (
     <div ref={block} tabIndex={-1} className="outline-none">

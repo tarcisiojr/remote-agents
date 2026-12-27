@@ -11,6 +11,7 @@ import { toastError } from "@/lib/toast-error"
 import { ConfirmDeleteButton } from "./confirm-delete-button"
 import { CopyRow } from "./copy-row"
 import { LoadError } from "./load-error"
+import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock } from "./settings-section"
 
 /** As contas de chat da pessoa. Sem um canal na organização, não aparece. */
@@ -22,7 +23,7 @@ export function ChatAccountsBlock() {
     // O código é usado no chat: a tela percebe sozinha.
     refetchInterval: waiting ? 3_000 : false,
   })
-  if (accounts.isPending) return <Skeleton className="h-16 w-full max-w-xl" />
+  if (accounts.isPending) return <Skeleton className="h-16 w-full" />
   if (accounts.isError) {
     return <LoadError what="as contas de chat" error={accounts.error} onRetry={() => void accounts.refetch()} />
   }
@@ -41,11 +42,11 @@ export function ChatAccountsBlock() {
           mensagem não chegou e traz o link.
         </p>
       )}
-      <ul className="flex max-w-2xl flex-col divide-y divide-border border-y border-border">
+      <SettingsList>
         {items.map((a) => (
           <Account key={a.service} account={a} onWaiting={setWaiting} />
         ))}
-      </ul>
+      </SettingsList>
     </SettingsGroupBlock>
   )
 }
