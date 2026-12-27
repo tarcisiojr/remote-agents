@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"remote-agents/internal/ids"
-	"remote-agents/internal/protocol"
 )
 
 const (
@@ -36,7 +35,12 @@ const (
 	dockerScratch = "1Gi"
 	cloneTimeout  = 90 * time.Second
 	snapshotLabel = labelPrefix + "snapshots"
+	accessOnce    = "ReadWriteOnce"
+	loginVolume   = "login" // o nome do volume de login no pod da sandbox
 )
+
+// DefaultStartTimeout é quanto se espera uma sandbox iniciar no cluster.
+const DefaultStartTimeout = 3 * time.Minute
 
 // KubernetesConfig descreve onde e como criar as sandboxes.
 type KubernetesConfig struct {
@@ -47,6 +51,8 @@ type KubernetesConfig struct {
 	// RuntimeClass isola o pod numa VM (ex.: "kata"). Vazio usa o padrão do cluster.
 	RuntimeClass string
 	StorageClass string
+	// LoginStorageClass é a classe do volume de login. Vazia, vale StorageClass.
+	LoginStorageClass string
 	// SnapshotClass copia volumes na hora, sem duplicar os dados; exige um disco
 	// que restaure snapshots. Vazia, a cópia é feita arquivo a arquivo.
 	SnapshotClass string
@@ -78,7 +84,7 @@ type KubernetesConfig struct {
 	// Hosts são os nomes que a sandbox alcança (Relay e proxy de saída). Eles são
 	// gravados no pod, que fica sem DNS: consultas serviriam para vazar dados.
 	Hosts []string
-	// StartTimeout limita a espera pelo pod pronto.
+	// StartTimeout limita a espera pelo pod pronto. Zero usa DefaultStartTimeout.
 	StartTimeout time.Duration
 }
 
@@ -101,14 +107,15 @@ var _ Provider = (*Kubernetes)(nil)
 // NewKubernetes cria o provider. client define TLS e transporte.
 func NewKubernetes(cfg KubernetesConfig, client *http.Client) *Kubernetes {
 	cfg.URL = strings.TrimRight(cfg.URL, "/")
-	for field, value := range map[*string]string{&cfg.WorkspaceSize: "20Gi", &cfg.HomeSize: "5Gi", &cfg.LoginSize: "1Gi", &cfg.LoginAccessMode: "ReadWriteOnce", &cfg.DockerSize: "20Gi"} {
+	for field, value := range map[*string]string{&cfg.WorkspaceSize: "20Gi", &cfg.HomeSize: "5Gi", &cfg.LoginSize: "1Gi", &cfg.LoginAccessMode: accessOnce, &cfg.DockerSize: "20Gi"} {
 		if *field == "" {
 			*field = value
 		}
 	}
 	if cfg.StartTimeout == 0 {
-		cfg.StartTimeout = 3 * time.Minute
+		cfg.StartTimeout = DefaultStartTimeout
 	}
+	cfg.LoginStorageClass = cmp.Or(cfg.LoginStorageClass, cfg.StorageClass)
 	return &Kubernetes{cfg: cfg, client: client, poll: 500 * time.Millisecond, noRoom: webEditorNoRoom, lookup: net.DefaultResolver.LookupNetIP}
 }
 
@@ -228,13 +235,13 @@ func (k *Kubernetes) waitFor(ctx context.Context, what string, check func() (boo
 	}
 }
 
-// ensureClaim cria o PVC; se já existir, usa o que está lá.
-func (k *Kubernetes) ensureClaim(ctx context.Context, name, size, mode string, labels map[string]string) error {
-	return k.createClaim(ctx, name, size, mode, labels, nil)
+// ensureClaim cria o disco de uma sandbox; se já existir, usa o que está lá.
+func (k *Kubernetes) ensureClaim(ctx context.Context, name, size string, labels map[string]string) error {
+	return k.createDisk(ctx, name, size, labels, nil)
 }
 
-// createClaim cria o PVC, vazio ou a partir de source.
-func (k *Kubernetes) createClaim(ctx context.Context, name, size, mode string, labels map[string]string, source object) error {
+// createDisk cria um disco na classe geral, vazio ou a partir de source.
+func (k *Kubernetes) createDisk(ctx context.Context, name, size string, labels map[string]string, source object) error {
 	if k.cfg.SnapshotClass != "" {
 		// Só os volumes desta classe de disco aceitam a cópia instantânea.
 		labels = maps.Clone(labels)
@@ -243,9 +250,14 @@ func (k *Kubernetes) createClaim(ctx context.Context, name, size, mode string, l
 		}
 		labels[snapshotLabel] = k.cfg.SnapshotClass
 	}
+	return k.createClaim(ctx, name, size, accessOnce, k.cfg.StorageClass, labels, source)
+}
+
+// createClaim cria o PVC, vazio ou a partir de source.
+func (k *Kubernetes) createClaim(ctx context.Context, name, size, mode, class string, labels map[string]string, source object) error {
 	spec := object{"accessModes": []string{mode}, "resources": object{"requests": object{"storage": size}}}
-	if k.cfg.StorageClass != "" {
-		spec["storageClassName"] = k.cfg.StorageClass
+	if class != "" {
+		spec["storageClassName"] = class
 	}
 	if source != nil {
 		spec["dataSource"] = source
@@ -360,8 +372,9 @@ func (k *Kubernetes) sandbox(ref string, spec Spec, labels map[string]string, al
 	}, []object{claimVolume("workspace", spec.WorkspaceVolume), claimVolume("home", spec.HomeVolume)})
 	if spec.LoginVolume != "" {
 		agent := pod["containers"].([]object)[0]
-		agent["volumeMounts"] = append(agent["volumeMounts"].([]object), object{"name": "login", "mountPath": spec.LoginMount})
-		pod["volumes"] = append(pod["volumes"].([]object), claimVolume("login", spec.LoginVolume))
+		agent["volumeMounts"] = append(agent["volumeMounts"].([]object), object{"name": loginVolume, "mountPath": spec.LoginMount})
+		pod["volumes"] = append(pod["volumes"].([]object), claimVolume(loginVolume, spec.LoginVolume))
+		k.preferLoginNode(pod, spec.OwnerID)
 	}
 	addImages(pod, spec.imageMounts())
 	pod["hostname"] = spec.SandboxID
@@ -447,7 +460,7 @@ func (k *Kubernetes) addDocker(set, pod object, spec Spec) {
 	pod["volumes"] = append(pod["volumes"].([]object), object{"name": "docker-socket", "emptyDir": object{"medium": "Memory", "sizeLimit": "1Mi"}})
 
 	// O disco sobrevive à suspensão e é apagado junto com a sandbox.
-	claim := object{"accessModes": []string{"ReadWriteOnce"}, "resources": object{"requests": object{"storage": size}}}
+	claim := object{"accessModes": []string{accessOnce}, "resources": object{"requests": object{"storage": size}}}
 	if k.cfg.StorageClass != "" {
 		claim["storageClassName"] = k.cfg.StorageClass
 	}
@@ -473,7 +486,7 @@ func (k *Kubernetes) Create(ctx context.Context, spec Spec) (string, error) {
 		if err := k.copyVolume(ctx, spec.HelperImage, spec.TemplateVolume, spec.WorkspaceVolume, size, labels, ""); err != nil {
 			return "", fmt.Errorf("copiando o workspace do blueprint: %w", err)
 		}
-	} else if err := k.ensureClaim(ctx, spec.WorkspaceVolume, size, "ReadWriteOnce", labels); err != nil {
+	} else if err := k.ensureClaim(ctx, spec.WorkspaceVolume, size, labels); err != nil {
 		return "", err
 	}
 	return k.run(ctx, spec, aliases)
@@ -527,14 +540,14 @@ func (k *Kubernetes) Find(ctx context.Context, sandboxID string) (string, error)
 
 // ensureHomes cria a home e o login, se faltarem.
 func (k *Kubernetes) ensureHomes(ctx context.Context, spec Spec) error {
-	if err := k.ensureClaim(ctx, spec.HomeVolume, k.cfg.HomeSize, "ReadWriteOnce", sandboxLabels(spec)); err != nil {
+	if err := k.ensureClaim(ctx, spec.HomeVolume, k.cfg.HomeSize, sandboxLabels(spec)); err != nil {
 		return err
 	}
 	if spec.LoginVolume == "" {
 		return nil
 	}
 	owner := map[string]string{labelPrefix + "owner": spec.OwnerID}
-	return k.ensureClaim(ctx, spec.LoginVolume, k.cfg.LoginSize, k.cfg.LoginAccessMode, owner)
+	return k.createClaim(ctx, spec.LoginVolume, k.cfg.LoginSize, k.cfg.LoginAccessMode, k.cfg.LoginStorageClass, owner, nil)
 }
 
 // run cria a home e o login, se faltarem, e sobe a sandbox.
@@ -622,7 +635,7 @@ func (k *Kubernetes) waitReady(ctx context.Context, ref string) error {
 	if err != nil && noRoom != "" {
 		return fmt.Errorf("o cluster não tem espaço para a sandbox (%s): %w", noRoom, err)
 	}
-	return err
+	return k.explainHeld(ctx, ref+"-0", false, err)
 }
 
 func (k *Kubernetes) waitGone(ctx context.Context, pod string) error {
@@ -810,7 +823,7 @@ func (k *Kubernetes) copyVolume(ctx context.Context, image, from, to, size strin
 			return err
 		}
 	}
-	if err := k.ensureClaim(ctx, to, size, "ReadWriteOnce", labels); err != nil {
+	if err := k.ensureClaim(ctx, to, size, labels); err != nil {
 		return err
 	}
 	if check != "" {
@@ -858,7 +871,7 @@ func (k *Kubernetes) cloneVolume(ctx context.Context, image, from, to, size stri
 		return 0, err
 	}
 	source := object{"apiGroup": "snapshot.storage.k8s.io", "kind": "VolumeSnapshot", "name": snapshot}
-	if err := k.createClaim(ctx, to, size, "ReadWriteOnce", labels, source); err != nil {
+	if err := k.createDisk(ctx, to, size, labels, source); err != nil {
 		return 0, err
 	}
 	// O disco só é criado quando um pod o usa. Aproveita para conferir a cópia.
@@ -886,39 +899,16 @@ func (k *Kubernetes) snapshots(name string) string {
 	return "/apis/snapshot.storage.k8s.io/v1/namespaces/" + url.PathEscape(k.cfg.Namespace) + "/volumesnapshots" + suffix(name)
 }
 
-// SavedLogins lê os logins do volume da pessoa. A resposta sai na mensagem de término do pod.
-func (k *Kubernetes) SavedLogins(ctx context.Context, image, volume string) ([]protocol.SavedLogin, error) {
-	ctx, cancel := context.WithTimeout(ctx, loginsTimeout)
-	defer cancel()
-	if found, err := k.VolumeExists(ctx, volume); err != nil || !found {
-		return nil, err
-	}
-	code, out, err := k.runHelperOutput(ctx, image, loginsScript+" > /dev/termination-log", volume, "")
-	if err != nil {
-		return nil, err
-	}
-	return parseLogins(code, []byte(out))
-}
-
-// EraseLogin apaga um login do volume da pessoa.
-func (k *Kubernetes) EraseLogin(ctx context.Context, image, volume string, login protocol.SavedLogin) error {
-	ctx, cancel := context.WithTimeout(ctx, loginsTimeout)
-	defer cancel()
-	if found, err := k.VolumeExists(ctx, volume); err != nil || !found {
-		return err
-	}
-	return erased(k.runHelper(ctx, image, eraseLoginScript(login), volume, volume))
-}
-
 // runHelper roda um script num pod temporário com os volumes em /from (somente
 // leitura) e /to, se houver. Sem o rótulo de sandbox, a política de rede o deixa isolado.
 func (k *Kubernetes) runHelper(ctx context.Context, image, script, from, to string) (int, error) {
-	code, _, err := k.runHelperOutput(ctx, image, script, from, to)
+	code, _, err := k.runHelperOutput(ctx, image, script, from, to, "")
 	return code, err
 }
 
-// runHelperOutput é runHelper com o que o script escreveu em /dev/termination-log.
-func (k *Kubernetes) runHelperOutput(ctx context.Context, image, script, from, to string) (int, string, error) {
+// runHelperOutput é runHelper com o que o script escreveu em /dev/termination-log. Com
+// loginOwner, prefere o nó das sandboxes dessa pessoa.
+func (k *Kubernetes) runHelperOutput(ctx context.Context, image, script, from, to, loginOwner string) (int, string, error) {
 	name := "ra-helper-" + ids.Hex(5)
 	volumes, mounts := []object{claimVolume("from", from)}, []object{{"name": "from", "mountPath": "/from", "readOnly": true}}
 	if to != "" {
@@ -935,6 +925,7 @@ func (k *Kubernetes) runHelperOutput(ctx context.Context, image, script, from, t
 	}, volumes)
 	pod["restartPolicy"] = "Never"
 	pod["activeDeadlineSeconds"] = helperTimeoutSec
+	k.preferLoginNode(pod, loginOwner)
 	err := k.do(ctx, http.MethodPost, k.core("pods", ""), object{
 		"apiVersion": "v1", "kind": "Pod",
 		"metadata": object{"name": name, "labels": map[string]string{labelPrefix + "helper": "copy-volume"}}, "spec": pod,
@@ -965,5 +956,5 @@ func (k *Kubernetes) runHelperOutput(ctx context.Context, image, script, from, t
 		}
 		return false, nil
 	})
-	return code, message, err
+	return code, message, k.explainHeld(ctx, name, loginOwner != "", err)
 }

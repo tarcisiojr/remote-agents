@@ -37,6 +37,8 @@ type fakeKube struct {
 	resized any // último strategic merge: os recursos
 	// leaving mantém os pods em encerramento.
 	leaving bool
+	// events são os do namespace; cada um diz de que pod é, em involvedObject.uid.
+	events []map[string]any
 }
 
 func (f *fakeKube) reply(w http.ResponseWriter, status int, v any) {
@@ -69,6 +71,16 @@ func (f *fakeKube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.reply(w, http.StatusOK, map[string]any{"items": items})
 		return
 	}
+	if path == "events" {
+		items := []any{}
+		for _, e := range f.events {
+			if r.URL.Query().Get("fieldSelector") == "involvedObject.uid="+e["involvedObject"].(map[string]any)["uid"].(string) {
+				items = append(items, e)
+			}
+		}
+		f.reply(w, http.StatusOK, map[string]any{"items": items})
+		return
+	}
 	obj, exists := f.objects[path]
 	if pod, ok := strings.CutSuffix(path, "/log"); ok && f.objects[pod] != nil {
 		if f.log != "" {
@@ -86,6 +98,12 @@ func (f *fakeKube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.objects[path] = body
+		if name, ok := strings.CutPrefix(path, "persistentvolumeclaims/"); ok {
+			body["spec"].(map[string]any)["volumeName"] = "pv-" + name
+		}
+		if name, ok := strings.CutPrefix(path, "pods/"); ok {
+			body["metadata"].(map[string]any)["uid"] = "uid-" + name[:min(len(name), len("ra-helper"))]
+		}
 		if f.created != nil {
 			f.created(body)
 		}
@@ -121,7 +139,11 @@ func (f *fakeKube) sync() {
 		name, isPod := strings.CutPrefix(path, "pods/")
 		if isPod && strings.HasPrefix(name, "ra-helper-") {
 			phase := "Succeeded"
-			if f.exitCode != 0 {
+			switch {
+			case f.waiting != "":
+				obj["status"] = map[string]any{"phase": "Pending"}
+				continue
+			case f.exitCode != 0:
 				phase = "Failed"
 			}
 			obj["status"] = map[string]any{"phase": phase, "containerStatuses": []any{
@@ -155,11 +177,16 @@ func (f *fakeKube) sync() {
 				delete(f.objects, "pods/"+set+"-0")
 				continue
 			}
+			template, _ := obj["spec"].(map[string]any)["template"].(map[string]any)
 			status := map[string]any{"ready": f.waiting == ""}
 			if f.waiting != "" {
 				status["state"] = map[string]any{"waiting": map[string]any{"reason": f.waiting, "message": "detalhe"}}
 			}
-			f.objects["pods/"+set+"-0"] = map[string]any{"status": map[string]any{"containerStatuses": []any{status}}}
+			f.objects["pods/"+set+"-0"] = map[string]any{
+				"metadata": map[string]any{"uid": "uid-" + set},
+				"spec":     template["spec"],
+				"status":   map[string]any{"containerStatuses": []any{status}},
+			}
 			if f.leaving {
 				f.objects["pods/"+set+"-0"]["metadata"] = map[string]any{"deletionTimestamp": "2026-01-02T03:04:05Z"}
 			}
@@ -189,10 +216,12 @@ func setupKube(t *testing.T) (*Kubernetes, *fakeKube) {
 	k := NewKubernetes(KubernetesConfig{URL: ts.URL + "/", Namespace: "ns", TokenFile: token, RuntimeClass: "kata", ImagePullSecret: "registry", StorageClass: "rapido", StartTimeout: 5 * time.Second}, ts.Client())
 	k.poll = time.Millisecond
 	k.cfg.Hosts = []string{"relay.ra.svc"}
-	k.lookup = func(context.Context, string, string) ([]netip.Addr, error) {
-		return []netip.Addr{netip.MustParseAddr("10.43.0.7")}, nil
-	}
+	k.lookup = lookupRelay
 	return k, fake
+}
+
+func lookupRelay(context.Context, string, string) ([]netip.Addr, error) {
+	return []netip.Addr{netip.MustParseAddr("10.43.0.7")}, nil
 }
 
 var kubeSpec = Spec{
@@ -507,7 +536,7 @@ func TestKubernetesCopiaInstantanea(t *testing.T) {
 	if !k.InstantCopy() {
 		t.Fatal("a classe de snapshot liga a cópia instantânea")
 	}
-	if err := k.ensureClaim(ctx, "ws", k.cfg.WorkspaceSize, "ReadWriteOnce", nil); err != nil {
+	if err := k.ensureClaim(ctx, "ws", k.cfg.WorkspaceSize, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := k.SnapshotVolume(ctx, "img", "ws", "tpl"); err != nil {

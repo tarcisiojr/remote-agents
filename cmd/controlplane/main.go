@@ -17,6 +17,8 @@
 //	CP_AUDIT_MIN_DAYS (menor prazo que a tela aceita para guardar a auditoria, 180),
 //	CP_RELAY_CA_FILE (CA do Relay, repassada às sandboxes),
 //	CP_KUBE_NAMESPACE, CP_KUBE_RUNTIME_CLASS, CP_KUBE_STORAGE_CLASS, CP_KUBE_SNAPSHOT_CLASS, CP_KUBE_*_SIZE,
+//	CP_KUBE_LOGIN_STORAGE_CLASS (a do volume de login; vazia, vale CP_KUBE_STORAGE_CLASS),
+//	CP_KUBE_LOGIN_ACCESS_MODE, CP_KUBE_START_TIMEOUT (espera pela sandbox, de 1m a 7m; 3m),
 //	CP_KUBE_DOCKER_IMAGE (dockerd das sandboxes com Docker; exige CP_KUBE_RUNTIME_CLASS)
 //
 // Acesso das sandboxes (ver docs/operations/chave-dos-agentes.md):
@@ -649,6 +651,10 @@ func computeProvider() (provider.Provider, error) {
 		if err != nil {
 			return nil, err
 		}
+		start, err := startTimeout()
+		if err != nil {
+			return nil, err
+		}
 		hosts := []string{}
 		for _, raw := range []string{os.Getenv("CP_AGENT_RELAY_URL"), os.Getenv("CP_EGRESS_PROXY")} {
 			if u, err := url.Parse(raw); err == nil && u.Hostname() != "" {
@@ -656,20 +662,22 @@ func computeProvider() (provider.Provider, error) {
 			}
 		}
 		return provider.NewKubernetesInCluster(provider.KubernetesConfig{
-			Hosts:           hosts,
-			URL:             os.Getenv("CP_KUBE_URL"),
-			Namespace:       env("CP_KUBE_NAMESPACE", "ra-exec"),
-			RuntimeClass:    os.Getenv("CP_KUBE_RUNTIME_CLASS"),
-			StorageClass:    os.Getenv("CP_KUBE_STORAGE_CLASS"),
-			SnapshotClass:   os.Getenv("CP_KUBE_SNAPSHOT_CLASS"),
-			WorkspaceSize:   os.Getenv("CP_KUBE_WORKSPACE_SIZE"),
-			HomeSize:        os.Getenv("CP_KUBE_HOME_SIZE"),
-			LoginSize:       os.Getenv("CP_KUBE_LOGIN_SIZE"),
-			LoginAccessMode: os.Getenv("CP_KUBE_LOGIN_ACCESS_MODE"),
-			DockerImage:     os.Getenv("CP_KUBE_DOCKER_IMAGE"),
-			DockerSize:      os.Getenv("CP_KUBE_DOCKER_SIZE"),
-			Registry:        os.Getenv("CP_KUBE_REGISTRY"),
-			RegistryIP:      os.Getenv("CP_KUBE_REGISTRY_IP"),
+			Hosts:             hosts,
+			URL:               os.Getenv("CP_KUBE_URL"),
+			Namespace:         env("CP_KUBE_NAMESPACE", "ra-exec"),
+			RuntimeClass:      os.Getenv("CP_KUBE_RUNTIME_CLASS"),
+			StorageClass:      os.Getenv("CP_KUBE_STORAGE_CLASS"),
+			SnapshotClass:     os.Getenv("CP_KUBE_SNAPSHOT_CLASS"),
+			WorkspaceSize:     os.Getenv("CP_KUBE_WORKSPACE_SIZE"),
+			HomeSize:          os.Getenv("CP_KUBE_HOME_SIZE"),
+			LoginSize:         os.Getenv("CP_KUBE_LOGIN_SIZE"),
+			LoginAccessMode:   os.Getenv("CP_KUBE_LOGIN_ACCESS_MODE"),
+			LoginStorageClass: os.Getenv("CP_KUBE_LOGIN_STORAGE_CLASS"),
+			StartTimeout:      start,
+			DockerImage:       os.Getenv("CP_KUBE_DOCKER_IMAGE"),
+			DockerSize:        os.Getenv("CP_KUBE_DOCKER_SIZE"),
+			Registry:          os.Getenv("CP_KUBE_REGISTRY"),
+			RegistryIP:        os.Getenv("CP_KUBE_REGISTRY_IP"),
 			// Só com a permissão do chart (registry.compact.enabled).
 			RegistryNamespace: os.Getenv("CP_KUBE_REGISTRY_NAMESPACE"),
 			ImagePullSecret:   os.Getenv("CP_KUBE_IMAGE_PULL_SECRET"),
@@ -678,6 +686,16 @@ func computeProvider() (provider.Provider, error) {
 	default:
 		return nil, fmt.Errorf("CP_PROVIDER precisa ser \"docker\" ou \"kubernetes\", veio %q", name)
 	}
+}
+
+// startTimeout lê quanto se espera uma sandbox iniciar no cluster. O teto cabe, com a
+// conferência do login, no prazo da operação inteira, que é de 10 minutos.
+func startTimeout() (time.Duration, error) {
+	d, err := time.ParseDuration(env("CP_KUBE_START_TIMEOUT", provider.DefaultStartTimeout.String()))
+	if err != nil || d < time.Minute || d > 7*time.Minute {
+		return 0, errors.New("CP_KUBE_START_TIMEOUT precisa ser uma duração de 1m a 7m")
+	}
+	return d, nil
 }
 
 // digestPattern é o fim de uma imagem fixada pelo conteúdo.

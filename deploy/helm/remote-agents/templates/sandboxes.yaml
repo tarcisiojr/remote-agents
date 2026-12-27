@@ -33,6 +33,8 @@ rules:
   - { apiGroups: [snapshot.storage.k8s.io], resources: [volumesnapshots], verbs: [create, get, delete] }
   {{- end }}
   - { apiGroups: [""], resources: [secrets], verbs: [create, delete] }
+  # Por que a sandbox não iniciou: um volume pode estar preso a outro nó.
+  - { apiGroups: [""], resources: [events], verbs: [list] }
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

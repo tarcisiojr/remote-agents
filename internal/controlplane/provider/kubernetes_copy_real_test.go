@@ -44,7 +44,7 @@ func TestCopiaInstantaneaReal(t *testing.T) {
 		}
 	})
 	for _, v := range volumes[:2] {
-		if err := k.ensureClaim(ctx, v, "5Gi", "ReadWriteOnce", nil); err != nil {
+		if err := k.ensureClaim(ctx, v, "5Gi", nil); err != nil {
 			t.Fatal(err)
 		}
 	}

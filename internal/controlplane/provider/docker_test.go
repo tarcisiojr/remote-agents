@@ -479,7 +479,7 @@ func TestTamanhoDoVolume(t *testing.T) {
 	}
 
 	k, cluster := setupKube(t)
-	if err := k.ensureClaim(ctx, "tpl", "10Gi", "ReadWriteOnce", nil); err != nil {
+	if err := k.ensureClaim(ctx, "tpl", "10Gi", nil); err != nil {
 		t.Fatal(err)
 	}
 	if size, err := k.VolumeSize(ctx, "img", "tpl"); err != nil || size != 10<<30 {

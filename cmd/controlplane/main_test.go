@@ -147,6 +147,19 @@ func TestRitmoDasRotinas(t *testing.T) {
 	}
 }
 
+func TestPrazoParaIniciarNoCluster(t *testing.T) {
+	t.Setenv("CP_PROVIDER", "kubernetes")
+	for value, want := range map[string]time.Duration{"": 3 * time.Minute, "1m": time.Minute, "7m": 7 * time.Minute, "59s": 0, "7m1s": 0, "0": 0, "-3m": 0, "5": 0} {
+		t.Setenv("CP_KUBE_START_TIMEOUT", value)
+		if got, err := startTimeout(); got != want || (err == nil) != (want > 0) {
+			t.Errorf("%q: %v %v", value, got, err)
+		}
+		if _, err := computeProvider(); want == 0 && (err == nil || !strings.Contains(err.Error(), "CP_KUBE_START_TIMEOUT")) {
+			t.Errorf("%q deveria impedir de iniciar: %v", value, err)
+		}
+	}
+}
+
 func TestLimiteDeRepeticoes(t *testing.T) {
 	for value, want := range map[string]int{"": 3, "1": 1, "100": 100, "0": 0, "101": 0, "-1": 0, "x": 0} {
 		t.Setenv("CP_AGENT_REPEAT_LIMIT", value)

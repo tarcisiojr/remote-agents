@@ -5,6 +5,16 @@ set -eu
 CLUSTER=remote-agents-test
 . deploy/k8s/cluster.sh
 
+# O segundo nó só entra no último teste. Os dois montam a mesma pasta, que faz as vezes de um
+# armazenamento ReadWriteMany; quem a cria é o Docker, na máquina em que ele roda.
+cat > "$DIR/kind.yaml" <<'Y'
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - { role: control-plane, extraMounts: [&login { hostPath: /tmp/remote-agents-login-test, containerPath: /login-test }] }
+  - { role: worker, extraMounts: [*login] }
+Y
+KIND_CONFIG="$DIR/kind.yaml"
 create_cluster
 kind load docker-image --name "$CLUSTER" remote-agents/sandbox:dev remote-agents/web:dev remote-agents/web-editor:dev \
   remote-agents/agent-claude:dev remote-agents/agent-opencode:dev \
@@ -20,6 +30,25 @@ python3 deploy/k8s/test-e2e.py
 # O teste usa a service account do control plane, com o RBAC de produção.
 kubectl -n ra-control create token controlplane > "$DIR/token"
 kubectl config view --raw -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d > "$DIR/ca.crt"
-RA_TEST_KUBE_URL="$(kubectl config view -o jsonpath='{.clusters[0].cluster.server}')" \
-RA_TEST_KUBE_TOKEN="$DIR/token" RA_TEST_KUBE_CA="$DIR/ca.crt" RA_TEST_RELAY_CA="$DIR/relay.crt" \
-  go test -count=1 -v -timeout 15m -run TestKubernetesReal ./internal/controlplane/provider
+real_test() {
+  RA_TEST_KUBE_URL="$(kubectl config view -o jsonpath='{.clusters[0].cluster.server}')" \
+  RA_TEST_KUBE_TOKEN="$DIR/token" RA_TEST_KUBE_CA="$DIR/ca.crt" RA_TEST_RELAY_CA="$DIR/relay.crt" \
+  go test -count=1 -v -timeout 15m -run "$1" ./internal/controlplane/provider
+}
+real_test 'TestKubernetesReal$'
+
+# Duas sandboxes da mesma pessoa em nós diferentes, com o login numa classe só dele.
+docker exec "$CLUSTER-worker" chmod 1777 /login-test
+kubectl taint nodes --all node-role.kubernetes.io/control-plane- 2>/dev/null || true
+kubectl delete pv ra-login-test --ignore-not-found
+kubectl apply -f - <<'Y'
+apiVersion: v1
+kind: PersistentVolume
+metadata: { name: ra-login-test }
+spec:
+  storageClassName: ra-login-test
+  accessModes: [ReadWriteMany]
+  capacity: { storage: 1Gi }
+  hostPath: { path: /login-test }
+Y
+real_test 'TestKubernetesRealLoginEmDoisNos$'

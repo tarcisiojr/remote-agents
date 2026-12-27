@@ -98,14 +98,33 @@ class HighAvailabilityTest(unittest.TestCase):
 
 
 class SandboxVolumesTest(unittest.TestCase):
-    def login_size(self, *args):
+    def variable(self, name, *args):
         out = render(*args, images=False, only="controlplane")
         self.assertEqual(out.returncode, 0, out.stderr)
-        return re.findall(r'name: CP_KUBE_LOGIN_SIZE, value: "(.*?)"', out.stdout)
+        return re.findall(rf'name: {name}, value: "(.*?)"', out.stdout)
 
     def test_login_size(self):
-        self.assertEqual(self.login_size(), ["1Gi"])
-        self.assertEqual(self.login_size("--set", "sandboxes.loginSize=10Gi"), ["10Gi"])
+        self.assertEqual(self.variable("CP_KUBE_LOGIN_SIZE"), ["1Gi"])
+        self.assertEqual(self.variable("CP_KUBE_LOGIN_SIZE", "--set", "sandboxes.loginSize=10Gi"), ["10Gi"])
+
+    def test_login_storage_class(self):
+        only_login = ("--set", "sandboxes.loginStorageClass=arquivos")
+        self.assertEqual(self.variable("CP_KUBE_LOGIN_STORAGE_CLASS"), [""])
+        self.assertEqual(self.variable("CP_KUBE_LOGIN_STORAGE_CLASS", *only_login), ["arquivos"])
+        self.assertEqual(self.variable("CP_KUBE_STORAGE_CLASS", *only_login), [""])
+
+    def test_start_timeout(self):
+        self.assertEqual(self.variable("CP_KUBE_START_TIMEOUT"), ["3m"])
+        self.assertEqual(self.variable("CP_KUBE_START_TIMEOUT", "--set", "sandboxes.startTimeout=6m"), ["6m"])
+
+    def test_reads_events_only_where_the_sandboxes_are(self):
+        out = render(images=False, only=None)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        granting = [d for d in out.stdout.split("\n---\n") if "resources: [events]" in d]
+        self.assertEqual(len(granting), 1)
+        self.assertIn("kind: Role\n", granting[0])
+        self.assertIn("namespace: ra-exec", granting[0])
+        self.assertIn("resources: [events], verbs: [list]", granting[0])
 
 
 class WebEditorTest(unittest.TestCase):

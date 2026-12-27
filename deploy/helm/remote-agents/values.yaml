@@ -137,6 +137,13 @@ sandboxes:
   # eles, aumente. Vale só para os volumes criados depois.
   loginSize: 1Gi
   loginAccessMode: ReadWriteOnce # use ReadWriteMany com mais de um nó
+  # Classe só do volume de login, para juntar disco de bloco no workspace e arquivos em
+  # rede (ReadWriteMany) no login. Vazia, vale a storageClass. Não muda os volumes que já
+  # existem: docs/operations/login-dos-agentes.md.
+  loginStorageClass: ""
+  # Quanto se espera uma sandbox iniciar, de 1m a 7m. Aumente se o cluster cria nós sob
+  # demanda: um nó novo pode levar minutos para aceitar a primeira.
+  startTimeout: 3m
   # Docker próprio para os blueprints que pedem a feature docker-in-docker.
   # Exige runtimeClass de microVM e Kubernetes 1.32 ou mais novo.
   docker:

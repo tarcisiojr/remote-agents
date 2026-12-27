@@ -16,8 +16,20 @@ import (
 	"remote-agents/internal/agenttoken"
 )
 
-// TestKubernetesReal roda contra um cluster de verdade (make kube-check).
-func TestKubernetesReal(t *testing.T) {
+// realCluster é o cluster do make kube-check, com o provider que o usa.
+type realCluster struct {
+	k       *Kubernetes
+	relayCA string
+}
+
+func kubectl(ctx context.Context, args ...string) (string, error) {
+	out, err := exec.CommandContext(ctx, "kubectl", args...).CombinedOutput()
+	return strings.TrimSpace(string(out)), err
+}
+
+// newRealCluster pula o teste sem cluster. change ajusta a configuração.
+func newRealCluster(t *testing.T, change func(*KubernetesConfig)) realCluster {
+	t.Helper()
 	apiURL := os.Getenv("RA_TEST_KUBE_URL")
 	if apiURL == "" {
 		t.Skip("defina RA_TEST_KUBE_URL ou use make kube-check")
@@ -32,26 +44,47 @@ func TestKubernetesReal(t *testing.T) {
 	}
 	pool := x509.NewCertPool()
 	pool.AppendCertsFromPEM(ca)
-	k := NewKubernetes(KubernetesConfig{
+	cfg := KubernetesConfig{
 		URL: apiURL, Namespace: "ra-exec", TokenFile: os.Getenv("RA_TEST_KUBE_TOKEN"), WorkspaceSize: "1Gi", HomeSize: "1Gi", Hosts: []string{"relay.ra-control.svc", "egress.ra-control.svc"},
-	}, &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}})
-
-	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
-	defer cancel()
-	kubectl := func(args ...string) (string, error) {
-		out, err := exec.CommandContext(ctx, "kubectl", args...).CombinedOutput()
-		return strings.TrimSpace(string(out)), err
 	}
+	change(&cfg)
+	k := NewKubernetes(cfg, &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}})
 	// O teste roda fora do cluster, onde os nomes internos não resolvem.
-	k.lookup = func(_ context.Context, _, host string) ([]netip.Addr, error) {
+	k.lookup = func(ctx context.Context, _, host string) ([]netip.Addr, error) {
 		name, _, _ := strings.Cut(host, ".")
-		out, err := kubectl("-n", "ra-control", "get", "svc", name, "-o", "jsonpath={.spec.clusterIP}")
+		out, err := kubectl(ctx, "-n", "ra-control", "get", "svc", name, "-o", "jsonpath={.spec.clusterIP}")
 		if err != nil {
 			return nil, err
 		}
 		addr, err := netip.ParseAddr(out)
 		return []netip.Addr{addr}, err
 	}
+	return realCluster{k, string(relayCA)}
+}
+
+func (c realCluster) spec(t *testing.T, id, owner string) Spec {
+	t.Helper()
+	token, err := agenttoken.Keys{Current: []byte("chave-de-teste-chave-de-teste-chave-de-teste")}.Issue(agenttoken.Access, id, time.Hour, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Spec{
+		SandboxID: id, OwnerID: owner, Image: "remote-agents/sandbox:dev", HelperImage: "remote-agents/sandbox:dev", MemoryMB: 512, CPUs: 1,
+		Env: map[string]string{
+			"AGENTD_RELAY_URL": "wss://relay.ra-control.svc:8080", "AGENTD_RELAY_CA": c.relayCA, "AGENTD_TOKEN": token, "AGENTD_SANDBOX_ID": id,
+			"AGENTD_WORKDIR": "/home/dev/workspace", "AGENTD_CONTEXT": "contexto da empresa", "CLAUDE_CONFIG_DIR": "/home/dev/.agent-home/claude",
+		},
+		WorkspaceVolume: "ra-ws-" + id, WorkspaceMount: "/home/dev/workspace", HomeVolume: "ra-cfg-" + id, HomeMount: "/home/dev/.agent-home", LoginVolume: "ra-home-" + owner, LoginMount: "/home/dev/.agent-login",
+	}
+}
+
+// TestKubernetesReal roda contra um cluster de verdade (make kube-check).
+func TestKubernetesReal(t *testing.T) {
+	cluster := newRealCluster(t, func(*KubernetesConfig) {})
+	k := cluster.k
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
+	defer cancel()
+	kubectl := func(args ...string) (string, error) { return kubectl(ctx, args...) }
 	// sh roda um comando na sandbox, como o agente rodaria.
 	sh := func(ref, script string) (string, error) {
 		return kubectl("-n", "ra-exec", "exec", ref+"-0", "--", "sh", "-c", script)
@@ -71,20 +104,7 @@ func TestKubernetesReal(t *testing.T) {
 		}
 		t.Log("ok:", what)
 	}
-	spec := func(id string) Spec {
-		token, err := agenttoken.Keys{Current: []byte("chave-de-teste-chave-de-teste-chave-de-teste")}.Issue(agenttoken.Access, id, time.Hour, time.Now())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return Spec{
-			SandboxID: id, OwnerID: "u1", Image: "remote-agents/sandbox:dev", HelperImage: "remote-agents/sandbox:dev", MemoryMB: 512, CPUs: 1,
-			Env: map[string]string{
-				"AGENTD_RELAY_URL": "wss://relay.ra-control.svc:8080", "AGENTD_RELAY_CA": string(relayCA), "AGENTD_TOKEN": token, "AGENTD_SANDBOX_ID": id,
-				"AGENTD_WORKDIR": "/home/dev/workspace", "AGENTD_CONTEXT": "contexto da empresa", "CLAUDE_CONFIG_DIR": "/home/dev/.agent-home/claude",
-			},
-			WorkspaceVolume: "ra-ws-" + id, WorkspaceMount: "/home/dev/workspace", HomeVolume: "ra-cfg-" + id, HomeMount: "/home/dev/.agent-home", LoginVolume: "ra-home-u1", LoginMount: "/home/dev/.agent-login",
-		}
-	}
+	spec := func(id string) Spec { return cluster.spec(t, id, "u1") }
 	t.Cleanup(func() {
 		bg := context.Background()
 		for _, id := range []string{"sbx-k1", "sbx-k2"} {
@@ -179,4 +199,78 @@ func TestKubernetesReal(t *testing.T) {
 	if _, err := k.Running(ctx, ref2); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("apagada: %v", err)
 	}
+}
+
+// O login numa classe só dele, ReadWriteMany, com as sandboxes da pessoa em nós diferentes.
+// O disco é uma pasta comum aos dois nós (deploy/k8s/test.sh): prova o que a plataforma
+// pede ao cluster, e não um armazenamento de rede.
+func TestKubernetesRealLoginEmDoisNos(t *testing.T) {
+	c := newRealCluster(t, func(cfg *KubernetesConfig) {
+		cfg.LoginStorageClass, cfg.LoginAccessMode = "ra-login-test", "ReadWriteMany"
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
+	defer cancel()
+	run := func(args ...string) string {
+		t.Helper()
+		out, err := kubectl(ctx, args...)
+		if err != nil {
+			t.Fatalf("kubectl %v: %v: %s", args, err, out)
+		}
+		return out
+	}
+	sh := func(ref, script string) string {
+		t.Helper()
+		return run("-n", "ra-exec", "exec", ref+"-0", "-c", "agentd", "--", "sh", "-c", script)
+	}
+	nodeOf := func(ref string) string {
+		t.Helper()
+		return run("-n", "ra-exec", "get", "pod", ref+"-0", "-o", "jsonpath={.spec.nodeName}")
+	}
+	first, second := c.spec(t, "sbx-n1", "u2"), c.spec(t, "sbx-n2", "u2")
+	node := ""
+	t.Cleanup(func() {
+		bg := context.Background()
+		if node != "" {
+			_, _ = kubectl(bg, "uncordon", node)
+		}
+		for _, s := range []Spec{first, second} {
+			_ = c.k.Delete(bg, containerName(s.SandboxID))
+			_ = c.k.DeleteVolume(bg, s.WorkspaceVolume)
+			_ = c.k.DeleteVolume(bg, s.HomeVolume)
+		}
+		_ = c.k.DeleteVolume(bg, first.LoginVolume)
+	})
+
+	ref1, err := c.k.Create(ctx, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	node = nodeOf(ref1)
+	run("cordon", node)
+	ref2, err := c.k.Create(ctx, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other := nodeOf(ref2); other == node {
+		t.Fatalf("as duas ficaram em %s", node)
+	}
+	const login = "~/.agent-login/claude/.credentials.json"
+	sh(ref1, `mkdir -p ~/.agent-login/claude && echo '{"claudeAiOauth":{"accessToken":"FICTICIO"}}' > `+login)
+	if out := sh(ref2, "cat "+login); !strings.Contains(out, "FICTICIO") {
+		t.Fatalf("a outra sandbox não vê o login: %s", out)
+	}
+	// Os agentes trocam o arquivo inteiro ao renovar.
+	sh(ref2, "cp "+login+" "+login+".novo && mv "+login+".novo "+login+" && echo >> "+login)
+	if out := sh(ref1, "wc -l < "+login); strings.TrimSpace(out) != "2" {
+		t.Fatalf("a troca não chegou: %s", out)
+	}
+	if logins, err := c.k.SavedLogins(ctx, first.HelperImage, first.LoginVolume); err != nil || len(logins) != 1 {
+		t.Fatalf("a conferência com as duas ligadas: %v %v", logins, err)
+	}
+	for volume, class := range map[string]string{first.LoginVolume: "ra-login-test", first.WorkspaceVolume: "standard", first.HomeVolume: "standard"} {
+		if got := run("-n", "ra-exec", "get", "pvc", volume, "-o", "jsonpath={.spec.storageClassName}"); got != class {
+			t.Errorf("%s na classe %q, esperada %q", volume, got, class)
+		}
+	}
+	sh(ref1, "rm -rf ~/.agent-login/*")
 }
