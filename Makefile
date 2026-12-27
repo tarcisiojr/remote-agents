@@ -157,7 +157,7 @@ kube-check: ## Instala o chart num cluster kind descartável e testa tudo
 	helm lint deploy/helm/remote-agents -f deploy/k8s/test-values.yaml
 	$(COMPOSE) --profile build build -q sandbox-image agent-claude-image agent-opencode-image relay egress controlplane
 	docker build -q -t remote-agents/web:dev -f deploy/images/web.Dockerfile .
-	docker build -q -t remote-agents/web-editor:dev -f deploy/images/web-editor.Dockerfile .
+	docker build -t remote-agents/web-editor:dev -f deploy/images/web-editor.Dockerfile .
 	sh deploy/k8s/test.sh
 
 .PHONY: kube-standby-check

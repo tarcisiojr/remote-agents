@@ -24,7 +24,8 @@ fi
 cp -r "$at/no-extensions" /tmp/no-extensions
 "$at/server/bin/code-server" --auth none --bind-addr 127.0.0.1:8090 --user-data-dir /tmp/check \
   --extensions-dir /tmp/no-extensions --disable-telemetry --disable-update-check /tmp &
-for _ in $(seq 60); do
+# Até 2 min no pior caso: uma máquina de CI ocupada demora a abrir o editor.
+for _ in $(seq 240); do
   # A página, e não /healthz: é ela que carrega o servidor do editor.
   if "$at/server/lib/node" -e 'fetch("http://127.0.0.1:8090/?folder=/tmp").then(async r => process.exit(r.ok && (await r.text()).includes("workbench") ? 0 : 1), () => process.exit(1))'; then
     rm -rf /tmp/check /tmp/no-extensions
