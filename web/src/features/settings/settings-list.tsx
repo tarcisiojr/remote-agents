@@ -4,7 +4,8 @@ import { Switch } from "@/components/ui/switch"
 import type { PolicyOrigin } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
-const LINES = "flex flex-col divide-y divide-border border-y border-border"
+// As linhas olham a largura da lista, e não a da janela: ao lado da barra lateral sobra pouco.
+const LINES = "@container flex flex-col divide-y divide-border border-y border-border"
 
 /** A lista das Configurações: opções ou itens, um por linha, com a divisória entre eles. */
 export function SettingsList({ className, ...props }: ComponentProps<"ul">) {
@@ -65,7 +66,7 @@ export function SettingRow({ label, htmlFor, help, origin, note, compact, childr
   return (
     <li
       className={cn(
-        "flex gap-2 py-3 md:flex-row md:justify-between md:gap-8",
+        "flex gap-2 py-3 @xl:flex-row @xl:justify-between @xl:gap-8",
         compact ? "flex-row justify-between gap-4" : "flex-col"
       )}
     >
@@ -83,7 +84,7 @@ export function SettingRow({ label, htmlFor, help, origin, note, compact, childr
           </div>
         )}
       </div>
-      <div className={cn("flex flex-col gap-1", compact ? "shrink-0 items-end" : "w-full md:w-64 md:shrink-0")}>
+      <div className={cn("flex flex-col gap-1", compact ? "shrink-0 items-end" : "w-full @xl:w-64 @xl:shrink-0")}>
         {children}
         {origin && <p className="text-xs text-muted-foreground">{ORIGIN[origin]}</p>}
         {note && <p className="text-xs text-muted-foreground">{note}</p>}

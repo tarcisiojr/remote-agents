@@ -46,9 +46,11 @@ export function DropAccessField({ id, access, checked, onChange, why }: DropAcce
       : "ligado a conta de chat dela"
   return (
     <Field orientation="horizontal">
-      <Checkbox id={id} checked={checked} onCheckedChange={onChange} />
+      <Checkbox id={id} className="pointer-coarse:mt-3.5" checked={checked} onCheckedChange={onChange} />
       <FieldContent>
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <FieldLabel htmlFor={id} className="pointer-coarse:py-3">
+          {label}
+        </FieldLabel>
         <FieldDescription>
           {why} Marque se outra pessoa pode ter usado a sua senha: ela pode ter {theirs}.
           {tokens && " Os scripts que usam os seus tokens param."}

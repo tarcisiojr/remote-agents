@@ -41,7 +41,7 @@ export function RetentionSection({
         Conversas e anexos ficam dentro da sandbox e são apagados com ela. O prazo deles está em{" "}
         <button
           type="button"
-          className="rounded-sm text-foreground underline underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none pointer-coarse:py-2"
+          className="rounded-sm text-foreground underline underline-offset-4 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none pointer-coarse:py-3"
           onClick={onOpenLimits}
         >
           Tempos e limites

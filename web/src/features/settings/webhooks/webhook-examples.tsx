@@ -15,9 +15,9 @@ export function WebhookExamples() {
         <code className="font-mono text-xs">WEBHOOK_SECRET</code>.
       </p>
       <Tabs defaultValue={WEBHOOK_EXAMPLES[0].id} className="min-w-0">
-        <TabsList aria-label="Linguagem" className="pointer-coarse:h-11!">
+        <TabsList aria-label="Linguagem" className="pointer-coarse:h-auto!">
           {WEBHOOK_EXAMPLES.map((e) => (
-            <TabsTrigger key={e.id} value={e.id} className="px-3">
+            <TabsTrigger key={e.id} value={e.id} className="px-3 pointer-coarse:h-11">
               {e.label}
             </TabsTrigger>
           ))}

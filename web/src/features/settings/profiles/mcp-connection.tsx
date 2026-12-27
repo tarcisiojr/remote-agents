@@ -88,7 +88,7 @@ export function McpConnection({ serverId, name, login, available, tasks }: McpCo
           />
         </SettingsList>
       )}
-      <div className="flex flex-wrap items-center gap-1 empty:hidden">
+      <div className="flex flex-wrap items-center justify-end gap-1 empty:hidden">
         {available && (!connected || missing) && (
           <ConnectButton serverId={serverId} name={name} again={login.state !== "none"} />
         )}
@@ -189,7 +189,7 @@ function DisconnectButton({ serverId, name }: { serverId: string; name: string }
       label={`Desfazer a conexão a ${name}`}
       text="Desfazer conexão"
       icon={null}
-      className="first:-ml-2.5"
+      className=""
       title={`Desfazer a sua conexão a ${name}?`}
       description="Os seus agentes perdem o acesso na hora. A plataforma apaga o token e pede ao servidor de login que o revogue."
       confirmLabel="Desfazer"

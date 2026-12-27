@@ -115,7 +115,7 @@ export function PolicyFileBlock({ onOpen }: { onOpen: (section: SettingsSectionI
       </p>
       <SettingsList>
         {PROFILES.map(({ id, name, about }) => (
-          <li key={id} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:justify-between md:gap-8">
+          <li key={id} className="flex flex-col gap-2 py-3 @xl:flex-row @xl:items-center @xl:justify-between @xl:gap-8">
             <div className="flex max-w-[60ch] min-w-0 flex-col gap-1">
               <p className="text-sm font-medium">{name}</p>
               <p className="text-sm text-muted-foreground">{about}</p>
@@ -136,7 +136,7 @@ export function PolicyFileBlock({ onOpen }: { onOpen: (section: SettingsSectionI
             </Button>
           </li>
         ))}
-        <li className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:justify-between md:gap-8">
+        <li className="flex flex-col gap-2 py-3 @xl:flex-row @xl:items-center @xl:justify-between @xl:gap-8">
           <div className="flex max-w-[60ch] min-w-0 flex-col gap-1">
             <p className="text-sm font-medium">Arquivo</p>
             <p className="text-sm text-muted-foreground">

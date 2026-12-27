@@ -1,8 +1,14 @@
-import type { ComponentProps, ReactNode } from "react"
+import { useEffect, useRef, type ComponentProps, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
+
+/** Quem navega por teclado não perde o campo atrás da barra: a tela rola até ele aparecer. */
+function uncover(field: Element | null, bar: HTMLElement | null) {
+  if (!field || !bar || bar.contains(field) || !bar.parentElement?.contains(field)) return
+  if (field.getBoundingClientRect().bottom > bar.getBoundingClientRect().top) field.scrollIntoView({ block: "center" })
+}
 
 /**
  * Opções que se salvam juntas. O que muda é um rascunho: a barra com Salvar e
@@ -32,10 +38,14 @@ export function DraftForm({
   onDiscard: () => void
 }) {
   const ready = changed && !invalid && !pending
+  const bar = useRef<HTMLDivElement>(null)
+  // A barra pode surgir em cima do campo que acabou de mudar.
+  useEffect(() => {
+    if (changed) uncover(document.activeElement, bar.current)
+  }, [changed])
   return (
     <form
-      // Quem navega por teclado não perde o campo atrás da barra.
-      className={cn(changed && "[&_button]:scroll-mb-36 [&_input]:scroll-mb-36 [&_textarea]:scroll-mb-36")}
+      onFocus={(e) => uncover(e.target, bar.current)}
       onSubmit={(e) => {
         e.preventDefault()
         if (ready) onSave()
@@ -44,7 +54,10 @@ export function DraftForm({
     >
       <div className={cn("flex flex-col gap-3", className)}>{children}</div>
       {changed ? (
-        <div className="sticky bottom-0 z-10 -mx-1 -mt-px flex flex-col gap-3 border-t border-border bg-background px-1 py-3">
+        <div
+          ref={bar}
+          className="sticky bottom-0 z-10 -mx-1 -mt-px flex flex-col gap-3 border-t border-border bg-background px-1 py-3"
+        >
           {effect}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={!ready}>

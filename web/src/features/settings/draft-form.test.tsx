@@ -61,3 +61,20 @@ it("enquanto salva, não salva de novo nem descarta", async () => {
   expect(screen.getByRole("button", { name: "Descartar mudanças" })).toBeDisabled()
   expect(onSave).not.toHaveBeenCalled()
 })
+
+it("a tela rola quando a barra cobre o campo em foco", async () => {
+  const scroll = vi.fn()
+  Element.prototype.scrollIntoView = scroll
+  const place = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    return this.tagName === "INPUT" ? new DOMRect(0, 780, 200, 32) : new DOMRect(0, 760, 400, 60)
+  })
+  render(<Name onSave={vi.fn()} />)
+  const field = screen.getByLabelText("Nome")
+  await userEvent.click(field)
+  expect(scroll).not.toHaveBeenCalled()
+  await userEvent.type(field, " novo")
+  expect(scroll.mock.contexts).toEqual([field])
+  await userEvent.click(save()!)
+  expect(scroll.mock.contexts, "o foco na própria barra não rola").toEqual([field])
+  place.mockRestore()
+})

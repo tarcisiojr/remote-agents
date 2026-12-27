@@ -35,12 +35,7 @@ export function InstructionsBlock({ level, profile }: { level: string; profile: 
       action={
         profile.canEdit &&
         draft === null && (
-          <Button
-            variant={item ? "outline" : "default"}
-            size="sm"
-            className="pointer-coarse:h-11"
-            onClick={() => setDraft(text)}
-          >
+          <Button variant="outline" size="sm" className="pointer-coarse:h-11" onClick={() => setDraft(text)}>
             {item ? "Editar" : "Escrever"}
           </Button>
         )
