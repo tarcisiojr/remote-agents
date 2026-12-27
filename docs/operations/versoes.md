@@ -56,7 +56,9 @@ helm upgrade --install remote-agents oci://ghcr.io/tarcisiojr/charts/remote-agen
 
 ### Imagens dos agentes
 
-Sem elas, uma sandbox só tem agente se a imagem do blueprint já trouxer um. Na raiz do código, na tag da versão:
+Sem elas, uma sandbox só tem agente se a imagem do blueprint já trouxer um. Em **Configurações → Agentes homologados**, quem administra vê o aviso **sem imagem** em cada agente homologado nessa situação, e a Nova sessão mostra desabilitado, com o motivo, o que a sandbox não tem. Uma sandbox criada antes de a imagem existir continua sem o agente: é preciso criar outra.
+
+Na raiz do código, na tag da versão:
 
 ```bash
 REGISTRY=registry.example.com/remote-agents

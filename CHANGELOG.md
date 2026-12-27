@@ -12,6 +12,16 @@ Volume de login com tamanho configurável. Não há migração do banco, e nada 
 
 - **Tamanho do volume de login no Kubernetes** (`sandboxes.loginSize` no chart, `CP_KUBE_LOGIN_SIZE` no control plane): para os discos que recusam volumes abaixo de um mínimo, em que nenhuma sandbox iniciava. O padrão continua `1Gi`, e a mudança vale só para os volumes criados depois ([detalhes](docs/architecture/08-implantacao.md#provider-kubernetes-implementado)).
 
+### Mudado
+
+- **A Nova sessão não oferece mais um agente que a sandbox não tem.** Ele aparece desabilitado, com o motivo: a sandbox é anterior a ele, e basta criar uma nova, ou a instalação não o tem, e é preciso falar com quem administra. Se o padrão falta, o primeiro disponível já vem escolhido. As sandboxes criadas antes desta versão não informam os agentes: nelas a oferta continua como era.
+- **Configurações → Agentes homologados avisa quando a instalação não tem a imagem de um agente** que vem com a plataforma ([como construí-la](docs/operations/versoes.md#imagens-dos-agentes)).
+- Na API, `GET /sandboxes/{id}/agents` diz quais agentes estão na sandbox.
+
+### Corrigido
+
+- **O erro ao abrir uma sessão com um agente ausente** dizia para criar outra sandbox mesmo quando ela falharia igual. Agora a tela, a API (409 `agent_missing`), as tarefas e o `open_session` dão o motivo certo.
+
 ## [0.13.1] - 2026-12-27
 
 Endurecimento de segurança e documentação em dia. Não há migração do banco.

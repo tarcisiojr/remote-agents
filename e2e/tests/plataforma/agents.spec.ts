@@ -1,5 +1,5 @@
 import { expect, test } from "../../support/test.ts"
-import { expectConnected, openSession, signIn } from "../../support/ui.ts"
+import { expectConnected, openSection, openSession, signIn } from "../../support/ui.ts"
 
 const PRODUCTION = { agent: "Acme", prompt: "acme>" }
 const STAGING = { agent: "Acme homologação", prompt: "acme>" }
@@ -19,6 +19,56 @@ test.afterEach(async ({ admin }) => {
   for (const { id, custom, loginOf } of items) {
     if (custom && !loginOf && id !== "eco") await admin.send("DELETE", `/api/v1/agents/custom/${id}`)
   }
+})
+
+// O e2e não tem imagem de agente nenhum da plataforma, como uma instalação sem images.agents.
+test("a Nova sessão não deixa escolher o agente que a sandbox não tem", async ({ page, admin, newPerson }) => {
+  test.setTimeout(180_000)
+  await admin.send("PUT", "/api/v1/agents", { enabled: ["eco", "opencode"], default: "opencode" })
+  const boss = await newPerson("Lia", "admin")
+  const { id } = await boss.createSandbox({ title: "Sem OpenCode" })
+  await signIn(page, boss)
+  await expectConnected(page, "Sem OpenCode")
+  const reason = "Este agente não está disponível nesta instalação. Fale com quem administra a plataforma."
+
+  await test.step("o que falta aparece desabilitado, com o motivo, e o presente já vem escolhido", async () => {
+    await page.getByRole("button", { name: "Nova sessão em Sem OpenCode" }).click()
+    const field = page.getByRole("combobox", { name: "Agente" })
+    await expect(field).toHaveText(/^Eco/)
+    await expect(field).toHaveAccessibleDescription(`OpenCode: ${reason}`)
+    await field.click()
+    await expect(page.getByRole("option", { name: "OpenCode (indisponível)" })).toBeDisabled()
+    await expect(page.getByRole("option", { name: "Eco", exact: true })).toBeEnabled()
+    await page.keyboard.press("Escape")
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("dialog", { name: "Nova sessão" })).toBeHidden()
+  })
+
+  await test.step("o presente abre", async () => {
+    await openSession(page, "Sem OpenCode", "com-eco")
+  })
+
+  await test.step("pela API, a recusa diz o mesmo", async () => {
+    await expect(boss.api.send("POST", `/api/v1/sandboxes/${id}/sessions`, { agent: "opencode" })).rejects.toThrow(reason)
+  })
+
+  await test.step("sem nenhum agente, a tela diz a quem recorrer", async () => {
+    await admin.send("PUT", "/api/v1/agents", { enabled: ["opencode"], default: "opencode" })
+    await page.reload()
+    await expectConnected(page, "Sem OpenCode")
+    await page.getByRole("button", { name: "Nova sessão em Sem OpenCode" }).click()
+    const panel = page.getByRole("dialog", { name: "Nova sessão" })
+    await expect(panel.getByRole("group", { name: /^Nenhum agente em/ })).toContainText(reason)
+    await expect(panel.getByRole("button", { name: "Criar sessão" })).toBeHidden()
+    await page.keyboard.press("Escape")
+  })
+
+  await test.step("e quem administra vê que falta a imagem", async () => {
+    await openSection(page, "Agentes homologados")
+    const row = page.getByRole("listitem").filter({ has: page.getByRole("switch", { name: "Homologar OpenCode", exact: true }) })
+    await expect(row).toContainText("sem imagem")
+    await expect(row.getByRole("link", { name: "Como construir a imagem" })).toBeVisible()
+  })
 })
 
 test("a cópia de um agente roda a própria instalação, ao lado do original", async ({ page, admin, newPerson }) => {
