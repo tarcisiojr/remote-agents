@@ -60,7 +60,7 @@ func (a *Service) ReadIssue(ctx context.Context, sandboxID string) (Ticket, erro
 		return Ticket{}, fmt.Errorf("%w: %s", cp.ErrConflict, err)
 	}
 	out := Ticket{
-		Project: task.Project, Number: task.IssueIID, Title: issue.Title, Body: clip(issue.Body, maxTicketBody),
+		Project: task.Project, Number: task.IssueIID, Title: cp.StripHidden(issue.Title), Body: clip(issue.Body, maxTicketBody),
 		State: issue.State, Labels: issue.Labels, URL: issue.URL, Author: issue.Author,
 		AuthorInstructs: canCommand(account, issue.Author), Comments: []TicketComment{},
 	}
@@ -72,9 +72,9 @@ func (a *Service) ReadIssue(ctx context.Context, sandboxID string) (Ticket, erro
 	return out, nil
 }
 
-// clip corta um texto longo, avisando que há mais.
+// clip limpa um texto de fora e o corta se for longo, avisando que há mais.
 func clip(text string, limit int) string {
-	text = strings.TrimSpace(text)
+	text = strings.TrimSpace(cp.StripHidden(text))
 	if utf8.RuneCountInString(text) <= limit {
 		return text
 	}

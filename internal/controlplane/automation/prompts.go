@@ -180,7 +180,7 @@ func RestartPrompt(t cp.Trigger, task cp.Task, issue IssueInput, note string) st
 	if task.IssueIID > 0 {
 		return startPromptWith(t, task, issue, "", tail)
 	}
-	return fmt.Sprintf("Você continua a tarefa \"%s\" do projeto %s. %s", task.Title, task.Project, unattended) + tail
+	return fmt.Sprintf("Você continua a tarefa \"%s\" do projeto %s. %s", cp.StripHidden(task.Title), task.Project, unattended) + tail
 }
 
 // resumePrompt retoma a tarefa num agente que não guarda a conversa pelo id:
@@ -191,7 +191,7 @@ func resumePrompt(task cp.Task, prompt string) string {
 		where += " e no branch " + task.Branch
 	}
 	return fmt.Sprintf("Você continua a tarefa \"%s\" do projeto %s. A conversa anterior não ficou guardada: o que já foi feito está %s. %s\n\n%s",
-		task.Title, task.Project, where, unattended, prompt)
+		cp.StripHidden(task.Title), task.Project, where, unattended, prompt)
 }
 
 // judge deixa com o agente a decisão de agir, quando ele recebe tudo.

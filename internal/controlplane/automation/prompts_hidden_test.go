@@ -77,3 +77,16 @@ func TestChangedIssueRemoveRunaInvisivel(t *testing.T) {
 		t.Errorf("título ou texto não apareceram limpos:\n%q", out)
 	}
 }
+
+// Quem retoma uma tarefa lê de novo o título guardado, que veio de fora.
+func TestRetomadaRemoveRunaInvisivel(t *testing.T) {
+	task := cp.Task{Title: "Corrige\u200b login", Project: "acme/api"}
+	for name, out := range map[string]string{
+		"retomar":   resumePrompt(task, "siga"),
+		"recomeçar": RestartPrompt(cp.Trigger{}, task, IssueInput{}, ""),
+	} {
+		if strings.Contains(out, "\u200b") || !strings.Contains(out, "Corrige login") {
+			t.Errorf("%s: título sem limpar:\n%q", name, out)
+		}
+	}
+}

@@ -47,6 +47,23 @@ func TestAgenteLeAPropriaIssueSabendoQuemInstrui(t *testing.T) {
 	}
 }
 
+// O agente lê a issue sem as runas invisíveis que alguém tenha posto nela.
+func TestAgenteLeAIssueSemRunaInvisivel(t *testing.T) {
+	a := cptest.SetupAuto(t, cptest.Accounts{Username: "ana"})
+	ctx := context.Background()
+	tr := cptest.StartedTask(t, a)
+	task, _ := a.Store.FindTaskByIssue(ctx, tr.ID, 7)
+	a.Commenter.Edit = func(_ int, issue *scm.Issue) error {
+		issue.Title, issue.Body = "Corrige\u200b login", "faça\u202e isto\nção"
+		issue.Comments = []scm.IssueComment{{Author: "visitante", Body: "\ufeffe aquilo\u200b"}}
+		return nil
+	}
+	ticket, err := a.Auto.ReadIssue(ctx, task.SandboxID)
+	if err != nil || ticket.Title != "Corrige login" || ticket.Body != "faça isto\nção" || len(ticket.Comments) != 1 || ticket.Comments[0].Body != "e aquilo" {
+		t.Fatalf("issue: %+v %v", ticket, err)
+	}
+}
+
 // Numa conta conectada sem token não há token a trocar: a mensagem diz o que é, e a
 // conta que para durante o pedido fala por si, também no gatilho.
 func TestContaSemTokenNaoMandaTrocarOToken(t *testing.T) {
