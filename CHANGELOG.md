@@ -4,6 +4,14 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+## [0.13.1] - 2026-12-27
+
+Endurecimento de segurança e documentação em dia. Não há migração do banco.
+
+### O que muda ao atualizar
+
+- **O endereço da interface precisa continuar em HTTPS.** Quem a abrir por HTTPS nesta versão não consegue mais usar HTTP nesse endereço por um ano ([detalhes](docs/architecture/08-implantacao.md#instalação-com-helm)). Quem usa só HTTP não é afetado.
+
 ### Segurança
 
 - **Política de segurança** ([SECURITY.md](SECURITY.md)): como relatar uma falha em particular, pelo aviso privado do GitHub, as versões atendidas e o escopo.
@@ -475,7 +483,8 @@ A primeira versão. A plataforma funciona no ambiente local e no Kubernetes, mas
 
 - Uma sandbox com mais de 30 dias deixava de conectar para sempre, no Docker e no Kubernetes. Agora ela continua conectada, e as que já tinham parado voltam ao retomar.
 
-[Não lançado]: https://github.com/tarcisiojr/remote-agents/compare/v0.13.0...main
+[Não lançado]: https://github.com/tarcisiojr/remote-agents/compare/v0.13.1...main
+[0.13.1]: https://github.com/tarcisiojr/remote-agents/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.10.0...v0.11.0
