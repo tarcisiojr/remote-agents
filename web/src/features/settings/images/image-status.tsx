@@ -87,7 +87,7 @@ const flaws = ({ base, status, reason }: ImageCheck) =>
 function Item({ term, children }: { term: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1 py-3 @xl:flex-row @xl:gap-8">
-      <dt className="font-medium md:w-48 md:shrink-0">{term}</dt>
+      <dt className="font-medium @xl:w-48 @xl:shrink-0">{term}</dt>
       <dd className="flex min-w-0 flex-col items-start gap-1">{children}</dd>
     </div>
   )

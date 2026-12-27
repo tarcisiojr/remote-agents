@@ -123,7 +123,7 @@ export function PolicyFileBlock({ onOpen }: { onOpen: (section: SettingsSectionI
             <Button
               variant="outline"
               size="sm"
-              className="self-start md:self-auto pointer-coarse:h-11"
+              className="self-start @xl:self-auto pointer-coarse:h-11"
               aria-label={`Comparar com o ${name}`}
               disabled={busy}
               onClick={(e) => {
