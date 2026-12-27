@@ -25,7 +25,7 @@ Endurecimento de segurança e documentação em dia. Não há migração do banc
 
 ### Corrigido
 
-- **Runas invisíveis** já não chegam escondidas ao agente pelo título e pelo texto de uma issue, por um comentário nela ou no MR, nem por um evento de ferramenta sem playbook.
+- **Caracteres invisíveis de controle e de formatação** já não chegam escondidos ao agente pelo título e pelo texto de uma issue, por um comentário nela ou no MR, nem por um evento de ferramenta sem playbook.
 
 ## [0.13.0] - 2026-12-26
 

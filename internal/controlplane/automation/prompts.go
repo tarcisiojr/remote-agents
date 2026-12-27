@@ -252,7 +252,7 @@ func eventStart(t cp.Trigger, ev toolhook.Event, branch string, reserved int) st
 	}
 	link := ""
 	if ev.URL != "" {
-		link = "\nLink: " + ev.URL
+		link = "\nLink: " + cp.StripHidden(ev.URL)
 	}
 	return fmt.Sprintf(`Você foi acionado automaticamente por um evento de "%s": %s%s
 
