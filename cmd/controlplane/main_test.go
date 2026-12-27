@@ -149,13 +149,23 @@ func TestRitmoDasRotinas(t *testing.T) {
 
 func TestPrazoParaIniciarNoCluster(t *testing.T) {
 	t.Setenv("CP_PROVIDER", "kubernetes")
-	for value, want := range map[string]time.Duration{"": 3 * time.Minute, "1m": time.Minute, "7m": 7 * time.Minute, "59s": 0, "7m1s": 0, "0": 0, "-3m": 0, "5": 0} {
+	for value, want := range map[string]time.Duration{"": 3 * time.Minute, "1m": time.Minute, "5m": 5 * time.Minute, "59s": 0, "5m1s": 0, "7m": 0, "0": 0, "-3m": 0, "5": 0} {
 		t.Setenv("CP_KUBE_START_TIMEOUT", value)
 		if got, err := startTimeout(); got != want || (err == nil) != (want > 0) {
 			t.Errorf("%q: %v %v", value, got, err)
 		}
 		if _, err := computeProvider(); want == 0 && (err == nil || !strings.Contains(err.Error(), "CP_KUBE_START_TIMEOUT")) {
 			t.Errorf("%q deveria impedir de iniciar: %v", value, err)
+		}
+	}
+}
+
+// Os dois prazos crescem juntos: conferir cada um não mostra que a soma passou.
+func TestPrazoParaIniciarCabeNaOperacao(t *testing.T) {
+	const rest = time.Minute // o que ela faz além de conferir o login e esperar o pod
+	for _, start := range []time.Duration{provider.DefaultStartTimeout, maxStartTimeout} {
+		if total := provider.StartBudget(start) + rest; total > cp.OperationTimeout {
+			t.Errorf("início em %v: a operação levaria %v, e o prazo dela é %v", start, total, cp.OperationTimeout)
 		}
 	}
 }

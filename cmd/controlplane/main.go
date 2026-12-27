@@ -18,7 +18,7 @@
 //	CP_RELAY_CA_FILE (CA do Relay, repassada às sandboxes),
 //	CP_KUBE_NAMESPACE, CP_KUBE_RUNTIME_CLASS, CP_KUBE_STORAGE_CLASS, CP_KUBE_SNAPSHOT_CLASS, CP_KUBE_*_SIZE,
 //	CP_KUBE_LOGIN_STORAGE_CLASS (a do volume de login; vazia, vale CP_KUBE_STORAGE_CLASS),
-//	CP_KUBE_LOGIN_ACCESS_MODE, CP_KUBE_START_TIMEOUT (espera pela sandbox, de 1m a 7m; 3m),
+//	CP_KUBE_LOGIN_ACCESS_MODE, CP_KUBE_START_TIMEOUT (espera pela sandbox, de 1m a 5m; 3m),
 //	CP_KUBE_DOCKER_IMAGE (dockerd das sandboxes com Docker; exige CP_KUBE_RUNTIME_CLASS)
 //
 // Acesso das sandboxes (ver docs/operations/chave-dos-agentes.md):
@@ -688,12 +688,15 @@ func computeProvider() (provider.Provider, error) {
 	}
 }
 
-// startTimeout lê quanto se espera uma sandbox iniciar no cluster. O teto cabe, com a
-// conferência do login, no prazo da operação inteira, que é de 10 minutos.
+// maxStartTimeout deixa o início e a conferência do login, que cresce com ele, caberem em
+// cp.OperationTimeout.
+const maxStartTimeout = 5 * time.Minute
+
+// startTimeout lê quanto se espera uma sandbox iniciar no cluster.
 func startTimeout() (time.Duration, error) {
 	d, err := time.ParseDuration(env("CP_KUBE_START_TIMEOUT", provider.DefaultStartTimeout.String()))
-	if err != nil || d < time.Minute || d > 7*time.Minute {
-		return 0, errors.New("CP_KUBE_START_TIMEOUT precisa ser uma duração de 1m a 7m")
+	if err != nil || d < time.Minute || d > maxStartTimeout {
+		return 0, errors.New("CP_KUBE_START_TIMEOUT precisa ser uma duração de 1m a 5m")
 	}
 	return d, nil
 }

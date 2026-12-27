@@ -115,7 +115,7 @@ class SandboxVolumesTest(unittest.TestCase):
 
     def test_start_timeout(self):
         self.assertEqual(self.variable("CP_KUBE_START_TIMEOUT"), ["3m"])
-        self.assertEqual(self.variable("CP_KUBE_START_TIMEOUT", "--set", "sandboxes.startTimeout=6m"), ["6m"])
+        self.assertEqual(self.variable("CP_KUBE_START_TIMEOUT", "--set", "sandboxes.startTimeout=5m"), ["5m"])
 
     def test_reads_events_only_where_the_sandboxes_are(self):
         out = render(images=False, only=None)

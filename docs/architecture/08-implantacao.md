@@ -68,7 +68,7 @@ Por ora, o que liga um pedido ao que ele causou é o `X-Request-Id`, presente no
 
 Configuração: `CP_KUBE_NAMESPACE` (`ra-exec`), `CP_KUBE_RUNTIME_CLASS` (ex.: `kata`), `CP_KUBE_STORAGE_CLASS`, `CP_KUBE_WORKSPACE_SIZE` (20Gi), `CP_KUBE_HOME_SIZE` (5Gi), `CP_KUBE_LOGIN_SIZE` (1Gi), `CP_KUBE_LOGIN_ACCESS_MODE` (`ReadWriteOnce`), `CP_KUBE_LOGIN_STORAGE_CLASS` (vazia, vale a `CP_KUBE_STORAGE_CLASS`) e `CP_KUBE_START_TIMEOUT` (3m).
 
-**Se o cluster cria nós sob demanda**, aumente `sandboxes.startTimeout` (de `1m` a `7m`). Um nó novo pode levar mais de dois minutos só para aceitar sandboxes, fora os discos e as imagens, e a primeira passaria do prazo padrão.
+**Se o cluster cria nós sob demanda**, aumente `sandboxes.startTimeout` (de `1m` a `5m`). Um nó novo pode levar mais de dois minutos só para aceitar sandboxes, fora os discos e as imagens, e a primeira passaria do prazo padrão.
 
 Há serviços de disco que recusam volumes abaixo de um mínimo (ex.: 10 GB): o PVC fica `Pending`, e a sandbox não inicia. Nesse caso, aumente os tamanhos que ficam abaixo dele, inclusive o do login (`sandboxes.loginSize` no chart). O novo tamanho vale só para os volumes criados depois; os que já existem não são redimensionados.
 

@@ -13,7 +13,7 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 ### Adicionado
 
 - **Classe de armazenamento própria para o volume de login no Kubernetes** (`sandboxes.loginStorageClass` no chart, `CP_KUBE_LOGIN_STORAGE_CLASS` no control plane): disco de bloco para o workspace e arquivos em rede para o login, que precisa de `ReadWriteMany` com mais de um nó. Vazia, vale a classe geral. Os volumes que já existem não mudam ([como passar](docs/operations/login-dos-agentes.md#trocar-a-classe-de-quem-já-tem-login)).
-- **Prazo para a sandbox iniciar no Kubernetes** (`sandboxes.startTimeout`, `CP_KUBE_START_TIMEOUT`), de `1m` a `7m`, para clusters que criam nós sob demanda. O padrão continua `3m`.
+- **Prazo para a sandbox iniciar no Kubernetes** (`sandboxes.startTimeout`, `CP_KUBE_START_TIMEOUT`), de `1m` a `5m`, para clusters que criam nós sob demanda. O padrão continua `3m`.
 - **Que trava cada agente usa ao renovar o login** e o que um armazenamento de rede precisa garantir: [login dos agentes](docs/operations/login-dos-agentes.md#várias-sandboxes-renovando-o-login).
 
 ### Corrigido

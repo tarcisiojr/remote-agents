@@ -176,7 +176,7 @@ func TestKubernetesFalhaAoLerOLoginNaoEhFaltaDeLogin(t *testing.T) {
 }
 
 func TestKubernetesPrazoDaConferenciaDoLogin(t *testing.T) {
-	for start, want := range map[time.Duration]time.Duration{0: loginsTimeout, time.Minute: loginsTimeout, 7 * time.Minute: loginsTimeout + 4*time.Minute} {
+	for start, want := range map[time.Duration]time.Duration{0: loginsTimeout, time.Minute: loginsTimeout, 5 * time.Minute: loginsTimeout + 2*time.Minute} {
 		if got := NewKubernetes(KubernetesConfig{StartTimeout: start}, nil).loginsWait(); got != want {
 			t.Errorf("%v: %v", start, got)
 		}

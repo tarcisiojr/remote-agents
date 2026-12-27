@@ -13,8 +13,10 @@ import (
 )
 
 var (
-	errLoginHeld = errors.New("o volume com o login dos agentes está preso a outro nó do cluster, onde outra sandbox da mesma pessoa o usa. " +
-		"Suspenda as outras sandboxes dela e tente de novo. Para ligá-las em nós diferentes, quem administra precisa oferecer um volume de login ReadWriteMany")
+	errLoginHeld = errors.New("o volume com o login dos agentes está preso a outro nó do cluster. " +
+		"Provavelmente outra sandbox da mesma pessoa está ligada lá: suspenda-a e tente de novo. " +
+		"Se não há outra ligada, o nó pode ter caído ou o disco ainda não foi solto: tente em alguns minutos. " +
+		"Para quem administra: ligar sandboxes da mesma pessoa em nós diferentes pede um volume de login ReadWriteMany, e o criado antes de mudar o modo continua ReadWriteOnce até ser trocado")
 	errVolumeHeld = errors.New("um disco da sandbox ainda está preso a outro nó do cluster. Tente de novo em alguns minutos; " +
 		"se continuar, quem administra precisa ver o que o segura")
 )
@@ -124,6 +126,12 @@ func (k *Kubernetes) loginOwner(ctx context.Context, volume string) (owner strin
 	}
 	err = k.do(ctx, http.MethodGet, k.core("persistentvolumeclaims", volume), nil, &claim)
 	return claim.Metadata.Labels[labelPrefix+"owner"], err == nil, err
+}
+
+// StartBudget é o máximo que conferir o login e iniciar a sandbox gastam, com esse prazo de
+// início. Precisa caber no da operação inteira, que é de quem chama o provider.
+func StartBudget(start time.Duration) time.Duration {
+	return NewKubernetes(KubernetesConfig{StartTimeout: start}, nil).loginsWait() + start
 }
 
 // loginsWait é quanto o pod auxiliar espera. Ele também pode ser o primeiro num nó recém

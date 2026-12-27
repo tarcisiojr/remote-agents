@@ -44,11 +44,14 @@ Quem responde é o dono do gatilho, também num gatilho de time: o login é o de
 
 ## Várias sandboxes renovando o login
 
-O agente renova o login de tempos em tempos e regrava o arquivo. Se duas sandboxes fizerem isso ao mesmo tempo, a segunda pode usar um token que já não vale, e a pessoa precisa entrar de novo. Quem evita isso é a trava do próprio agente, e nem toda trava passa de uma sandbox para outra: com microVM, `flock` e `fcntl` valem só dentro de cada uma, qualquer que seja o armazenamento. Criar uma pasta (`mkdir`) vale entre todas.
+O agente renova o login de tempos em tempos e regrava o arquivo. Se duas sandboxes fizerem isso ao mesmo tempo, a segunda pode usar um token que já não vale, e a pessoa precisa entrar de novo. Quem evita isso é a trava do próprio agente, e nem toda trava passa de uma sandbox para outra.
+
+- **Medido**, em NFS 4.1, entre uma microVM e outro nó: `flock` não vale, e criar uma pasta (`mkdir`) vale.
+- **Esperado, sem medição:** o mesmo com `fcntl` e com disco de bloco no mesmo nó. A trava fica dentro do kernel de cada microVM, porque o virtiofs, que leva a pasta até ela, não a repassa.
 
 | Agente | Como ele trava a renovação | Entre sandboxes |
 |---|---|---|
-| Claude Code | Cria a pasta `.oauth_refresh.lock` ao lado do arquivo do login. Observado na versão 2.1.352, com um login fictício; o fabricante não documenta | A pasta fica no volume comum, então a trava alcança todas |
+| Claude Code | Cria a pasta `.oauth_refresh.lock` ao lado do arquivo do login. Observado na versão 2.1.352, com um login fictício; o fabricante não documenta | A pasta fica no volume comum, então a trava deve alcançar todas. Não foi testada com duas sandboxes renovando ao mesmo tempo |
 | OpenCode | Cria uma pasta de trava por credencial, no estado de cada sandbox ([código](https://github.com/anomalyco/opencode/blob/fa6ce14252e33fdc12d48fc4dfc40dd6a1eae35b/packages/util/src/flock.ts)) | Não é preciso: o login não é dividido |
 | Cadastrado com pasta de estado (`stateEnv`) | Depende dele: confira antes de cadastrar | Se usa `flock` ou `fcntl`, ou não trava, duas sandboxes podem renovar em dobro |
 
@@ -67,7 +70,7 @@ Num cluster de dois nós com NFS 4.1, com microVM num e contêiner comum no outr
 
 ### Trocar a classe de quem já tem login
 
-A mudança vale só para os volumes criados depois. A plataforma não copia o login de um volume para o outro. Para passar uma pessoa:
+A mudança vale só para os volumes criados depois. A plataforma não copia o login de um volume para o outro. Até trocar o volume, quem ainda tem um `ReadWriteOnce` não ganha a preferência de nó se a configuração já é `ReadWriteMany`: passe todos logo depois de mudar. Para passar uma pessoa:
 
 1. Ela suspende todas as sandboxes.
 2. Quem administra o cluster apaga o volume dela, no namespace das sandboxes. O id da pessoa sai do de qualquer sandbox dela:
