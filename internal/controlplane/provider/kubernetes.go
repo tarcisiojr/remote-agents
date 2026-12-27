@@ -28,9 +28,8 @@ import (
 
 const (
 	serviceAccountDir = "/var/run/secrets/kubernetes.io/serviceaccount"
-	sandboxUID        = 1000  // usuário "dev" da imagem
-	helperTimeoutSec  = 1800  // o prazo da maior cópia, a de um workspace salvo
-	loginSize         = "1Gi" // só um arquivo pequeno; é o mínimo usual dos discos
+	sandboxUID        = 1000 // usuário "dev" da imagem
+	helperTimeoutSec  = 1800 // o prazo da maior cópia, a de um workspace salvo
 	// O que se grava fora dos volumes (/tmp, registros) também ocupa o disco do
 	// host: acima disso o cluster reinicia a sandbox.
 	agentScratch  = "10Gi"
@@ -55,6 +54,9 @@ type KubernetesConfig struct {
 	ImagePullSecret string
 	WorkspaceSize   string
 	HomeSize        string
+	// LoginSize pode ser pequeno, porque guarda só o login. Aumente se o disco
+	// recusar volumes abaixo de um mínimo.
+	LoginSize string
 	// LoginAccessMode precisa ser ReadWriteMany para um usuário ter sandboxes em
 	// nós diferentes, porque o login é o mesmo em todas.
 	LoginAccessMode string
@@ -99,7 +101,7 @@ var _ Provider = (*Kubernetes)(nil)
 // NewKubernetes cria o provider. client define TLS e transporte.
 func NewKubernetes(cfg KubernetesConfig, client *http.Client) *Kubernetes {
 	cfg.URL = strings.TrimRight(cfg.URL, "/")
-	for field, value := range map[*string]string{&cfg.WorkspaceSize: "20Gi", &cfg.HomeSize: "5Gi", &cfg.LoginAccessMode: "ReadWriteOnce", &cfg.DockerSize: "20Gi"} {
+	for field, value := range map[*string]string{&cfg.WorkspaceSize: "20Gi", &cfg.HomeSize: "5Gi", &cfg.LoginSize: "1Gi", &cfg.LoginAccessMode: "ReadWriteOnce", &cfg.DockerSize: "20Gi"} {
 		if *field == "" {
 			*field = value
 		}
@@ -532,7 +534,7 @@ func (k *Kubernetes) ensureHomes(ctx context.Context, spec Spec) error {
 		return nil
 	}
 	owner := map[string]string{labelPrefix + "owner": spec.OwnerID}
-	return k.ensureClaim(ctx, spec.LoginVolume, loginSize, k.cfg.LoginAccessMode, owner)
+	return k.ensureClaim(ctx, spec.LoginVolume, k.cfg.LoginSize, k.cfg.LoginAccessMode, owner)
 }
 
 // run cria a home e o login, se faltarem, e sobe a sandbox.

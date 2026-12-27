@@ -4,6 +4,10 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Tamanho do volume de login no Kubernetes** (`sandboxes.loginSize` no chart, `CP_KUBE_LOGIN_SIZE` no control plane): para os discos que recusam volumes abaixo de um mínimo, em que nenhuma sandbox iniciava. O padrão continua `1Gi`, e a mudança vale só para os volumes criados depois ([detalhes](docs/architecture/08-implantacao.md#provider-kubernetes-implementado)).
+
 ## [0.13.1] - 2026-12-27
 
 Endurecimento de segurança e documentação em dia. Não há migração do banco.

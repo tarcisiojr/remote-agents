@@ -97,6 +97,17 @@ class HighAvailabilityTest(unittest.TestCase):
             self.assertIn(text, out.stderr)
 
 
+class SandboxVolumesTest(unittest.TestCase):
+    def login_size(self, *args):
+        out = render(*args, images=False, only="controlplane")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return re.findall(r'name: CP_KUBE_LOGIN_SIZE, value: "(.*?)"', out.stdout)
+
+    def test_login_size(self):
+        self.assertEqual(self.login_size(), ["1Gi"])
+        self.assertEqual(self.login_size("--set", "sandboxes.loginSize=10Gi"), ["10Gi"])
+
+
 class WebEditorTest(unittest.TestCase):
     IMAGE = f"registry.example.com/ra/web-editor:1@{A}"
 

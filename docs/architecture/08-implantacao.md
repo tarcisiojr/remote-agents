@@ -66,7 +66,9 @@ Por ora, o que liga um pedido ao que ele causou é o `X-Request-Id`, presente no
 | Endurecimento | Perfil `restricted` imposto pelo namespace, sem token de service account |
 | Rede | Tudo negado, menos Relay e proxy de saída. Sem DNS |
 
-Configuração: `CP_KUBE_NAMESPACE` (`ra-exec`), `CP_KUBE_RUNTIME_CLASS` (ex.: `kata`), `CP_KUBE_STORAGE_CLASS`, `CP_KUBE_WORKSPACE_SIZE` (20Gi), `CP_KUBE_HOME_SIZE` (5Gi) e `CP_KUBE_LOGIN_ACCESS_MODE`.
+Configuração: `CP_KUBE_NAMESPACE` (`ra-exec`), `CP_KUBE_RUNTIME_CLASS` (ex.: `kata`), `CP_KUBE_STORAGE_CLASS`, `CP_KUBE_WORKSPACE_SIZE` (20Gi), `CP_KUBE_HOME_SIZE` (5Gi), `CP_KUBE_LOGIN_SIZE` (1Gi) e `CP_KUBE_LOGIN_ACCESS_MODE`.
+
+Há serviços de disco que recusam volumes abaixo de um mínimo (ex.: 10 GB): o PVC fica `Pending`, e a sandbox não inicia. Nesse caso, aumente os tamanhos que ficam abaixo dele, inclusive o do login (`sandboxes.loginSize` no chart). O novo tamanho vale só para os volumes criados depois; os que já existem não são redimensionados.
 
 Conexão com o Relay:
 

@@ -393,6 +393,22 @@ func TestKubernetesLimitaODisco(t *testing.T) {
 	}
 }
 
+func TestKubernetesTamanhoDoLogin(t *testing.T) {
+	ctx := context.Background()
+	for configured, want := range map[string]string{"": "1Gi", "10Gi": "10Gi"} {
+		k, _ := setupKube(t)
+		k = NewKubernetes(KubernetesConfig{URL: k.cfg.URL, Namespace: k.cfg.Namespace, TokenFile: k.cfg.TokenFile, LoginSize: configured}, k.client)
+		if _, err := k.Create(ctx, kubeSpec); err != nil {
+			t.Fatal(err)
+		}
+		for volume, size := range map[string]string{kubeSpec.LoginVolume: want, kubeSpec.HomeVolume: "5Gi", kubeSpec.WorkspaceVolume: "20Gi"} {
+			if got, _, err := k.claim(ctx, volume); err != nil || got != size {
+				t.Errorf("LoginSize %q: %s com %q %v, esperado %s", configured, volume, got, err, size)
+			}
+		}
+	}
+}
+
 func TestKubernetesFalhas(t *testing.T) {
 	ctx := context.Background()
 	withTemplate := kubeSpec

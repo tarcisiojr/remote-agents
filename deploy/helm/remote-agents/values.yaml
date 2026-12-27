@@ -132,7 +132,10 @@ sandboxes:
   requireDigest: false
   workspaceSize: 20Gi
   homeSize: 5Gi
-  # Volume com o login do agente, o mesmo em todas as sandboxes da pessoa.
+  # Volume com o login do agente, o mesmo em todas as sandboxes da pessoa. Ocupa
+  # pouco, mas há discos que recusam volumes abaixo de um mínimo (ex.: 10Gi): com
+  # eles, aumente. Vale só para os volumes criados depois.
+  loginSize: 1Gi
   loginAccessMode: ReadWriteOnce # use ReadWriteMany com mais de um nó
   # Docker próprio para os blueprints que pedem a feature docker-in-docker.
   # Exige runtimeClass de microVM e Kubernetes 1.32 ou mais novo.
