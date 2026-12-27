@@ -66,7 +66,9 @@ Por ora, o que liga um pedido ao que ele causou é o `X-Request-Id`, presente no
 | Endurecimento | Perfil `restricted` imposto pelo namespace, sem token de service account |
 | Rede | Tudo negado, menos Relay e proxy de saída. Sem DNS |
 
-Configuração: `CP_KUBE_NAMESPACE` (`ra-exec`), `CP_KUBE_RUNTIME_CLASS` (ex.: `kata`), `CP_KUBE_STORAGE_CLASS`, `CP_KUBE_WORKSPACE_SIZE` (20Gi), `CP_KUBE_HOME_SIZE` (5Gi), `CP_KUBE_LOGIN_SIZE` (1Gi) e `CP_KUBE_LOGIN_ACCESS_MODE`.
+Configuração: `CP_KUBE_NAMESPACE` (`ra-exec`), `CP_KUBE_RUNTIME_CLASS` (ex.: `kata`), `CP_KUBE_STORAGE_CLASS`, `CP_KUBE_WORKSPACE_SIZE` (20Gi), `CP_KUBE_HOME_SIZE` (5Gi), `CP_KUBE_LOGIN_SIZE` (1Gi), `CP_KUBE_LOGIN_ACCESS_MODE` (`ReadWriteOnce`), `CP_KUBE_LOGIN_STORAGE_CLASS` (vazia, vale a `CP_KUBE_STORAGE_CLASS`) e `CP_KUBE_START_TIMEOUT` (3m).
+
+**Se o cluster cria nós sob demanda**, aumente `sandboxes.startTimeout` (de `1m` a `7m`). Um nó novo pode levar mais de dois minutos só para aceitar sandboxes, fora os discos e as imagens, e a primeira passaria do prazo padrão.
 
 Há serviços de disco que recusam volumes abaixo de um mínimo (ex.: 10 GB): o PVC fica `Pending`, e a sandbox não inicia. Nesse caso, aumente os tamanhos que ficam abaixo dele, inclusive o do login (`sandboxes.loginSize` no chart). O novo tamanho vale só para os volumes criados depois; os que já existem não são redimensionados.
 
@@ -85,11 +87,20 @@ Pontos de atenção:
 - **A StorageClass precisa limitar o volume.** A `local-path`, do k3s, ignora o tamanho pedido, e uma sandbox encheria o disco de todas. Testado com o OpenEBS LVM LocalPV, que cria um volume lógico por PVC (ver `deploy/vm/setup.sh`). Com `ReadWriteOnce`, ela também precisa deixar vários pods do mesmo nó usarem o volume do login (`shared: "yes"` no OpenEBS).
 - **A memória das microVMs precisa caber em `/dev/shm`.** O Kata guarda ali a memória de todas, e o padrão do Linux é metade da RAM. Cheio, ele trava todas as microVMs do nó, mesmo com RAM livre. Monte `/dev/shm` com o tamanho da RAM e reserve memória para o sistema no kubelet (`system-reserved`), como faz o `deploy/vm/setup.sh`. Com microVM, a sandbox reserva no cluster toda a memória do seu limite; sem espaço, ela não inicia e o erro diz por quê.
 - **Inclua em `egress.blockedCIDRs` todas as redes internas**, mesmo as de faixa pública ou incomum. Há provedores de nuvem cuja rede privada fica fora das faixas usuais (RFC 1918): sem declará-la, uma sandbox alcançaria, pelo proxy, outras máquinas da conta. Definir a lista substitui a padrão do chart, então repita as faixas dela.
-- O volume do login é o mesmo em todas as sandboxes do usuário. Com mais de um nó, ele precisa de armazenamento `ReadWriteMany`; com `ReadWriteOnce`, sandboxes do mesmo usuário ficam presas ao mesmo nó.
+- **Com mais de um nó, o volume do login precisa de armazenamento `ReadWriteMany`**, porque ele é o mesmo em todas as sandboxes da pessoa. Os outros volumes podem continuar em disco de bloco: `sandboxes.loginStorageClass` muda só a classe do login ([ADR 0069](../adr/0069-login-e-os-nos-do-cluster.md)).
+
+  ```yaml
+  sandboxes:
+    storageClass: disco-de-bloco
+    loginStorageClass: arquivos-em-rede
+    loginAccessMode: ReadWriteMany
+  ```
+
+  Com `ReadWriteOnce`, a plataforma prefere o nó em que a pessoa já tem sandboxes. Se ele estiver cheio, a nova cai em outro e não inicia; o erro diz que o volume está preso e o que fazer. Antes de usar um armazenamento de rede, veja [o que ele precisa garantir](../operations/login-dos-agentes.md#o-login-num-armazenamento-de-rede) e [como passar os logins que já existem](../operations/login-dos-agentes.md#trocar-a-classe-de-quem-já-tem-login).
 - **A sandbox não tem DNS**, porque consultas a nomes externos serviriam para vazar dados. O control plane resolve os nomes do Relay e do proxy a cada início e os grava no pod. Quem resolve os domínios liberados é o proxy; programas que ignoram `HTTPS_PROXY` não saem. Se esses dois Services forem recriados com outro IP, suspenda e retome as sandboxes.
 - Usamos StatefulSet em vez do `agent-sandbox` para não depender de um controlador extra; a interface `Provider` permite trocar depois.
 
-`make kube-check` instala o chart num cluster kind descartável. Ele entra pela interface, cria, suspende, retoma e apaga uma sandbox, e testa o RBAC, as políticas de rede e os snapshots.
+`make kube-check` instala o chart num cluster kind descartável. Ele entra pela interface, cria, suspende, retoma e apaga uma sandbox, e testa o RBAC, as políticas de rede e os snapshots. Também liga duas sandboxes da mesma pessoa em nós diferentes, com o login numa classe `ReadWriteMany` só dele; ali, uma pasta comum aos dois nós faz as vezes do armazenamento de rede.
 
 `make kube-upgrade-check` ensaia, em outro cluster, a [atualização](../operations/versoes.md#atualizar) da última versão publicada para o código atual: a sandbox ligada continua com a sessão, a suspensa volta com o arquivo e uma nova abre. No mesmo cluster, prova a rede por blueprint, o teste de uma versão antes de ela valer e a [recuperação do disco do registry](../operations/limpeza-de-imagens.md#o-disco-do-registry-do-cluster). O kind não tem microVM, e o ensaio usa o runc no lugar dela: o isolamento é provado só na [VM de teste](../../deploy/vm/README.md).
 

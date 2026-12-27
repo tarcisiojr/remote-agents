@@ -10,8 +10,15 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 - **Configurações → Agentes homologados avisa quando a instalação não tem a imagem de um agente** que vem com a plataforma ([como construí-la](docs/operations/versoes.md#imagens-dos-agentes)).
 - Na API, `GET /sandboxes/{id}/agents` diz quais agentes estão na sandbox.
 
+### Adicionado
+
+- **Classe de armazenamento própria para o volume de login no Kubernetes** (`sandboxes.loginStorageClass` no chart, `CP_KUBE_LOGIN_STORAGE_CLASS` no control plane): disco de bloco para o workspace e arquivos em rede para o login, que precisa de `ReadWriteMany` com mais de um nó. Vazia, vale a classe geral. Os volumes que já existem não mudam ([como passar](docs/operations/login-dos-agentes.md#trocar-a-classe-de-quem-já-tem-login)).
+- **Prazo para a sandbox iniciar no Kubernetes** (`sandboxes.startTimeout`, `CP_KUBE_START_TIMEOUT`), de `1m` a `7m`, para clusters que criam nós sob demanda. O padrão continua `3m`.
+- **Que trava cada agente usa ao renovar o login** e o que um armazenamento de rede precisa garantir: [login dos agentes](docs/operations/login-dos-agentes.md#várias-sandboxes-renovando-o-login).
+
 ### Corrigido
 
+- **O volume de login preso a outro nó** aparecia só como prazo esgotado. O erro agora diz isso e o que fazer. Com `ReadWriteOnce`, as sandboxes novas também preferem o nó em que a pessoa já tem outras ([ADR 0069](docs/adr/0069-login-e-os-nos-do-cluster.md)). O chart dá ao control plane a permissão de listar eventos, só no namespace das sandboxes.
 - **O erro ao abrir uma sessão com um agente ausente** dizia para criar outra sandbox mesmo quando ela falharia igual. Agora a tela, a API (409 `agent_missing`), as tarefas e o `open_session` dão o motivo certo.
 - **Voltar a um agente em segundo plano já aberto** dava erro em vez de mostrar a sessão. Na API, criar uma sessão com um nome em uso responde 409 `session_exists`.
 - **Uma parte de tarefa dividida cuja sandbox não tem o agente** falha logo, com o motivo, em vez de esperar o prazo da sandbox.

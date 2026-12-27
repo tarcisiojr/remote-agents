@@ -42,6 +42,48 @@ Quem responde é o dono do gatilho, também num gatilho de time: o login é o de
 | OpenCode | Não: você entra em cada sandbox | Não é preciso |
 | Cadastrado com pasta de estado (`stateEnv`) | Sim | **Não.** A tela diz isso |
 
+## Várias sandboxes renovando o login
+
+O agente renova o login de tempos em tempos e regrava o arquivo. Se duas sandboxes fizerem isso ao mesmo tempo, a segunda pode usar um token que já não vale, e a pessoa precisa entrar de novo. Quem evita isso é a trava do próprio agente, e nem toda trava passa de uma sandbox para outra: com microVM, `flock` e `fcntl` valem só dentro de cada uma, qualquer que seja o armazenamento. Criar uma pasta (`mkdir`) vale entre todas.
+
+| Agente | Como ele trava a renovação | Entre sandboxes |
+|---|---|---|
+| Claude Code | Cria a pasta `.oauth_refresh.lock` ao lado do arquivo do login. Observado na versão 2.1.352, com um login fictício; o fabricante não documenta | A pasta fica no volume comum, então a trava alcança todas |
+| OpenCode | Cria uma pasta de trava por credencial, no estado de cada sandbox ([código](https://github.com/anomalyco/opencode/blob/fa6ce14252e33fdc12d48fc4dfc40dd6a1eae35b/packages/util/src/flock.ts)) | Não é preciso: o login não é dividido |
+| Cadastrado com pasta de estado (`stateEnv`) | Depende dele: confira antes de cadastrar | Se usa `flock` ou `fcntl`, ou não trava, duas sandboxes podem renovar em dobro |
+
+Se um agente pede para entrar de novo com frequência em quem usa várias sandboxes, desconfie disso.
+
+## O login num armazenamento de rede
+
+No Kubernetes com mais de um nó, o volume do login precisa ser `ReadWriteMany` ([como configurar](../architecture/08-implantacao.md#provider-kubernetes-implementado)), o que costuma ser um servidor de arquivos. Cada pessoa continua com o próprio volume, e uma sandbox só monta o do dono. Mas **o servidor passa a guardar o login de todos**:
+
+- **Só os nós do cluster podem alcançá-lo.** Bloqueie o resto na rede e na lista de clientes dele. As sandboxes não precisam de acesso: quem monta é o nó.
+- **Cifre o caminho.** O NFS puro leva o login em claro. Use TLS com certificado dos dois lados, ou o que o armazenamento oferecer, e cifre também o disco e as cópias de segurança.
+- **Não conte com o tamanho pedido.** Muitos servidores de arquivos não o impõem: uma sandbox poderia encher o espaço de todos, e ninguém mais renovaria o login. Use cota por volume, se houver, ou um alerta de espaço.
+- **O dono dos arquivos precisa ser o usuário 1000**, o da sandbox. Confira se o armazenamento respeita o `fsGroup` ou cria a pasta já com ele.
+
+Num cluster de dois nós com NFS 4.1, com microVM num e contêiner comum no outro, a leitura, a gravação e a troca do arquivo inteiro apareceram no outro lado na hora. Uma queda do servidor parou as gravações por 17 segundos, sem erro nem perda.
+
+### Trocar a classe de quem já tem login
+
+A mudança vale só para os volumes criados depois. A plataforma não copia o login de um volume para o outro. Para passar uma pessoa:
+
+1. Ela suspende todas as sandboxes.
+2. Quem administra o cluster apaga o volume dela, no namespace das sandboxes. O id da pessoa sai do de qualquer sandbox dela:
+
+   ```bash
+   kubectl -n ra-exec get pvc -l remote-agents.sandbox=<id da sandbox> -L remote-agents.owner
+   kubectl -n ra-exec get pvc -l remote-agents.owner=<id da pessoa>
+   kubectl -n ra-exec delete pvc ra-home-<id da pessoa, sem hifens>
+   ```
+
+   Apague só o `ra-home-`: os `ra-ws-` e `ra-cfg-` guardam o trabalho e as conversas de cada sandbox.
+3. Ela **cria uma sandbox nova**, o que cria o volume na classe nova, e entra de novo no agente. Só então retoma as outras: retomar não cria o volume, e a sandbox não iniciaria.
+4. Ao retomar, a plataforma pode [perguntar da conta](#quando-a-plataforma-pergunta) se ela entrou com outra.
+
+Apagar o login em **Configurações → Login dos agentes** não basta: tira o arquivo, e o volume continua na classe antiga.
+
 ## O que a plataforma guarda
 
 Só os ids das contas, quando cada login foi conferido e a pergunta em aberto. **O token e a senha nunca são guardados nem registrados.** Quem lê o arquivo é um container da plataforma, sem rede e com o volume só para leitura, e o que sai dele é o id.

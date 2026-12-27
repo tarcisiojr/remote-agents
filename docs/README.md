@@ -146,5 +146,6 @@ Plataforma para provisionar ambientes remotos (VMs e pods) e operar **clients de
 | [0066](adr/0066-tarefas-divididas.md) | Tarefa dividida entre agentes: a pessoa confirma, cada parte tem sandbox e branch, e uma etapa final junta tudo num MR | Aceito |
 | [0067](adr/0067-conta-do-login-dos-agentes.md) | Conferir a conta do login do agente antes de cada sandbox ligar, e perguntar à pessoa se mudou | Aceito |
 | [0068](adr/0068-editor-no-navegador.md) | Editor de código no navegador, num ambiente à parte da sandbox, sem terminal, login nem segredo | Aceito |
+| [0069](adr/0069-login-e-os-nos-do-cluster.md) | O volume de login com classe própria, a preferência pelo nó em que ele está e o motivo quando fica preso a outro | Aceito |
 
 Modelo de ADR: [adr/template.md](adr/template.md).
