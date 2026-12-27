@@ -22,6 +22,9 @@ import { SettingsGroupBlock, SettingsSection } from "./settings-section"
 
 const INSTALL_REFRESH_MS = 5_000
 
+const AGENT_IMAGES_GUIDE =
+  "https://github.com/tarcisiojr/remote-agents/blob/main/docs/operations/versoes.md#imagens-dos-agentes"
+
 /** Os agentes que as pessoas podem abrir nas sessões, e o padrão. */
 export function AgentsSection() {
   const query = useQuery({
@@ -168,6 +171,7 @@ function AgentRow({
           {agent.custom && <Badge variant="outline">cadastrado</Badge>}
           <InstallBadge build={agent.build} />
           {agent.blocked && <Badge variant="destructive">impedido</Badge>}
+          {agent.enabled && agent.withoutImage && <Badge variant="outline">sem imagem</Badge>}
         </span>
         <span className="text-xs text-pretty break-words text-muted-foreground">
           <span className="font-mono">{agent.command}</span>
@@ -177,6 +181,20 @@ function AgentRow({
         {agent.blocked && (
           <span className="max-w-[65ch] text-xs text-pretty break-words">
             Fora das sandboxes novas. {agent.blocked}
+          </span>
+        )}
+        {agent.enabled && agent.withoutImage && (
+          <span className="max-w-[65ch] text-xs text-pretty break-words">
+            A instalação não tem a imagem deste agente. Ele só funciona nas sandboxes em que a imagem do blueprint o
+            trouxer.
+            <a
+              href={AGENT_IMAGES_GUIDE}
+              target="_blank"
+              rel="noreferrer"
+              className="block w-fit underline underline-offset-4 hover:text-primary pointer-coarse:py-2"
+            >
+              Como construir a imagem
+            </a>
           </span>
         )}
       </div>

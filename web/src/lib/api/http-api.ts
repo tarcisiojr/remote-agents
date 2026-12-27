@@ -321,7 +321,7 @@ export function createHttpApi(fetcher: typeof fetch = fetch): PlatformApi {
     getTeamRepos: (id) => request(`${team(id)}/repositories`, undefined, fetcher),
     setTeamRepos: (id, change) => mutate(`${team(id)}/repositories`, "PUT", change, fetcher),
     getTeamReposImpact: (id, rule) => mutate(`${team(id)}/repositories/impact`, "POST", rule, fetcher),
-    updateTeam: (id, { name, policy, revision }) => 
+    updateTeam: (id, { name, policy, revision }) =>
       mutate(team(id), "PUT", { name, policy: toSend(policy), revision }, fetcher),
     deleteTeam: (id) => mutate(team(id), "DELETE", undefined, fetcher),
     listTeamMembers: (teamId) => listAll<TeamMember>(`${team(teamId)}/members`, fetcher),
@@ -420,6 +420,7 @@ export function createHttpApi(fetcher: typeof fetch = fetch): PlatformApi {
     suspendSandbox: (id) => mutate(`${sbx(id)}/suspend`, "POST", undefined, fetcher),
     resumeSandbox: (id) => mutate(`${sbx(id)}/resume`, "POST", undefined, fetcher),
     deleteSandbox: (id) => mutate(sbx(id), "DELETE", undefined, fetcher),
+    listSandboxAgents: (sandboxId) => request(`${sbx(sandboxId)}/agents`, undefined, fetcher),
     createSession: (sandboxId, name, agent, options = {}) =>
       mutate(
         `${sbx(sandboxId)}/sessions`,

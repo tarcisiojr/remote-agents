@@ -207,7 +207,14 @@ export type RecordingPolicy = { [K in keyof RecordingRules]-?: Setting<NonNullab
 
 /** Por que uma gravação parou. */
 export type RecordingEnd =
-  "stopped" | "session_ended" | "session_full" | "person_full" | "platform_full" | "not_allowed" | "too_many_secrets" | "lost"
+  | "stopped"
+  | "session_ended"
+  | "session_full"
+  | "person_full"
+  | "platform_full"
+  | "not_allowed"
+  | "too_many_secrets"
+  | "lost"
 
 /** Uma gravação da pessoa. Pode ser de uma sandbox que não existe mais. */
 export interface Recording {
@@ -2333,8 +2340,28 @@ export interface Agent extends AgentInput {
   buildLog?: string
   /** Recebe os servidores MCP do cadastro. */
   mcpServers: boolean
+  /**
+   * Só para o administrador: a instalação não tem a imagem deste agente da plataforma, e ele
+   * só funciona onde a imagem do blueprint o trouxer.
+   */
+  withoutImage?: boolean
   /** Na entrada de login ("<nome>: entrar"), o agente a que ela pertence; ela acompanha a homologação dele. */
   loginOf?: string
+}
+
+/** Os agentes homologados numa sandbox. */
+export interface SandboxAgents {
+  /** O da sessão aberta sem escolha; ausente se nenhum serve. */
+  default?: string
+  items: SandboxAgent[]
+}
+
+export interface SandboxAgent {
+  id: string
+  /** "unknown": a sandbox está desligada, não respondeu ou é de uma versão anterior. */
+  state: "present" | "missing" | "unknown"
+  /** Do que falta, por que e o que fazer. */
+  reason?: string
 }
 
 /** Estado da instalação de um agente cadastrado. */
@@ -3344,6 +3371,8 @@ export interface PlatformApi {
   deleteSandbox(id: string): Promise<void>
   /** Abre uma sessão; sem `agent`, vale o do blueprint, se homologado, ou o padrão. */
   createSession(sandboxId: string, name?: string, agent?: string, options?: SessionOptions): Promise<{ name: string }>
+  /** Quais agentes homologados estão na sandbox. */
+  listSandboxAgents(sandboxId: string): Promise<SandboxAgents>
   killSession(sandboxId: string, name: string): Promise<void>
   /** `session` é onde o arquivo foi anexado: só com ela quem o dono deixar o vê. */
   uploadAttachment(sandboxId: string, file: File, session: string): Promise<UploadResult>

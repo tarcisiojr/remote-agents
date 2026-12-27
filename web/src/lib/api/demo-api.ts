@@ -1025,8 +1025,11 @@ export function createDemoApi(options: DemoApiOptions = {}): PlatformApi {
   })
   let agents: DemoAgent[] = [
     builtin("claude", "Claude Code", "argument", [".anthropic.com", ".claude.ai", ".claude.com"]),
-    builtin("opencode", "OpenCode", "option", ["opencode.ai", ".opencode.ai"], "--prompt"),
+    // Sem imagem na instalação: só está onde a imagem do blueprint o traz.
+    { ...builtin("opencode", "OpenCode", "option", ["opencode.ai", ".opencode.ai"], "--prompt"), withoutImage: true },
   ]
+  const NO_AGENT = "Este agente não está disponível nesta instalação. Fale com quem administra a plataforma."
+  const lacksAgent = (sandboxId: string, agent: string) => sandboxId === "sbx-web" && agent === "opencode"
   const toAgent = (a: AgentInput): DemoAgent => ({
     ...structuredClone(a),
     command: a.args.map((x) => (/^[\w@%+=:,./-]+$/.test(x) ? x : `'${x.replaceAll("'", "'\\''")}'`)).join(" "),
@@ -2645,8 +2648,19 @@ export function createDemoApi(options: DemoApiOptions = {}): PlatformApi {
       find(id)
       sandboxes.delete(id)
     },
+    async listSandboxAgents(sandboxId) {
+      const known = find(sandboxId).state === "running"
+      return {
+        default: agentSettings.default,
+        items: agentSettings.enabled.map((id) => {
+          if (!known) return { id, state: "unknown" }
+          return lacksAgent(sandboxId, id) ? { id, state: "missing", reason: NO_AGENT } : { id, state: "present" }
+        }),
+      }
+    },
     async createSession(sandboxId, name, agent, { withPrompt, prompt, playbookId } = {}) {
       const sbx = find(sandboxId)
+      if (lacksAgent(sandboxId, agent ?? agentSettings.default)) throw new ApiError(409, "agent_missing", NO_AGENT)
       const finalName = name || `s${sbx.sessions.length + 1}`
       if (sbx.sessions.some((s) => s.name === finalName)) {
         throw new ApiError(409, "session_exists", `Já existe uma sessão "${finalName}".`)

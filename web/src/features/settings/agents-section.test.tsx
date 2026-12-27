@@ -302,3 +302,15 @@ it("o agente da plataforma também se duplica, como base da cópia", async () =>
     expect(api.createAgent).toHaveBeenCalledWith(expect.objectContaining({ id: "opencode-copia", base: "opencode" }))
   )
 })
+
+it("avisa que o agente da plataforma homologado não tem imagem na instalação", async () => {
+  api.listAgents.mockResolvedValue([
+    { ...claude, enabled: true, withoutImage: true },
+    { ...opencode, enabled: false, withoutImage: true },
+  ])
+  renderWithQuery(<AgentsSection />)
+  const guide = await screen.findByRole("link", { name: "Como construir a imagem" }) // só o homologado
+  expect(guide).toHaveAttribute("href", expect.stringContaining("docs/operations/versoes.md#imagens-dos-agentes"))
+  expect(guide.closest("li")).toHaveTextContent("Claude Code")
+  expect(screen.getByText("sem imagem")).toBeTruthy()
+})

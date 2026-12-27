@@ -1132,3 +1132,12 @@ it("simula o canal de chat e a conta de cada pessoa", async () => {
     vi.useRealTimers()
   }
 })
+
+it("diz que agentes cada sandbox tem, e recusa a sessão do que falta", async () => {
+  const api = createDemoApi()
+  expect((await api.listSandboxAgents("sbx-api")).items.map((a) => a.state)).toEqual(["present", "present"])
+  expect((await api.listSandboxAgents("sbx-web")).items.map((a) => a.state)).toEqual(["present", "missing"])
+  await expect(api.createSession("sbx-web", "x", "opencode")).rejects.toMatchObject({ code: "agent_missing" })
+  await api.suspendSandbox("sbx-web")
+  expect((await api.listSandboxAgents("sbx-web")).items.map((a) => a.state)).toEqual(["unknown", "unknown"])
+})

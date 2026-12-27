@@ -1,11 +1,10 @@
 import { useRef, useState, type ReactElement } from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { BriefField } from "@/features/handoff/brief-field"
 import { useSandboxBrief } from "@/features/handoff/use-handoffs"
@@ -13,14 +12,12 @@ import { PlaybookPromptField } from "@/features/playbooks/playbook-prompt-field"
 import { SavedPromptField } from "@/features/playbooks/saved-prompt-field"
 import { usePlaybookPrompt, useSandboxPrompt } from "@/features/playbooks/use-playbooks"
 import { useSuggestion } from "@/features/playbooks/use-suggestion"
-import { api, type Agent } from "@/lib/api"
-import { agentLabel } from "@/lib/agent-label"
+import { ApiError, api } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import { cn } from "@/lib/utils"
-
-/** Sem escolha: o agente do blueprint, se homologado, ou o padrão da empresa. */
-const ENVIRONMENT_AGENT = "ambiente"
+import { NoSessionAgent, SessionAgentField } from "./session-agent-field"
+import { ENVIRONMENT_AGENT, useSessionAgents } from "./use-session-agents"
 
 const NAME_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
 
@@ -59,8 +56,7 @@ export function NewSessionPopover({
   // Nulo, a pessoa não escolheu.
   const [picked, setPicked] = useState<string | null>(null)
   const queryClient = useQueryClient()
-  const agents = useQuery({ queryKey: queryKeys.agents, queryFn: () => api.listAgents(), enabled: open })
-  const choices = (agents.data ?? []).filter((a) => a.enabled)
+  const { choices, isMissing, missing, initial, none } = useSessionAgents(sandboxId, open)
   const brief = useSandboxBrief(sandboxId, open).data
   const saved = useSandboxPrompt(sandboxId, open).data
   const playbook = usePlaybookPrompt(teamId, open)
@@ -68,10 +64,11 @@ export function NewSessionPopover({
   const [start, setStart] = useState<"brief" | "saved" | "nothing" | null>(null)
   // Uma sessão começa com uma mensagem só; o playbook escolhido agora vale mais.
   const ready = first ? (brief ? "brief" : "saved") : "nothing"
-  const offered = (id?: string) => choices.find((a) => a.id === id && !a.blocked)?.id
+  const offered = (id?: string) => choices.find((a) => a.id === id && !a.blocked && !isMissing(a.id))?.id
   // O pedido guardado traz o agente que o playbook dele sugeriu.
   const ofSaved = !playbook.chosen && (start ?? ready) === "saved" ? offered(saved?.agent) : undefined
-  const agent = picked ?? ofSaved ?? ENVIRONMENT_AGENT
+  // A resposta da sandbox pode chegar depois da escolha.
+  const agent = (picked && !isMissing(picked) ? picked : undefined) ?? ofSaved ?? initial
   const suggestAgent = useSuggestion(picked ?? ENVIRONMENT_AGENT, ENVIRONMENT_AGENT, (id) =>
     setPicked(id === ENVIRONMENT_AGENT ? null : id)
   )
@@ -101,7 +98,12 @@ export function NewSessionPopover({
       playbook.reset()
       onCreated(sandboxId, result.name)
     },
-    onError: toastError("Não foi possível criar a sessão"),
+    onError: (err: Error) => {
+      if (err instanceof ApiError && err.code === "agent_missing") {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.sandboxAgents(sandboxId) })
+      }
+      toastError("Não foi possível criar a sessão")(err)
+    },
   })
 
   const submit = (event: { preventDefault(): void }) => {
@@ -127,107 +129,76 @@ export function NewSessionPopover({
         finalFocus={() => !created.current}
         className={cn("max-w-[calc(100vw-1rem)]", playbook.chosen ? "w-[28rem]" : "w-72")}
       >
-        <form onSubmit={submit}>
-          <FieldGroup>
-            <Field data-invalid={validation ? true : undefined}>
-              <FieldLabel htmlFor={inputId}>Nova sessão em {sandboxId}</FieldLabel>
-              <Input
-                id={inputId}
-                autoFocus
-                placeholder="ex.: fix-auth"
-                className="font-mono"
-                value={name}
-                onChange={(e) => setName(e.target.value.toLowerCase())}
-                aria-invalid={validation ? true : undefined}
-              />
-              {validation ? (
-                <FieldError>{validation}</FieldError>
-              ) : (
-                <FieldDescription>Opcional. Sem nome, a sandbox escolhe um.</FieldDescription>
+        {none ? (
+          <NoSessionAgent sandboxId={sandboxId} missing={missing} />
+        ) : (
+          <form onSubmit={submit}>
+            <FieldGroup>
+              <Field data-invalid={validation ? true : undefined}>
+                <FieldLabel htmlFor={inputId}>Nova sessão em {sandboxId}</FieldLabel>
+                <Input
+                  id={inputId}
+                  autoFocus
+                  placeholder="ex.: fix-auth"
+                  className="font-mono"
+                  value={name}
+                  onChange={(e) => setName(e.target.value.toLowerCase())}
+                  aria-invalid={validation ? true : undefined}
+                />
+                {validation ? (
+                  <FieldError>{validation}</FieldError>
+                ) : (
+                  <FieldDescription>Opcional. Sem nome, a sandbox escolhe um.</FieldDescription>
+                )}
+              </Field>
+              {choices.length > 1 && (
+                <SessionAgentField
+                  id={`${inputId}-agent`}
+                  agents={choices}
+                  isMissing={isMissing}
+                  missing={missing}
+                  value={agent}
+                  onChange={setPicked}
+                />
               )}
-            </Field>
-            {choices.length > 1 && (
-              <AgentField id={`${inputId}-agent`} agents={choices} value={agent} onChange={setPicked} />
-            )}
-            {brief && !playbook.chosen && (
-              <BriefField
-                brief={brief}
-                accepts={acceptsBrief}
-                checked={usesBrief}
-                onChange={(on) => setStart(on ? "brief" : "nothing")}
-              />
-            )}
-            {saved && !playbook.chosen && (
-              <SavedPromptField
-                text={saved.text}
-                accepts={acceptsBrief}
-                checked={usesSaved}
-                onChange={(on) => setStart(on ? "saved" : "nothing")}
-              />
-            )}
-            {acceptsBrief ? (
-              <PlaybookPromptField prompt={playbook} onChosen={(p) => suggestAgent(offered(p?.agent))} />
-            ) : (
-              playbook.list.length > 0 && (
-                <FieldDescription>
-                  Este agente não recebe uma mensagem ao abrir, e por isso não usa playbooks.
-                </FieldDescription>
-              )
-            )}
-            <Button
-              type="submit"
-              size="sm"
-              className="pointer-coarse:h-11"
-              disabled={!!validation || (acceptsBrief && !playbook.ready) || create.isPending}
-            >
-              {create.isPending && <Spinner data-icon="inline-start" />}
-              Criar sessão
-            </Button>
-          </FieldGroup>
-        </form>
+              {brief && !playbook.chosen && (
+                <BriefField
+                  brief={brief}
+                  accepts={acceptsBrief}
+                  checked={usesBrief}
+                  onChange={(on) => setStart(on ? "brief" : "nothing")}
+                />
+              )}
+              {saved && !playbook.chosen && (
+                <SavedPromptField
+                  text={saved.text}
+                  accepts={acceptsBrief}
+                  checked={usesSaved}
+                  onChange={(on) => setStart(on ? "saved" : "nothing")}
+                />
+              )}
+              {acceptsBrief ? (
+                <PlaybookPromptField prompt={playbook} onChosen={(p) => suggestAgent(offered(p?.agent))} />
+              ) : (
+                playbook.list.length > 0 && (
+                  <FieldDescription>
+                    Este agente não recebe uma mensagem ao abrir, e por isso não usa playbooks.
+                  </FieldDescription>
+                )
+              )}
+              <Button
+                type="submit"
+                size="sm"
+                className="pointer-coarse:h-11"
+                disabled={!!validation || (acceptsBrief && !playbook.ready) || create.isPending}
+              >
+                {create.isPending && <Spinner data-icon="inline-start" />}
+                Criar sessão
+              </Button>
+            </FieldGroup>
+          </form>
+        )}
       </PopoverContent>
     </Popover>
-  )
-}
-
-function AgentField({
-  id,
-  agents,
-  value,
-  onChange,
-}: {
-  id: string
-  agents: Agent[]
-  value: string
-  onChange: (agent: string) => void
-}) {
-  const fallback = agents.find((a) => a.default)?.name
-  const blocked = agents.find((a) => a.id === value)?.blocked
-  const items = [
-    { value: ENVIRONMENT_AGENT, label: "O do ambiente" },
-    ...agents.map((a) => ({ value: a.id, label: agentLabel(a) })),
-  ]
-  return (
-    <Field>
-      <FieldLabel htmlFor={id}>Agente</FieldLabel>
-      <Select items={items} value={value} onValueChange={(v) => v && onChange(v)}>
-        <SelectTrigger id={id} className="w-full pointer-coarse:h-11">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectGroup>
-            {items.map((i) => (
-              <SelectItem key={i.value} value={i.value}>
-                {i.label}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
-      {blocked && <FieldDescription>{blocked} Ele só abre nas sandboxes criadas antes disso.</FieldDescription>}
-      {value === ENVIRONMENT_AGENT && (
-        <FieldDescription>O do blueprint{fallback ? `; sem ele, ${fallback}` : ""}.</FieldDescription>
-      )}
-    </Field>
   )
 }
