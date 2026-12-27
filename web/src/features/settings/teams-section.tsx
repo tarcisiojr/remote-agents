@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { ChevronRightIcon, PlusIcon } from "lucide-react"
 
@@ -27,6 +27,7 @@ import { TeamVariables } from "./teams/team-variables"
 import { TeamMembers } from "./teams/team-members"
 import { OrganizationBlock, TeamSettings } from "./teams/team-policy"
 import { useRefreshTeams } from "./teams/use-refresh-teams"
+import { leaveDrafts } from "./leave-drafts"
 
 /** Times da organização: o administrador cuida de todos; os demais veem os seus. */
 export function TeamsSection(links: UsageLinks) {
@@ -176,9 +177,14 @@ function TeamRow({
   onDuplicate?: (from: HTMLElement) => void
 }) {
   const role = useMe().teams.find((t) => t.id === team.id)?.role
+  const [open, setOpen] = useState(false)
+  const row = useRef<HTMLLIElement>(null)
   return (
-    <li>
-      <Collapsible>
+    <li ref={row}>
+      <Collapsible
+        open={open}
+        onOpenChange={(to) => (to ? setOpen(true) : leaveDrafts(() => setOpen(false), { within: row.current }))}
+      >
         <CollapsibleTrigger className="group flex w-full items-center gap-2 rounded-md py-2 text-left outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11">
           <ChevronRightIcon
             aria-hidden

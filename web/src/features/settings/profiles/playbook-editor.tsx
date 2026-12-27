@@ -20,6 +20,7 @@ import { focusField, onEscape } from "../duplicate/use-duplicate"
 import { NewerVersion } from "./newer-version"
 import { useRefreshProfiles } from "./use-refresh-profiles"
 import { SettingsList } from "../settings-list"
+import { DraftGuard } from "../draft-guard"
 
 /** O que se abre no editor: um playbook novo, um exemplo, uma cópia ou o que já existe. */
 export interface PlaybookDraft {
@@ -99,6 +100,7 @@ export function PlaybookEditor({
         if (draft.copyOf) onEscape(() => back.current?.querySelector("button")?.click())(e)
       }}
     >
+      <DraftGuard changed={changed} />
       <div ref={back} className="flex flex-col gap-3">
         {changed ? (
           <ConfirmDeleteButton

@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react"
+import { act, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
@@ -147,8 +147,38 @@ it("muda os outros tempos e limites das sandboxes", async () => {
   await userEvent.click(await screen.findByRole("combobox", { name: "Manter ligada sem uso, no máximo" }))
   await userEvent.click(await screen.findByRole("option", { name: "Não permitir" }))
   await userEvent.clear(screen.getByLabelText("Fixadas por pessoa"))
+  await userEvent.type(screen.getByLabelText("Fixadas por pessoa"), "0")
   await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   await waitFor(() =>
     expect(api.setLimits).toHaveBeenCalledWith({ ...defaults, sandboxesPerUser: 8, keepOnMax: 0, pinnedPerUser: 0 })
   )
+})
+
+it("um limite apagado fica vazio, e não vira zero", async () => {
+  renderWithQuery(<LimitsSection />)
+  const running = await screen.findByLabelText("Ligadas ao mesmo tempo, por pessoa")
+  await userEvent.clear(running)
+  expect(running).toHaveValue(null)
+  expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled()
+  expect(api.previewLimits).not.toHaveBeenCalled()
+  await userEvent.type(running, "2.5")
+  expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled()
+  await userEvent.clear(running)
+  await userEvent.type(running, "2{Enter}")
+  await waitFor(() =>
+    expect(api.setLimits).toHaveBeenCalledWith({ ...defaults, sandboxesPerUser: 8, runningPerUser: 2 })
+  )
+})
+
+it("diz que outra pessoa salvou os limites enquanto se mudava", async () => {
+  const { client } = renderWithQuery(<LimitsSection />)
+  await userEvent.type(await screen.findByLabelText("Fixadas por pessoa"), "0")
+  api.getLimits.mockResolvedValue({ limits: { ...defaults, sandboxesPerUser: 9 }, defaults, usage })
+  await act(() => client.invalidateQueries())
+  expect(await screen.findByText(/Outra pessoa salvou/)).toBeInTheDocument()
+  expect(screen.getByLabelText("Fixadas por pessoa")).toHaveValue(3)
+  expect(screen.getByLabelText("Sandboxes por pessoa")).toHaveValue(9)
+  expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull()
+  await userEvent.click(screen.getByRole("button", { name: "Entendi" }))
+  expect(screen.queryByText(/Outra pessoa salvou/)).toBeNull()
 })

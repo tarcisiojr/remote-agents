@@ -516,3 +516,159 @@ it("descartar volta às regras salvas, e a recusa mantém o rascunho", async () 
   expect(form().getByRole("switch", { name: SWITCH })).not.toBeChecked()
   expect(form().getByRole("button", { name: "Salvar" })).toBeEnabled()
 })
+
+const COMMITS = "Nos commits"
+const saveButton = () => rules(TEAM_RULES).queryByRole("button", { name: "Salvar" })
+/** A organização deixa cada time escolher a identificação no git. */
+const letTeamsChoose = () =>
+  api.getOrganization.mockResolvedValue({
+    name: "Acme",
+    policy: { maintainersEdit: true, authorship: { teamsChange: true, label: "ia" } },
+  })
+async function choose(option: RegExp | string) {
+  await screen.findByRole("form", { name: TEAM_RULES })
+  await userEvent.click(rules(TEAM_RULES).getByRole("combobox", { name: COMMITS }))
+  await userEvent.click(await screen.findByRole("option", { name: option }))
+}
+
+it("escolher uma opção e voltar para a da organização não é mudança", async () => {
+  letTeamsChoose()
+  renderWithQuery(<TeamsSection {...links} />, admin)
+  await openTeam()
+  await choose("Desligado")
+  expect(saveButton()).toBeEnabled()
+  await choose(/^Da organização/)
+  expect(saveButton()).toBeNull()
+  // Junto com outra mudança, o que ficou vazio também não é enviado.
+  await choose("Desligado")
+  await choose(/^Da organização/)
+  await userEvent.click(rules(TEAM_RULES).getByRole("switch", { name: SWITCH }))
+  await saveRules(TEAM_RULES)
+  await waitFor(() => expect(api.updateTeam).toHaveBeenCalled())
+  expect(api.updateTeam.mock.calls[0][1].policy).toStrictEqual({ maintainersEdit: false })
+})
+
+it("voltar para a da organização desfaz a escolha salva, e a barra some depois", async () => {
+  letTeamsChoose()
+  api.listTeams.mockResolvedValue([web({ policy: { maintainersEdit: true, authorship: { commit: false } } })])
+  renderWithQuery(<TeamsSection {...links} />, admin)
+  await openTeam()
+  await choose(/^Da organização/)
+  // O servidor mantém a regra que não vem, e devolve a vazia como ausente.
+  api.updateTeam.mockImplementation(async () => {
+    api.listTeams.mockResolvedValue([web()])
+    return web()
+  })
+  await saveRules(TEAM_RULES)
+  await waitFor(() => expect(saveButton()).toBeNull())
+  expect(JSON.stringify(api.updateTeam.mock.calls[0][1].policy)).toBe('{"maintainersEdit":true,"authorship":{}}')
+  expect(screen.queryByText(/Outra pessoa salvou/)).toBeNull()
+})
+
+it("digitar e apagar na label herdada não vira escolha do time", async () => {
+  letTeamsChoose()
+  renderWithQuery(<TeamsSection {...links} />, admin)
+  await openTeam()
+  const label = await rules(TEAM_RULES).findByLabelText("Label nos MRs e PRs")
+  await userEvent.type(label, "x")
+  expect(saveButton()).toBeEnabled()
+  await userEvent.type(label, "{Backspace}")
+  expect(label).toHaveValue("ia")
+  expect(saveButton()).toBeNull()
+})
+
+it("quem perde a vez vê as regras de agora, e só então salva com a revisão delas", async () => {
+  api.listTeams.mockResolvedValue([web({ revision: "r1" })])
+  api.updateTeam.mockImplementationOnce(async () => {
+    api.listTeams.mockResolvedValue([web({ revision: "r2", policy: { maintainersEdit: true, noWebhooks: true } })])
+    throw new ApiError(409, "conflict", "as regras mudaram")
+  })
+  renderWithQuery(<TeamsSection {...links} />, admin)
+  await openTeam()
+  const hooks = () => rules(TEAM_RULES).getByRole("switch", { name: "Webhooks levam o que é do time" })
+  await userEvent.click(rules(TEAM_RULES).getByRole("switch", { name: SWITCH }))
+  await saveRules(TEAM_RULES)
+  expect(await rules(TEAM_RULES).findByText(/Outra pessoa salvou/)).toBeInTheDocument()
+  expect(api.updateTeam).toHaveBeenLastCalledWith("team-web", expect.objectContaining({ revision: "r1" }))
+  expect(hooks()).not.toBeChecked()
+  expect(rules(TEAM_RULES).getByRole("switch", { name: SWITCH })).toBeChecked()
+
+  await userEvent.click(rules(TEAM_RULES).getByRole("switch", { name: SWITCH }))
+  await saveRules(TEAM_RULES)
+  await waitFor(() =>
+    expect(api.updateTeam).toHaveBeenLastCalledWith("team-web", {
+      name: "Web",
+      policy: { maintainersEdit: false, noWebhooks: true },
+      revision: "r2",
+    })
+  )
+})
+
+it("diz quando outra pessoa muda as regras no meio, e se cala quando nada se perdeu", async () => {
+  const { client } = renderWithQuery(<TeamsSection {...links} />, admin)
+  await openTeam()
+  api.listTeams.mockResolvedValue([web({ name: "Web 2" })])
+  await act(() => client.invalidateQueries())
+  await waitFor(() => expect(screen.getByLabelText("Nome do time")).toHaveValue("Web 2"))
+  expect(screen.queryByText(/Outra pessoa salvou/)).toBeNull()
+  await userEvent.type(screen.getByLabelText("Nome do time"), " novo")
+  api.listTeams.mockResolvedValue([web({ name: "Web 3" })])
+  await act(() => client.invalidateQueries())
+  expect(await screen.findByText(/Outra pessoa salvou/)).toBeInTheDocument()
+  expect(screen.getByLabelText("Nome do time")).toHaveValue("Web 3")
+})
+
+it("recolher o time com mudança não salva pergunta antes, e só nele", async () => {
+  api.listTeams.mockResolvedValue([web(), web({ id: "team-dados", name: "Dados" })])
+  renderWithQuery(<TeamsSection {...links} />, admin)
+  await openTeam()
+  await userEvent.type(await screen.findByLabelText("Nome do time"), " novo")
+  const other = screen.getByRole("button", { name: /^Dados/ })
+  await userEvent.click(other)
+  await userEvent.click(other)
+  expect(screen.queryByRole("alertdialog")).toBeNull()
+
+  await userEvent.click(screen.getByRole("button", { name: /^Web/ }))
+  const dialog = await screen.findByRole("alertdialog", { name: "Descartar as mudanças?" })
+  await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }))
+  expect(screen.getByLabelText("Nome do time")).toHaveValue("Web novo")
+  await userEvent.click(screen.getByRole("button", { name: /^Web/ }))
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Descartar" }))
+  await waitFor(() => expect(screen.queryByLabelText("Nome do time")).toBeNull())
+  await openTeam()
+  expect(await screen.findByLabelText("Nome do time")).toHaveValue("Web")
+})
+
+it("salvar pelo teclado devolve o foco ao que se mudou", async () => {
+  api.updateTeam.mockImplementation(async (_id, { name, policy }) => {
+    api.listTeams.mockResolvedValue([web({ name, policy })])
+  })
+  renderWithQuery(<TeamsSection {...links} />, admin)
+  await openTeam()
+  const name = await screen.findByLabelText("Nome do time")
+  await userEvent.type(name, " novo")
+  rules(TEAM_RULES).getByRole("button", { name: "Salvar" }).focus()
+  await userEvent.keyboard("{Enter}")
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull())
+  await waitFor(() => expect(screen.getByLabelText("Nome do time")).toHaveFocus())
+  expect(screen.getByLabelText("Nome do time")).toHaveValue("Web novo")
+})
+
+it("a lista de repositórios também avisa ao recolher e quando outra pessoa a muda", async () => {
+  api.getTeamReposImpact.mockResolvedValue({ sandboxes: 0, triggers: 0, schedules: 0 })
+  api.getTeamRepos.mockResolvedValue(only("gitlab.com/acme"))
+  const { client } = renderWithQuery(<TeamsSection {...links} />)
+  await openTeam()
+  await userEvent.type(await screen.findByLabelText(ENTRY), "gitlab.com/outro{Enter}")
+  api.getTeamRepos.mockResolvedValue(only("gitlab.com/novo"))
+  await act(() => client.invalidateQueries())
+  expect(await screen.findByText(/Outra pessoa salvou/)).toBeInTheDocument()
+  expect(screen.getByText("gitlab.com/novo")).toBeInTheDocument()
+  expect(screen.queryByText("gitlab.com/outro")).toBeNull()
+  await userEvent.click(screen.getByRole("button", { name: "Entendi" }))
+
+  await userEvent.type(screen.getByLabelText(ENTRY), "gitlab.com/mais")
+  await openTeam()
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Descartar" }))
+  await waitFor(() => expect(screen.queryByLabelText(ENTRY)).toBeNull())
+})

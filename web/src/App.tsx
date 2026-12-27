@@ -32,6 +32,7 @@ import {
   watchByWebSocket,
   watchDemo,
 } from "@/lib/terminal-transport"
+import { leaveDrafts } from "@/features/settings/leave-drafts"
 
 // O terminal (xterm) é o maior pedaço do bundle: só carrega ao abrir uma sessão.
 const FocusView = lazy(() => import("@/features/terminal/focus-view"))
@@ -91,9 +92,20 @@ export function App() {
     }
   }, [mode, selectedKey, selectedActivity, markSeen])
 
+  // Toda saída das configurações passa por aqui: um rascunho não salvo pergunta antes.
+  const show = useCallback((next: Mode, prepare = () => {}) => {
+    leaveDrafts(() => {
+      prepare()
+      setMode(next)
+    })
+  }, [])
+
   const openBackground = useOpenBackground()
   const open = useCallback(
     async (s: Pick<SessionView, "sandboxId" | "name"> & { background?: boolean }) => {
+      if (!(await new Promise<boolean>((done) => leaveDrafts(() => done(true), { stay: () => done(false) })))) {
+        return false
+      }
       // Um agente em segundo plano só tem terminal depois de ligado a uma sessão.
       if (s.background && !(await openBackground(s.sandboxId, s.name))) {
         return false
@@ -105,15 +117,9 @@ export function App() {
     [openBackground]
   )
 
-  const watch = useCallback((shareId: string) => {
-    setWatching(shareId)
-    setMode("watch")
-  }, [])
+  const watch = useCallback((shareId: string) => show("watch", () => setWatching(shareId)), [show])
 
-  const openSplits = useCallback((place: SplitPlace) => {
-    setSplitPlace(place)
-    setMode("splits")
-  }, [])
+  const openSplits = useCallback((place: SplitPlace) => show("splits", () => setSplitPlace(place)), [show])
   const openSplit = useCallback((id: string) => openSplits({ at: "split", id }), [openSplits])
 
   useSessionLink({
@@ -144,31 +150,20 @@ export function App() {
 
   // Uma proposta do agente esperando aprovação leva direto a ela.
   const proposals = useProposals().data?.length ?? 0
-  const openSettings = () => {
-    setSecretDraft("")
-    if (proposals > 0) {
-      setSettingsSection("blueprints")
+  const showSection = (section = settingsSection, secret = "") => {
+    const go = () => {
+      setSecretDraft(secret)
+      setSettingsSection(section)
+      setMode("settings")
     }
-    setMode("settings")
+    // Quem já está na seção não perde nada.
+    if (mode === "settings" && section === settingsSection) go()
+    else leaveDrafts(go)
   }
-
-  const openSecret = (name: string) => {
-    setSecretDraft(name)
-    setSettingsSection("secrets")
-    setMode("settings")
-  }
-
-  const openAccounts = (stopped: Pick<Connection, "teamId">) => {
-    setSecretDraft("")
-    setSettingsSection(stopped.teamId ? "teams" : "connections")
-    setMode("settings")
-  }
-
-  const openMcpLogins = () => {
-    setSecretDraft("")
-    setSettingsSection("profiles")
-    setMode("settings")
-  }
+  const openSettings = () => showSection(proposals > 0 ? "blueprints" : undefined)
+  const openSecret = (name: string) => showSection("secrets", name)
+  const openAccounts = (stopped: Pick<Connection, "teamId">) => showSection(stopped.teamId ? "teams" : "connections")
+  const openMcpLogins = () => showSection("profiles")
 
   // Quando o pedido termina, a sessão em foco pode já ser outra.
   const latestKey = useRef(selectedKey)
@@ -223,11 +218,11 @@ export function App() {
         break
       }
       case "overview":
-        setMode("overview")
+        show("overview")
         break
       case "focus":
         if (selection) {
-          setMode("focus")
+          show("focus")
           focusRef.current?.focusTerminal()
         }
         break
@@ -268,7 +263,7 @@ export function App() {
       <SidebarInset className="flex h-full min-w-0 flex-col">
         <AppHeader
           mode={mode}
-          onMode={setMode}
+          onMode={show}
           selection={selection}
           session={selected}
           sandbox={selectedSandbox}
@@ -285,23 +280,14 @@ export function App() {
         />
 
         {!(mode === "settings" && settingsSection === "agent-logins") && (
-          <AgentLoginNotice
-            onAnswer={() => {
-              setSecretDraft("")
-              setSettingsSection("agent-logins")
-              setMode("settings")
-            }}
-          />
+          <AgentLoginNotice onAnswer={() => showSection("agent-logins")} />
         )}
         <div className="flex min-h-0 flex-1 flex-col overflow-auto">
           {mode === "settings" ? (
             <SettingsPage
               section={settingsSection}
               secretName={secretDraft}
-              onSectionChange={(section) => {
-                setSecretDraft("")
-                setSettingsSection(section)
-              }}
+              onSectionChange={(section) => showSection(section)}
               onOpenSession={(sandboxId, name) => void open({ sandboxId, name })}
               onShowSandbox={setReveal}
             />

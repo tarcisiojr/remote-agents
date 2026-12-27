@@ -361,3 +361,34 @@ it("mostra na linha do webhook o que faltou da auditoria", async () => {
   await click("Apagar CI")
   expect(screen.getByText(/ainda saem, com o desta exclusão/)).toBeInTheDocument()
 })
+
+it("duplicar outro webhook troca os campos, e nunca há dois formulários", async () => {
+  api.listWebhooks.mockResolvedValue([
+    hook(),
+    hook({ id: "whk-2", name: "Outro", url: "https://outro.example.com/x", host: "outro.example.com" }),
+  ])
+  renderWithQuery(<WebhooksSection />)
+  await open()
+  await open(/^Outro/)
+  await click("Novo webhook")
+  await click("Duplicar CI")
+  expect(screen.getAllByLabelText("Endereço")).toHaveLength(1)
+  expect(screen.getByLabelText("Endereço")).toHaveValue("https://ci.example.com/chave")
+  await click("Duplicar Outro")
+  expect(screen.getByLabelText("Endereço")).toHaveValue("https://outro.example.com/x")
+  await click("Cancelar")
+  expect(screen.queryByLabelText("Endereço")).toBeNull()
+})
+
+it("enquanto salva as regras dos webhooks, nada muda na tela", async () => {
+  let finish = () => {}
+  api.setWebhookPolicy.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)))
+  renderWithQuery(<WebhooksSection />, ADMIN)
+  const hosts = await screen.findByLabelText("Destinos aceitos")
+  await userEvent.type(hosts, "ci.example.com")
+  await click("Salvar")
+  await waitFor(() => expect(hosts).toBeDisabled())
+  expect(screen.getByRole("switch", { name: "Deixar criar e usar webhooks" })).toHaveAttribute("aria-disabled", "true")
+  finish()
+  await waitFor(() => expect(hosts).toBeEnabled())
+})

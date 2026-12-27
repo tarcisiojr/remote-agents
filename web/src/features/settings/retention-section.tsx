@@ -15,6 +15,7 @@ import { DurationField } from "./duration-field"
 import { LoadError } from "./load-error"
 import { SettingsList } from "./settings-list"
 import { SettingsSection } from "./settings-section"
+import { useDraft } from "./use-draft"
 
 /** Por quanto tempo a plataforma guarda cada registro. */
 export function RetentionSection({
@@ -35,8 +36,7 @@ export function RetentionSection({
       {query.isError && (
         <LoadError what="os prazos dos registros" error={query.error} onRetry={() => void query.refetch()} />
       )}
-      {/* A chave recomeça o formulário quando os prazos salvos mudam, também por outra pessoa. */}
-      {query.data && <RetentionForm key={query.data.retention.revision} {...query.data} />}
+      {query.data && <RetentionForm {...query.data} />}
       <p className="max-w-[65ch] text-sm text-pretty text-muted-foreground">
         Conversas e anexos ficam dentro da sandbox e são apagados com ela. O prazo deles está em{" "}
         <button
@@ -55,18 +55,20 @@ export function RetentionSection({
 
 function RetentionForm({ retention, defaults, ...min }: RetentionView) {
   const queryClient = useQueryClient()
-  const [draft, setDraft] = useState(retention)
+  const { draft, set, accepted, form } = useDraft(retention, sameDays)
   const [confirming, setConfirming] = useState(false)
-  const changed = !sameDays(draft, retention)
   const effect = useQuery({
     queryKey: queryKeys.retentionPreview(draft),
     queryFn: () => api.previewRetention(draft),
-    enabled: changed,
+    enabled: form.changed,
     retry: false,
   })
   const save = useMutation({
     mutationFn: (confirm: boolean) => api.setRetention(draft, confirm),
-    onSuccess: () => toast.success("Prazos salvos"),
+    onSuccess: () => {
+      accepted()
+      toast.success("Prazos salvos")
+    },
     onError: toastError("Não foi possível salvar"),
     // Também na recusa: outra pessoa pode ter mudado os prazos agora.
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.retention }),
@@ -75,12 +77,13 @@ function RetentionForm({ retention, defaults, ...min }: RetentionView) {
     id: `retention-${key}`,
     options: daysOptions(presets, shortest, retention[key], defaults[key]),
     value: draft[key],
-    onChange: (days: number) => setDraft((d) => ({ ...d, [key]: days })),
+    onChange: (days: number) => set({ [key]: days }),
+    disabled: save.isPending,
   })
   const gone = effect.data ? retentionTexts(effect.data) : []
   return (
     <DraftForm
-      changed={changed}
+      {...form}
       pending={save.isPending}
       invalid={!effect.data}
       effect={
@@ -113,7 +116,6 @@ function RetentionForm({ retention, defaults, ...min }: RetentionView) {
         </div>
       }
       onSave={() => (effect.data?.shortens ? setConfirming(true) : save.mutate(false))}
-      onDiscard={() => setDraft(retention)}
     >
       <SettingsList>
         <DurationField label="Auditoria" {...field("auditDays", AUDIT_DAYS, min.auditMinDays)}>
@@ -130,7 +132,7 @@ function RetentionForm({ retention, defaults, ...min }: RetentionView) {
         </DurationField>
       </SettingsList>
       <ConfirmDialog
-        open={confirming}
+        open={confirming && form.changed}
         onOpenChange={setConfirming}
         title="Guardar por menos tempo?"
         description={confirmText(gone)}

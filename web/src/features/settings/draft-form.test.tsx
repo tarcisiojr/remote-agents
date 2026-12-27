@@ -78,3 +78,54 @@ it("a tela rola quando a barra cobre o campo em foco", async () => {
   expect(scroll.mock.contexts, "o foco na própria barra não rola").toEqual([field])
   place.mockRestore()
 })
+
+it("descartar pelo teclado devolve o foco ao campo mudado", async () => {
+  render(<Name onSave={vi.fn()} />)
+  await userEvent.type(screen.getByLabelText("Nome"), " novo")
+  screen.getByRole("button", { name: "Descartar mudanças" }).focus()
+  await userEvent.keyboard("{Enter}")
+  expect(screen.getByLabelText("Nome")).toHaveFocus()
+})
+
+it("fechar a aba com mudança não salva pede confirmação ao navegador", async () => {
+  render(<Name onSave={vi.fn()} />)
+  const closing = () => {
+    const event = new Event("beforeunload", { cancelable: true })
+    window.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  expect(closing()).toBe(false)
+  await userEvent.type(screen.getByLabelText("Nome"), " novo")
+  expect(closing()).toBe(true)
+  await userEvent.click(screen.getByRole("button", { name: "Descartar mudanças" }))
+  expect(closing()).toBe(false)
+})
+
+it("sem o campo de antes, o foco fica no próprio formulário", async () => {
+  function Extra() {
+    const [on, setOn] = useState(false)
+    const [text, setText] = useState("")
+    return (
+      <DraftForm
+        aria-label="Regras"
+        changed={on}
+        pending={false}
+        onSave={vi.fn()}
+        onDiscard={() => {
+          setOn(false)
+          setText("")
+        }}
+      >
+        <button type="button" onClick={() => setOn(true)}>
+          Ligar
+        </button>
+        {on && <input aria-label="Detalhe" value={text} onChange={(e) => setText(e.target.value)} />}
+      </DraftForm>
+    )
+  }
+  render(<Extra />)
+  await userEvent.click(screen.getByRole("button", { name: "Ligar" }))
+  await userEvent.type(screen.getByLabelText("Detalhe"), "x")
+  await userEvent.click(screen.getByRole("button", { name: "Descartar mudanças" }))
+  expect(screen.getByRole("form", { name: "Regras" })).toHaveFocus()
+})

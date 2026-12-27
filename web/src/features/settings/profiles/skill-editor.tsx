@@ -16,6 +16,7 @@ import { onEscape } from "../duplicate/use-duplicate"
 import { FilePicker } from "./file-viewer"
 import { NewerVersion } from "./newer-version"
 import { useRefreshProfiles } from "./use-refresh-profiles"
+import { DraftGuard } from "../draft-guard"
 
 /** O que se abre no editor: uma skill nova, uma importada ou a que já existe. */
 export interface SkillDraft {
@@ -90,6 +91,7 @@ export function SkillEditor({ level, draft, skills, policy, onClose }: SkillEdit
         if (draft.copyOf) onEscape(() => back.current?.querySelector("button")?.click())(e)
       }}
     >
+      <DraftGuard changed={dirty} />
       <div ref={back} className="flex flex-col gap-3">
         {dirty ? (
           <ConfirmDeleteButton

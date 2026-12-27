@@ -17,7 +17,15 @@ const options = (presets: number[], current: number, label: (n: number) => strin
   [...new Set([...presets, current])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: label(n) }))
 
 /** Tamanhos que as sandboxes podem ter, na ordem em que as pessoas os veem. */
-export function SizeCatalog({ sizes, onChange }: { sizes: SandboxSize[]; onChange: (sizes: SandboxSize[]) => void }) {
+export function SizeCatalog({
+  sizes,
+  disabled,
+  onChange,
+}: {
+  sizes: SandboxSize[]
+  disabled: boolean
+  onChange: (sizes: SandboxSize[]) => void
+}) {
   const change = (index: number, to: Partial<SandboxSize>) =>
     onChange(sizes.map((size, i) => (i === index ? { ...size, ...to } : size)))
   return (
@@ -30,6 +38,7 @@ export function SizeCatalog({ sizes, onChange }: { sizes: SandboxSize[]; onChang
             variant="outline"
             size="sm"
             className="pointer-coarse:h-11"
+            disabled={disabled}
             onClick={() => onChange([...sizes, { name: "", cpus: 2, memoryMb: 4096 }])}
           >
             <PlusIcon data-icon="inline-start" />
@@ -57,12 +66,14 @@ export function SizeCatalog({ sizes, onChange }: { sizes: SandboxSize[]; onChang
                   placeholder="Médio"
                   autoComplete="off"
                   className="col-span-3 sm:col-span-1 pointer-coarse:h-11"
+                  disabled={disabled}
                   value={size.name}
                   onChange={(e) => change(i, { name: e.target.value })}
                 />
                 <OptionSelect
                   id={`size-cpus-${i}`}
                   label={`CPUs de ${which}`}
+                  disabled={disabled}
                   options={options(CPUS, size.cpus, (n) => (n === 1 ? "1 CPU" : `${n} CPUs`))}
                   value={String(size.cpus)}
                   onChange={(v) => change(i, { cpus: Number(v) })}
@@ -70,6 +81,7 @@ export function SizeCatalog({ sizes, onChange }: { sizes: SandboxSize[]; onChang
                 <OptionSelect
                   id={`size-memory-${i}`}
                   label={`Memória de ${which}`}
+                  disabled={disabled}
                   options={options(MEMORY, size.memoryMb, formatMemory)}
                   value={String(size.memoryMb)}
                   onChange={(v) => change(i, { memoryMb: Number(v) })}
@@ -81,6 +93,7 @@ export function SizeCatalog({ sizes, onChange }: { sizes: SandboxSize[]; onChang
                   className="pointer-coarse:size-11"
                   aria-label={`Remover ${which}`}
                   title="Remover"
+                  disabled={disabled}
                   onClick={() => onChange(sizes.filter((_, other) => other !== i))}
                 >
                   <Trash2Icon />

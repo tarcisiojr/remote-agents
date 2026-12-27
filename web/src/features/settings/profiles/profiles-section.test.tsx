@@ -202,7 +202,7 @@ it("cria uma skill com mais de um arquivo", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Tirar este arquivo" }))
   expect(screen.queryByRole("button", { name: "b.md" })).toBeNull()
   holdFrames()
-  await userEvent.click(screen.getByRole("button", { name: /^(Salvar|Criar skill)$/ }))
+  await userEvent.click(screen.getByRole("button", { name: "Criar skill" }))
   await waitFor(() =>
     expect(api.createSkill).toHaveBeenCalledWith("me", {
       "SKILL.md": expect.stringContaining("name: revisar-migracao"),
@@ -241,7 +241,7 @@ it("confere a skill importada antes de gravar, como versão nova da que já exis
   expect(await screen.findByRole("heading", { name: "Conferir a skill importada" })).toBeTruthy()
   expect(screen.getByRole("status").textContent).toContain("cria a versão 3")
   expect(api.updateSkill).not.toHaveBeenCalled()
-  await userEvent.click(screen.getByRole("button", { name: /^(Salvar|Criar skill)$/ }))
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   await waitFor(() => expect(api.updateSkill).toHaveBeenCalledWith("p1", { "SKILL.md": SKILL_MD }, 2))
 })
 
@@ -262,14 +262,14 @@ it("lê, edita, liga e exclui uma skill", async () => {
   await waitFor(() => expect(api.deleteProfileItem).toHaveBeenCalledWith("p1"))
 
   await userEvent.click(screen.getByRole("button", { name: "Editar" }))
-  expect(screen.getByRole("button", { name: /^(Salvar|Criar skill)$/ })).toHaveProperty("disabled", true)
+  expect(screen.getByRole("button", { name: "Salvar" })).toHaveProperty("disabled", true)
   await userEvent.click(screen.getByRole("button", { name: "Perfis e skills" }))
   await openSkill()
   await userEvent.click(await screen.findByRole("button", { name: "Editar" }))
   await userEvent.type(screen.getByRole("textbox", { name: "Conteúdo de SKILL.md" }), "!")
   api.updateSkill.mockRejectedValue(new Error("alguém salvou"))
   api.getProfile.mockResolvedValue(profile({ skills: [item({ version: 3 })] }))
-  await userEvent.click(screen.getByRole("button", { name: /^(Salvar|Criar skill)$/ }))
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   expect((await screen.findByRole("alert")).textContent).toContain("Alguém salvou outra versão")
   await userEvent.click(screen.getByRole("button", { name: "Voltar para Perfis e skills" }))
   await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Descartar" }))
@@ -438,7 +438,7 @@ it("duplica uma skill com outro nome no SKILL.md", async () => {
   await userEvent.keyboard("publicar{Escape}")
   await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancelar" }))
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
-  await userEvent.click(screen.getByRole("button", { name: /^(Salvar|Criar skill)$/ }))
+  await userEvent.click(screen.getByRole("button", { name: "Criar skill" }))
   await waitFor(() =>
     expect(api.createSkill).toHaveBeenCalledWith("me", {
       "SKILL.md": SKILL_MD.replace("name: deploy", "name: publicar"),
@@ -554,4 +554,31 @@ it("quem deixou de operar agentes ainda chega às próprias conexões", async ()
   await screen.findByText("Vai para as sandboxes de todas as pessoas.")
   await userEvent.click(screen.getByRole("combobox", { name: "Perfil" }))
   expect(await screen.findByRole("option", { name: "Seu perfil" })).toBeTruthy()
+})
+
+it("trocar de perfil ou abrir uma skill com regras não salvas pergunta antes", async () => {
+  api.getProfile.mockImplementation(async (level: string) =>
+    profile(level === "me" ? {} : { level: "organization", skills: [item({ level: "organization" })] })
+  )
+  renderWithQuery(<ProfilesSection />, { can: ADMIN_CAN })
+  await pick("Perfil", "Organização")
+  const count = await screen.findByLabelText("Skills por perfil")
+  await userEvent.clear(count)
+  await userEvent.type(count, "10")
+  const answer = async (name: string) => {
+    const dialog = await screen.findByRole("alertdialog", { name: "Descartar as mudanças?" })
+    await userEvent.click(within(dialog).getByRole("button", { name }))
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+  }
+  await pick("Perfil", "Seu perfil")
+  await answer("Cancelar")
+  expect(screen.getByRole("combobox", { name: "Perfil" })).toHaveTextContent("Organização")
+  await openSkill()
+  await userEvent.click(await screen.findByRole("button", { name: "Editar" }))
+  await answer("Cancelar")
+  expect(count).toHaveValue(10)
+  await pick("Perfil", "Seu perfil")
+  await answer("Descartar")
+  expect(screen.getByRole("combobox", { name: "Perfil" })).toHaveTextContent("Seu perfil")
+  expect(count).not.toBeInTheDocument()
 })

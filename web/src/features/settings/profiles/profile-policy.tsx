@@ -1,4 +1,3 @@
-import { useState } from "react"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -12,6 +11,8 @@ import { LoadError } from "../load-error"
 import { SettingsList, SwitchRow } from "../settings-list"
 import { SettingsGroupBlock } from "../settings-section"
 import { useRefreshProfiles } from "./use-refresh-profiles"
+import { useDraft } from "../use-draft"
+import { allWhole, WHOLE_NUMBERS } from "../whole-numbers"
 
 /** Regras da organização para todos os perfis. */
 export function OrganizationProfilePolicy() {
@@ -20,19 +21,19 @@ export function OrganizationProfilePolicy() {
     <SettingsGroupBlock title="Regras da organização">
       {policy.isPending && <Skeleton className="h-40 w-full" />}
       {policy.isError && <LoadError what="as regras" error={policy.error} onRetry={() => void policy.refetch()} />}
-      {policy.data && <PolicyForm key={JSON.stringify(policy.data)} policy={policy.data} />}
+      {policy.data && <PolicyForm policy={policy.data} />}
     </SettingsGroupBlock>
   )
 }
 
 function PolicyForm({ policy }: { policy: ProfilePolicy }) {
   const refresh = useRefreshProfiles()
-  const [draft, setDraft] = useState(policy)
-  const set = (to: Partial<ProfilePolicy>) => setDraft({ ...draft, ...to })
-  const changed = JSON.stringify(draft) !== JSON.stringify(policy)
+  const { draft, set, accepted, form } = useDraft(policy)
+  const whole = allWhole(draft)
   const save = useMutation({
     mutationFn: () => api.setProfilePolicy(draft),
     onSuccess: async () => {
+      accepted()
       await refresh()
       toast.success("Regras salvas")
     },
@@ -41,16 +42,24 @@ function PolicyForm({ policy }: { policy: ProfilePolicy }) {
   return (
     <DraftForm
       aria-label="Regras dos perfis"
-      changed={changed}
+      {...form}
+      invalid={!whole}
+      effect={
+        !whole && (
+          <p role="status" className="text-sm">
+            {WHOLE_NUMBERS}
+          </p>
+        )
+      }
       pending={save.isPending}
       onSave={() => save.mutate()}
-      onDiscard={() => setDraft(policy)}
     >
       <SettingsList>
         <SwitchRow
           id="policy-personal"
           label="Skills pessoais"
           help="Cada pessoa leva as próprias skills às sandboxes dela. Desligar não apaga as que existem."
+          disabled={save.isPending}
           checked={draft.personalSkills}
           onChange={(personalSkills) => set({ personalSkills })}
         />
@@ -58,6 +67,7 @@ function PolicyForm({ policy }: { policy: ProfilePolicy }) {
           id="policy-commands"
           label="Skills com scripts e comandos"
           help="Ligado, uma skill do time ou da organização pode rodar código com as contas e variáveis de quem a usa. Desligado, elas são recusadas ao salvar, e as que já existem deixam de ser entregues."
+          disabled={save.isPending}
           checked={draft.commands}
           onChange={(commands) => set({ commands })}
         />
@@ -65,6 +75,7 @@ function PolicyForm({ policy }: { policy: ProfilePolicy }) {
           id="policy-playbooks"
           label="Playbooks pessoais"
           help="Cada pessoa guarda pedidos prontos só dela. Desligar não apaga os que existem nem para o que já roda com eles."
+          disabled={save.isPending}
           checked={draft.personalPlaybooks}
           onChange={(personalPlaybooks) => set({ personalPlaybooks })}
         />
@@ -72,6 +83,7 @@ function PolicyForm({ policy }: { policy: ProfilePolicy }) {
           id="policy-mcp"
           label="Servidores MCP pessoais"
           help="Cada pessoa cadastra os próprios, com a credencial dela, para as sandboxes dela. Os da organização e dos times não dependem disto."
+          disabled={save.isPending}
           checked={draft.personalMcp}
           onChange={(personalMcp) => set({ personalMcp })}
         />
@@ -79,6 +91,7 @@ function PolicyForm({ policy }: { policy: ProfilePolicy }) {
           id="policy-mcp-logins"
           label="Servidores MCP com o login de cada pessoa"
           help="Cada pessoa entra com a própria conta (OAuth), e os agentes dela agem ali em nome dela. O token fica na plataforma e não chega à sandbox. Desligar corta na hora também os que já existem."
+          disabled={save.isPending}
           checked={draft.mcpLogins}
           onChange={(mcpLogins) => set({ mcpLogins })}
         />
@@ -86,6 +99,7 @@ function PolicyForm({ policy }: { policy: ProfilePolicy }) {
           id="policy-skills"
           label="Skills por perfil"
           max={100}
+          disabled={save.isPending}
           value={draft.maxSkills}
           onChange={(maxSkills) => set({ maxSkills })}
         >
@@ -95,6 +109,7 @@ function PolicyForm({ policy }: { policy: ProfilePolicy }) {
           id="policy-max-playbooks"
           label="Playbooks por perfil"
           max={200}
+          disabled={save.isPending}
           value={draft.maxPlaybooks}
           onChange={(maxPlaybooks) => set({ maxPlaybooks })}
         >
@@ -104,6 +119,7 @@ function PolicyForm({ policy }: { policy: ProfilePolicy }) {
           id="policy-files"
           label="Arquivos por skill"
           max={200}
+          disabled={save.isPending}
           value={draft.maxFiles}
           onChange={(maxFiles) => set({ maxFiles })}
         >
@@ -114,6 +130,7 @@ function PolicyForm({ policy }: { policy: ProfilePolicy }) {
           label="Tamanho de cada arquivo, em KB"
           min={16}
           max={1024}
+          disabled={save.isPending}
           value={draft.maxFileKb}
           onChange={(maxFileKb) => set({ maxFileKb })}
         >
@@ -124,6 +141,7 @@ function PolicyForm({ policy }: { policy: ProfilePolicy }) {
           label="Tamanho de cada perfil, em KB"
           min={64}
           max={4096}
+          disabled={save.isPending}
           value={draft.maxLevelKb}
           onChange={(maxLevelKb) => set({ maxLevelKb })}
         >
@@ -133,6 +151,7 @@ function PolicyForm({ policy }: { policy: ProfilePolicy }) {
           id="policy-mcp-servers"
           label="Servidores MCP por perfil"
           max={50}
+          disabled={save.isPending}
           value={draft.maxMcpServers}
           onChange={(maxMcpServers) => set({ maxMcpServers })}
         >
@@ -143,6 +162,7 @@ function PolicyForm({ policy }: { policy: ProfilePolicy }) {
           label="Resposta de um servidor MCP, em KB"
           min={16}
           max={8192}
+          disabled={save.isPending}
           value={draft.maxMcpKb}
           onChange={(maxMcpKb) => set({ maxMcpKb })}
         >
@@ -153,6 +173,7 @@ function PolicyForm({ policy }: { policy: ProfilePolicy }) {
           label="Espera por um servidor MCP, em segundos"
           min={5}
           max={600}
+          disabled={save.isPending}
           value={draft.mcpSeconds}
           onChange={(mcpSeconds) => set({ mcpSeconds })}
         >
@@ -182,12 +203,7 @@ export function TeamProfilePolicy({ teamId }: { teamId: string }) {
       )}
       {!failed && !(organization.data && team.data) && <Skeleton className="h-20 w-full" />}
       {organization.data && team.data && (
-        <TeamPolicyForm
-          key={JSON.stringify(team.data)}
-          teamId={teamId}
-          organization={organization.data}
-          policy={team.data}
-        />
+        <TeamPolicyForm teamId={teamId} organization={organization.data} policy={team.data} />
       )}
     </SettingsGroupBlock>
   )
@@ -231,22 +247,19 @@ function TeamPolicyForm({
   policy: TeamPolicy
 }) {
   const refresh = useRefreshProfiles()
-  const [draft, setDraft] = useState(policy)
+  const { draft, set, accepted, form } = useDraft(policy, (a, b) => TEAM_RULES.every(({ key }) => a[key] === b[key]))
   const save = useMutation({
     mutationFn: () => api.setTeamProfilePolicy(teamId, draft),
-    onSuccess: () => toast.success("Regras do time salvas"),
+    onSuccess: () => {
+      accepted()
+      toast.success("Regras do time salvas")
+    },
     // Também na recusa: a organização pode ter restringido agora.
     onSettled: refresh,
     onError: toastError("Não foi possível salvar as regras do time"),
   })
   return (
-    <DraftForm
-      aria-label="Regras do time"
-      changed={TEAM_RULES.some(({ key }) => draft[key] !== policy[key])}
-      pending={save.isPending}
-      onSave={() => save.mutate()}
-      onDiscard={() => setDraft(policy)}
-    >
+    <DraftForm aria-label="Regras do time" {...form} pending={save.isPending} onSave={() => save.mutate()}>
       <SettingsList>
         {TEAM_RULES.map(({ key, label, help }) => (
           <SwitchRow
@@ -256,7 +269,7 @@ function TeamPolicyForm({
             help={organization[key] ? help : "Desligado para toda a organização, e o time só pode restringir."}
             checked={organization[key] && draft[key]}
             disabled={!organization[key] || save.isPending}
-            onChange={(on) => setDraft({ ...draft, [key]: on })}
+            onChange={(on) => set({ [key]: on })}
           />
         ))}
       </SettingsList>

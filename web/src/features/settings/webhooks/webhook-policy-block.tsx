@@ -1,4 +1,3 @@
-import { useState } from "react"
 import { toast } from "sonner"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
@@ -10,16 +9,19 @@ import { parseHosts } from "@/lib/webhooks"
 import { SettingsGroupBlock } from "../settings-section"
 import { helpId, SettingRow, SettingsList, SwitchRow } from "../settings-list"
 import { DraftForm } from "../draft-form"
+import { useDraft } from "../use-draft"
 
 /** Regras dos webhooks de toda a organização, para quem administra. */
 export function WebhookPolicyBlock({ policy }: { policy: WebhookPolicy }) {
   const queryClient = useQueryClient()
-  const [enabled, setEnabled] = useState(policy.enabled)
-  const [text, setText] = useState(policy.hosts.join("\n"))
-  const hosts = parseHosts(text)
+  const { draft, set, accepted, form } = useDraft(
+    { enabled: policy.enabled, text: policy.hosts.join("\n") },
+    (a, b) => a.enabled === b.enabled && parseHosts(a.text).join() === parseHosts(b.text).join()
+  )
   const save = useMutation({
-    mutationFn: () => api.setWebhookPolicy({ ...policy, enabled, hosts }),
+    mutationFn: () => api.setWebhookPolicy({ ...policy, enabled: draft.enabled, hosts: parseHosts(draft.text) }),
     onSuccess: async () => {
+      accepted()
       await queryClient.invalidateQueries({ queryKey: queryKeys.webhooks })
       toast.success("Regras dos webhooks salvas")
     },
@@ -27,23 +29,15 @@ export function WebhookPolicyBlock({ policy }: { policy: WebhookPolicy }) {
   })
   return (
     <SettingsGroupBlock title="Regras da organização">
-      <DraftForm
-        aria-label="Regras da organização"
-        changed={enabled !== policy.enabled || hosts.join() !== policy.hosts.join()}
-        pending={save.isPending}
-        onSave={() => save.mutate()}
-        onDiscard={() => {
-          setEnabled(policy.enabled)
-          setText(policy.hosts.join("\n"))
-        }}
-      >
+      <DraftForm aria-label="Regras da organização" {...form} pending={save.isPending} onSave={() => save.mutate()}>
         <SettingsList>
           <SwitchRow
             id="webhooks-enabled"
             label="Deixar criar e usar webhooks"
             help="Eles levam para fora da plataforma quais repositórios, tarefas e MRs existem, no alcance de quem os cria. Desligar para todos na hora e descarta o que esperava na fila, menos a auditoria já registrada."
-            checked={enabled}
-            onChange={setEnabled}
+            disabled={save.isPending}
+            checked={draft.enabled}
+            onChange={(enabled) => set({ enabled })}
           />
           <SettingRow
             label="Destinos aceitos"
@@ -58,8 +52,9 @@ export function WebhookPolicyBlock({ policy }: { policy: WebhookPolicy }) {
               placeholder={"ci.example.com\n.example.org"}
               aria-describedby={helpId("webhooks-hosts")}
               className="font-mono"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
+              disabled={save.isPending}
+              value={draft.text}
+              onChange={(e) => set({ text: e.target.value })}
             />
           </SettingRow>
         </SettingsList>

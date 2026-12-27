@@ -1,4 +1,4 @@
-import { useId, useState } from "react"
+import { useId } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -17,6 +17,7 @@ import { OrganizationSharing, TeamSharing } from "./sharing-options"
 import { TeamLimits } from "./team-limits"
 import { useRefreshTeams } from "./use-refresh-teams"
 import { TeamGroup } from "./team-group"
+import { useDraft } from "../use-draft"
 
 const MAINTAINERS = "Maintainers agem no que é dos colegas de time"
 const MOVERS = "Quem move cartões no quadro pode comandar o agente"
@@ -29,33 +30,56 @@ interface Rules {
 
 const labelOf = (rules: Rules) => rules.policy.authorship?.label?.trim() ?? ""
 
-/** O rascunho do nome e das regras, e o que vai para a API. */
-function useRulesDraft(saved: Rules) {
-  const [draft, setDraft] = useState(saved)
-  const { authorship } = draft.policy
-  const next: Rules = {
-    name: draft.name.trim(),
-    policy:
-      authorship?.label === undefined
-        ? draft.policy
-        : { ...draft.policy, authorship: { ...authorship, label: labelOf(draft) } },
+/**
+ * O rascunho do nome e das regras, e o que vai para a API. `inherited` é a label
+ * de quem não escolhe nenhuma.
+ */
+function useRulesDraft(saved: Rules, inherited: string) {
+  const toSave = (draft: Rules): Rules => {
+    const { authorship } = draft.policy
+    // Digitar e apagar até voltar à herdada não é escolher a mesma.
+    const untouched = saved.policy.authorship?.label === undefined && labelOf(draft) === inherited
+    const label = authorship?.label === undefined || untouched ? undefined : labelOf(draft)
+    return {
+      name: draft.name.trim(),
+      policy: withoutEmpty(
+        authorship ? { ...draft.policy, authorship: { ...authorship, label } } : draft.policy,
+        saved
+      ),
+    }
   }
+  const { draft, set, accepted, form } = useDraft(saved, (a, b) => sameRules(toSave(a), b))
+  const next = toSave(draft)
   return {
     draft,
     next,
-    changed: !sameRules(next, saved),
-    invalid: next.name === "" || !!labelError(labelOf(draft)),
-    rename: (name: string) => setDraft({ ...draft, name }),
-    set: (to: Partial<TeamPolicy>) => setDraft({ ...draft, policy: { ...draft.policy, ...to } }),
-    discard: () => setDraft(saved),
+    form: { ...form, invalid: next.name === "" || !!labelError(labelOf(draft)) },
+    accepted,
+    rename: (name: string) => set({ name }),
+    set: (to: Partial<TeamPolicy>) => set({ policy: { ...draft.policy, ...to } }),
   }
 }
 
-/** Compara o que vale: uma regra ausente é a mesma coisa que desligada. */
+/** Uma regra desligada, ou um grupo de opções sem nenhuma escolhida: vale o mesmo que ausente. */
+const isEmpty = (value: unknown) =>
+  !value || (typeof value === "object" && !Array.isArray(value) && Object.values(value).every((v) => v === undefined))
+
+/** Compara o que vale. */
 function sameRules(a: Rules, b: Rules): boolean {
   const keys = new Set([...Object.keys(a.policy), ...Object.keys(b.policy)]) as Set<keyof TeamPolicy>
-  const text = (value: unknown) => JSON.stringify(value || undefined)
+  const text = (value: unknown) => (isEmpty(value) ? "" : JSON.stringify(value))
   return a.name === b.name && [...keys].every((key) => text(a.policy[key]) === text(b.policy[key]))
+}
+
+/**
+ * Tira os grupos de opções que ficaram vazios. Só os que já eram: para a API, um
+ * grupo ausente fica como está, e é o vazio que volta a herdar tudo.
+ */
+function withoutEmpty(policy: TeamPolicy, saved: Rules): TeamPolicy {
+  const kept = Object.entries(policy).filter(
+    ([key, value]) => typeof value !== "object" || !isEmpty(value) || !isEmpty(saved.policy[key as keyof TeamPolicy])
+  )
+  return Object.fromEntries(kept) as unknown as TeamPolicy
 }
 
 /** Nome, regras e fim do time. */
@@ -77,8 +101,7 @@ export function TeamSettings({
   })
   return (
     <TeamGroup id={`${team.id}-rules`} title="Regras do time">
-      {/* A chave recomeça o rascunho quando as regras salvas mudam, também por outra pessoa. */}
-      <TeamRules key={JSON.stringify([team.name, team.policy])} team={team} organization={organization} />
+      <TeamRules team={team} organization={organization} />
       <TeamRepos teamId={team.id} />
       <div className="-ml-2.5 flex flex-wrap gap-1">
         {onDuplicate && <DuplicateButton text name={`o time ${team.name}`} onDuplicate={onDuplicate} />}
@@ -99,13 +122,16 @@ export function TeamSettings({
 
 function TeamRules({ team, organization }: { team: Team; organization: Organization }) {
   const refresh = useRefreshTeams()
-  const { draft, next, changed, invalid, rename, set, discard } = useRulesDraft({
-    name: team.name,
-    policy: team.policy,
-  })
+  const { draft, next, form, accepted, rename, set } = useRulesDraft(
+    { name: team.name, policy: team.policy },
+    organization.policy.authorship?.label ?? ""
+  )
   const save = useMutation({
     mutationFn: () => api.updateTeam(team.id, { ...next, revision: team.revision }),
-    onSuccess: () => toast.success("Regras do time salvas"),
+    onSuccess: () => {
+      accepted()
+      toast.success("Regras do time salvas")
+    },
     // Também na recusa: quem perdeu a vez precisa ver as regras de agora.
     onSettled: refresh,
     onError: toastError("Não foi possível salvar o time"),
@@ -116,14 +142,12 @@ function TeamRules({ team, organization }: { team: Team; organization: Organizat
     <DraftForm
       aria-label={`Regras do time ${team.name}`}
       className="gap-6"
-      changed={changed}
-      invalid={invalid}
+      {...form}
       pending={save.isPending}
       onSave={() => save.mutate()}
-      onDiscard={discard}
     >
       <SettingsList>
-        <NameRow label="Nome do time" value={draft.name} onChange={rename} />
+        <NameRow label="Nome do time" value={draft.name} disabled={save.isPending} onChange={rename} />
         <PolicyRow
           label={MAINTAINERS}
           checked={above.maintainersEdit && policy.maintainersEdit}
@@ -186,7 +210,7 @@ function TeamRules({ team, organization }: { team: Team; organization: Organizat
 export function OrganizationBlock({ organization }: { organization: Organization }) {
   return (
     <SettingsGroupBlock title="Organização">
-      <OrganizationRules key={JSON.stringify([organization.name, organization.policy])} organization={organization} />
+      <OrganizationRules organization={organization} />
       <OrganizationRepos />
     </SettingsGroupBlock>
   )
@@ -194,13 +218,16 @@ export function OrganizationBlock({ organization }: { organization: Organization
 
 function OrganizationRules({ organization }: { organization: Organization }) {
   const refresh = useRefreshTeams()
-  const { draft, next, changed, invalid, rename, set, discard } = useRulesDraft({
-    name: organization.name,
-    policy: organization.policy,
-  })
+  const { draft, next, form, accepted, rename, set } = useRulesDraft(
+    { name: organization.name, policy: organization.policy },
+    ""
+  )
   const save = useMutation({
     mutationFn: () => api.setOrganization({ ...organization, ...next }),
-    onSuccess: () => toast.success("Regras da organização salvas"),
+    onSuccess: () => {
+      accepted()
+      toast.success("Regras da organização salvas")
+    },
     onSettled: refresh,
     onError: toastError("Não foi possível salvar a organização"),
   })
@@ -209,14 +236,12 @@ function OrganizationRules({ organization }: { organization: Organization }) {
     <DraftForm
       aria-label="Regras da organização"
       className="gap-6"
-      changed={changed}
-      invalid={invalid}
+      {...form}
       pending={save.isPending}
       onSave={() => save.mutate()}
-      onDiscard={discard}
     >
       <SettingsList>
-        <NameRow label="Nome da organização" value={draft.name} onChange={rename} />
+        <NameRow label="Nome da organização" value={draft.name} disabled={save.isPending} onChange={rename} />
         <PolicyRow
           label={MAINTAINERS}
           checked={policy.maintainersEdit}
@@ -296,7 +321,17 @@ function PolicyRow(props: {
   return <SwitchRow id={useId()} {...props} />
 }
 
-function NameRow({ label, value, onChange }: { label: string; value: string; onChange: (name: string) => void }) {
+function NameRow({
+  label,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string
+  value: string
+  disabled: boolean
+  onChange: (name: string) => void
+}) {
   const id = useId()
   return (
     <SettingRow label={label} htmlFor={id}>
@@ -306,6 +341,7 @@ function NameRow({ label, value, onChange }: { label: string; value: string; onC
         required
         maxLength={60}
         className="pointer-coarse:h-11"
+        disabled={disabled}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />

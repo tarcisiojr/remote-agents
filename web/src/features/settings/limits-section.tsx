@@ -1,4 +1,3 @@
-import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -24,6 +23,8 @@ import { LoadError } from "./load-error"
 import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock, SettingsSection } from "./settings-section"
 import { SizeCatalog } from "./size-catalog"
+import { useDraft } from "./use-draft"
+import { allWhole, WHOLE_NUMBERS } from "./whole-numbers"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 
@@ -40,21 +41,20 @@ export function LimitsSection() {
       {query.isError && (
         <LoadError what="os tempos e limites" error={query.error} onRetry={() => void query.refetch()} />
       )}
-      {/* A chave recomeça o formulário quando os valores salvos mudam. */}
-      {query.data && <LimitsForm key={JSON.stringify(query.data.limits)} {...query.data} />}
+      {query.data && <LimitsForm {...query.data} />}
     </SettingsSection>
   )
 }
 
 function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Limits; usage: LimitsUsage }) {
   const queryClient = useQueryClient()
-  const [draft, setDraft] = useState(limits)
-  const set = (change: Partial<Limits>) => setDraft((d) => ({ ...d, ...change }))
-  const changed = JSON.stringify(draft) !== JSON.stringify(limits)
+  const { draft, set, accepted, form } = useDraft(limits)
+  const whole = allWhole(draft)
   const isDefault = JSON.stringify(limits) === JSON.stringify(defaults)
   const save = useMutation({
     mutationFn: (next: Limits | null) => (next ? api.setLimits(next) : api.resetLimits()),
     onSuccess: async () => {
+      accepted()
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.limits }),
         queryClient.invalidateQueries({ queryKey: queryKeys.policy }),
@@ -66,9 +66,18 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
   return (
     <DraftForm
       className="gap-8"
-      changed={changed}
+      {...form}
+      invalid={!whole}
       pending={save.isPending}
-      effect={<LimitsEffectNote draft={draft} />}
+      effect={
+        whole ? (
+          <LimitsEffectNote draft={draft} />
+        ) : (
+          <p role="status" className="text-sm">
+            {WHOLE_NUMBERS}
+          </p>
+        )
+      }
       idle={
         !isDefault && (
           <Button
@@ -84,7 +93,6 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
         )
       }
       onSave={() => save.mutate(draft)}
-      onDiscard={() => setDraft(limits)}
     >
       <p className="text-sm text-pretty text-muted-foreground">{usageText(usage)}</p>
       <SettingsGroupBlock title="Sandboxes">
@@ -93,6 +101,7 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
             id="limit-idle"
             label="Suspender quando ficar inativa"
             options={durationOptions(IDLE_PRESETS, limits.idleSuspend, defaults.idleSuspend, "Nunca suspender")}
+            disabled={save.isPending}
             value={draft.idleSuspend}
             onChange={(idleSuspend) => set({ idleSuspend })}
           >
@@ -103,6 +112,7 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
             id="limit-keep-on"
             label="Manter ligada sem uso, no máximo"
             options={durationOptions(KEEP_ON_PRESETS, limits.keepOnMax, defaults.keepOnMax, "Não permitir", "first")}
+            disabled={save.isPending}
             value={draft.keepOnMax}
             onChange={(keepOnMax) => set({ keepOnMax })}
           >
@@ -117,6 +127,7 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
               defaults.keepSuspended,
               "Nunca apagar"
             )}
+            disabled={save.isPending}
             value={draft.keepSuspended}
             onChange={(keepSuspended) => set({ keepSuspended })}
           >
@@ -127,6 +138,7 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
             id="limit-sandboxes"
             label="Sandboxes por pessoa"
             max={50}
+            disabled={save.isPending}
             value={draft.sandboxesPerUser}
             onChange={(sandboxesPerUser) => set({ sandboxesPerUser })}
           >
@@ -137,6 +149,7 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
             label="Ligadas ao mesmo tempo, por pessoa"
             max={50}
             min={0}
+            disabled={save.isPending}
             value={draft.runningPerUser}
             onChange={(runningPerUser) => set({ runningPerUser })}
           >
@@ -147,6 +160,7 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
             label="Fixadas por pessoa"
             max={50}
             min={0}
+            disabled={save.isPending}
             value={draft.pinnedPerUser}
             onChange={(pinnedPerUser) => set({ pinnedPerUser })}
           >
@@ -155,13 +169,14 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
           </CountField>
         </SettingsList>
       </SettingsGroupBlock>
-      <SizeCatalog sizes={draft.sizes} onChange={(sizes) => set({ sizes })} />
+      <SizeCatalog sizes={draft.sizes} disabled={save.isPending} onChange={(sizes) => set({ sizes })} />
       <SettingsGroupBlock title="Tarefas concluídas">
         <SettingsList>
           <DurationField
             id="limit-done-suspend"
             label="Suspender a sandbox após"
             options={durationOptions(DONE_SUSPEND_PRESETS, limits.doneSuspend, defaults.doneSuspend)}
+            disabled={save.isPending}
             value={draft.doneSuspend}
             onChange={(doneSuspend) => set({ doneSuspend })}
           >
@@ -171,6 +186,7 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
             id="limit-done-keep"
             label="Apagar a sandbox após"
             options={durationOptions(DONE_KEEP_PRESETS, limits.doneKeep, defaults.doneKeep, "Nunca apagar")}
+            disabled={save.isPending}
             value={draft.doneKeep}
             onChange={(doneKeep) => set({ doneKeep })}
           >
@@ -186,6 +202,7 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
             id="limit-notes"
             label="Comentários por hora, em cada tarefa"
             max={500}
+            disabled={save.isPending}
             value={draft.notesPerHour}
             onChange={(notesPerHour) => set({ notesPerHour })}
           >
@@ -195,6 +212,7 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
             id="limit-events"
             label="Tarefas por hora, em cada gatilho de ferramenta"
             max={100}
+            disabled={save.isPending}
             value={draft.eventsPerHour}
             onChange={(eventsPerHour) => set({ eventsPerHour })}
           >
@@ -208,6 +226,7 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
             id="limit-access"
             label="Validade do acesso da sandbox à plataforma"
             options={durationOptions(ACCESS_PRESETS, limits.agentTokenTTL, defaults.agentTokenTTL)}
+            disabled={save.isPending}
             value={draft.agentTokenTTL}
             onChange={(agentTokenTTL) => set({ agentTokenTTL })}
           >
@@ -218,6 +237,7 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
             id="limit-prints"
             label="Guardar os prints do navegador por"
             options={durationOptions(PRINT_PRESETS, limits.printKeep, defaults.printKeep)}
+            disabled={save.isPending}
             value={draft.printKeep}
             onChange={(printKeep) => set({ printKeep })}
           >

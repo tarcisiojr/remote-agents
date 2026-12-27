@@ -41,7 +41,7 @@ function tightens(key: LimitedTime, value: number, org: number): boolean {
   return value !== 0 && (org === 0 || value < org)
 }
 
-/** Os tempos e tamanhos que o time aperta.  */
+/** Os tempos e tamanhos que o time aperta. */
 export function TeamLimits({
   limits = {},
   disabled,

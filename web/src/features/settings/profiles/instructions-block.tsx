@@ -15,6 +15,7 @@ import { SettingsGroupBlock } from "../settings-section"
 import { ItemHistory } from "./item-history"
 import { NewerVersion } from "./newer-version"
 import { useRefreshProfiles } from "./use-refresh-profiles"
+import { DraftGuard } from "../draft-guard"
 
 const MAX_CHARS = 16000
 
@@ -134,6 +135,7 @@ function InstructionsForm({
         if (text.trim() && !outdated) save.mutate()
       }}
     >
+      <DraftGuard changed={text !== initial} onDiscard={onClose} />
       <Tabs defaultValue="write">
         <TabsList>
           <TabsTrigger value="write" className="px-3 pointer-coarse:h-11">

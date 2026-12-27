@@ -16,6 +16,7 @@ import { RecurrenceFields } from "./recurrence-fields"
 import { describeCron, formatNextRun, FREQUENCIES, fromCron, toCron } from "./schedule"
 import { useSaveUpkeep } from "./use-upkeep"
 import { SettingsList, SwitchRow } from "./settings-list"
+import { DraftGuard } from "./draft-guard"
 
 /** A plataforma não refaz a mesma imagem mais de uma vez por dia. */
 const REFRESH_FREQUENCIES = FREQUENCIES.filter((f) => f.value !== "hourly")
@@ -189,6 +190,7 @@ function WhenForm({ blueprintId, upkeep }: { blueprintId: string; upkeep: Bluepr
         if (valid) save.mutate({ cron }, { onSuccess: () => toast.success("Horário salvo") })
       }}
     >
+      <DraftGuard changed={cron !== before} onDiscard={() => setRecurrence(fromCron(before))} />
       <RecurrenceFields id={id} value={recurrence} frequencies={REFRESH_FREQUENCIES} onChange={setRecurrence} />
       <FieldDescription className="sm:col-span-2">
         {recurrence.frequency === "custom" &&

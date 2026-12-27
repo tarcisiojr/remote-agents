@@ -37,7 +37,7 @@ export function WebhooksSection() {
   const queryClient = useQueryClient()
   const [adding, setAdding] = useState(false)
   const [secret, setSecret] = useState<NewSecret | null>(null)
-  const copy = useDuplicate<{ from: string; draft: WebhookDraft }>()
+  const copy = useDuplicate<{ id: string; from: string; draft: WebhookDraft }>()
   const policy = useQuery({ queryKey: queryKeys.webhookPolicy, queryFn: () => api.getWebhookPolicy() })
   const list = useQuery({ queryKey: queryKeys.webhookList, queryFn: () => api.listWebhooks(), refetchInterval: 15_000 })
   const failed = [policy, list].find((q) => q.isError && !q.data)
@@ -97,6 +97,7 @@ export function WebhooksSection() {
             )}
             {copy.copying && (
               <DuplicateForm
+                key={copy.copying.id}
                 from={copy.copying.from}
                 note="O segredo não vem junto: a cópia ganha o dela. Ela nasce pausada, para você conferir o destino antes."
                 focus="webhook-new-name"
@@ -123,7 +124,10 @@ export function WebhooksSection() {
                     onSecret={(value) => setSecret({ name: w.name, secret: value, rotated: true })}
                     onDuplicate={
                       policy.data.enabled
-                        ? (from) => copy.start({ from: w.name, draft: webhookCopy(w, list.data) }, from)
+                        ? (from) => {
+                            setAdding(false)
+                            copy.start({ id: w.id, from: w.name, draft: webhookCopy(w, list.data) }, from)
+                          }
                         : undefined
                     }
                   />
@@ -138,7 +142,7 @@ export function WebhooksSection() {
             )}
           </SettingsGroupBlock>
           {(policy.data.enabled || list.data.length > 0) && <WebhookExamples />}
-          {manages && <WebhookPolicyBlock key={JSON.stringify(policy.data)} policy={policy.data} />}
+          {manages && <WebhookPolicyBlock policy={policy.data} />}
         </div>
       )}
     </SettingsSection>

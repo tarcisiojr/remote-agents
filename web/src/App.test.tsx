@@ -256,3 +256,44 @@ it("de volta do login num servidor MCP, abre os perfis com o resultado", async (
   expect(screen.getByText(/começou em outra sessão/)).toBeInTheDocument()
   expect(window.location.search).toBe("")
 })
+
+/** Os limites com uma mudança que ninguém salvou. */
+async function changeLimits() {
+  await openTerminal()
+  await userEvent.click(screen.getByRole("button", { name: /^Configurações/ }))
+  await userEvent.click(await screen.findByRole("button", { name: "Tempos e limites" }))
+  const count = await screen.findByLabelText("Sandboxes por pessoa")
+  await userEvent.clear(count)
+  await userEvent.type(count, "7")
+  return count
+}
+const asked = () => screen.findByRole("alertdialog", { name: "Descartar as mudanças?" })
+const answer = async (name: string) => {
+  await userEvent.click(within(await asked()).getByRole("button", { name }))
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+}
+
+it("trocar de seção com mudança não salva pergunta antes, e deixa ficar", async () => {
+  const count = await changeLimits()
+  await userEvent.click(screen.getByRole("button", { name: "Retenção de dados" }))
+  await answer("Cancelar")
+  expect(count).toBeInTheDocument()
+  expect(count).toHaveValue(7)
+  await userEvent.click(screen.getByRole("button", { name: "Retenção de dados" }))
+  await answer("Descartar")
+  expect(await screen.findByRole("heading", { name: "Retenção de dados" })).toBeInTheDocument()
+  expect(count).not.toBeInTheDocument()
+})
+
+it("sair das configurações com mudança não salva também pergunta", async () => {
+  const count = await changeLimits()
+  await userEvent.click(row("fix")!)
+  await answer("Cancelar")
+  expect(count).toHaveValue(7)
+  goTo({ key: "O" })
+  await answer("Cancelar")
+  expect(count).toHaveValue(7)
+  await userEvent.click(row("fix")!)
+  await answer("Descartar")
+  expect(await screen.findByRole("textbox", { name: "terminal fix" })).toBeInTheDocument()
+})

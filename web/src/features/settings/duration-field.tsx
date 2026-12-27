@@ -10,18 +10,20 @@ interface DurationFieldProps {
   value: number
   onChange: (value: number) => void
   options: DurationOption[]
+  disabled?: boolean
   /** O que muda na prática. */
   children: ReactNode
 }
 
 /** Um prazo entre os oferecidos. */
-export function DurationField({ id, label, value, onChange, options, children }: DurationFieldProps) {
+export function DurationField({ id, label, value, onChange, options, disabled, children }: DurationFieldProps) {
   return (
     <SettingRow label={label} htmlFor={id} help={children}>
       <OptionSelect
         id={id}
         describedBy={helpId(id)}
         options={options}
+        disabled={disabled}
         value={String(value)}
         onChange={(v) => onChange(Number(v))}
       />

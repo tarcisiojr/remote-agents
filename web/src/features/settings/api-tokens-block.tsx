@@ -1,4 +1,3 @@
-import { useState } from "react"
 import { toast } from "sonner"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
@@ -12,6 +11,8 @@ import { SettingsGroupBlock } from "./settings-section"
 import { SettingsList, SwitchRow } from "./settings-list"
 import { CountField } from "./count-field"
 import { DraftForm } from "./draft-form"
+import { useDraft } from "./use-draft"
+import { allWhole, WHOLE_NUMBERS } from "./whole-numbers"
 
 const MAX_DAYS = 365
 
@@ -33,8 +34,7 @@ export function ApiTokensBlock() {
       {!failed && !(policy.data && all.data) && <Skeleton className="h-24 w-full" />}
       {!failed && policy.data && all.data && (
         <div className="flex flex-col gap-5">
-          {/* A chave recomeça o rascunho quando o que está guardado muda. */}
-          <PolicyFields key={JSON.stringify(policy.data)} policy={policy.data} />
+          <PolicyFields policy={policy.data} />
           {all.data.length > 0 ? (
             <ApiTokenList tokens={all.data} showOwner />
           ) : (
@@ -48,11 +48,11 @@ export function ApiTokensBlock() {
 
 function PolicyFields({ policy }: { policy: ApiTokenPolicy }) {
   const queryClient = useQueryClient()
-  const [draft, setDraft] = useState(policy)
-  const change = (to: Partial<ApiTokenPolicy>) => setDraft((d) => ({ ...d, ...to }))
+  const { draft, set, accepted, form } = useDraft(policy)
   const save = useMutation({
     mutationFn: () => api.setApiTokenPolicy(draft),
     onSuccess: async () => {
+      accepted()
       await queryClient.invalidateQueries({ queryKey: queryKeys.apiTokens })
       toast.success("Regras dos tokens salvas")
     },
@@ -62,29 +62,35 @@ function PolicyFields({ policy }: { policy: ApiTokenPolicy }) {
   return (
     <DraftForm
       aria-label="Regras dos tokens"
-      changed={
-        draft.enabled !== policy.enabled || draft.maxDays !== policy.maxDays || draft.loginDays !== policy.loginDays
-      }
+      {...form}
       invalid={!valid(draft.maxDays, 1) || !valid(draft.loginDays, 0)}
+      effect={
+        !allWhole(draft) && (
+          <p role="status" className="text-sm">
+            {WHOLE_NUMBERS}
+          </p>
+        )
+      }
       pending={save.isPending}
       onSave={() => save.mutate()}
-      onDiscard={() => setDraft(policy)}
     >
       <SettingsList>
         <SwitchRow
           id="tokens-enabled"
           label="Deixar criar e usar tokens"
           help="Um token age como a pessoa, sem navegador. Desligar recusa todos na hora; ao ligar de novo, os que não venceram voltam a valer."
+          disabled={save.isPending}
           checked={draft.enabled}
-          onChange={(enabled) => change({ enabled })}
+          onChange={(enabled) => set({ enabled })}
         />
         <CountField
           id="tokens-max-days"
           label="Validade máxima, em dias"
           min={1}
           max={MAX_DAYS}
+          disabled={save.isPending}
           value={draft.maxDays}
-          onChange={(maxDays) => change({ maxDays })}
+          onChange={(maxDays) => set({ maxDays })}
         >
           {`De 1 a ${MAX_DAYS}, contada da criação. Encurtar vale também para os tokens que já existem.`}
         </CountField>
@@ -93,8 +99,9 @@ function PolicyFields({ policy }: { policy: ApiTokenPolicy }) {
           label="Exigir login a cada quantos dias"
           min={0}
           max={MAX_DAYS}
+          disabled={save.isPending}
           value={draft.loginDays}
-          onChange={(loginDays) => change({ loginDays })}
+          onChange={(loginDays) => set({ loginDays })}
         >
           Vale para os tokens e para a conversa pelo chat, mesmo com os tokens desligados. Para quem entra por SSO ou
           outro provedor: sem entrar nesse prazo, os dois param até a pessoa voltar. Continuar conectado não conta como

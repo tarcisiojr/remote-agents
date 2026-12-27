@@ -13,6 +13,9 @@ import { ApiError, type Connection, type RepoRule, type RepoRuleChange } from "@
 import { queryKeys } from "@/lib/query-keys"
 import { addEntry, ALL_REPOS, NO_REPOS, parseRepoEntry, repoName, sameRule } from "@/lib/repo-rule"
 import { toastError } from "@/lib/toast-error"
+import { ReplacedNote } from "@/features/settings/draft-form"
+import { DraftGuard } from "@/features/settings/draft-guard"
+import { useDraft } from "@/features/settings/use-draft"
 import { entryOptions, RepoPath, RepoSearch } from "./repo-search"
 
 /** O que a pessoa precisa saber antes de confiar na lista. */
@@ -57,11 +60,7 @@ interface RepoRuleFormProps<T> {
  * de salvar. Se a lista em vigor muda, recomeça dela; relê-la igual não perde o
  * que a pessoa está escrevendo.
  */
-export function RepoRuleForm<T>(props: RepoRuleFormProps<T>) {
-  return <RuleForm key={JSON.stringify(props.rule)} {...props} />
-}
-
-function RuleForm<T>({
+export function RepoRuleForm<T>({
   rule,
   allLabel,
   onlyList = false,
@@ -79,11 +78,11 @@ function RuleForm<T>({
   const id = useId()
   const kind = `${id}-kind`
   const queryClient = useQueryClient()
-  const [draft, setDraft] = useState(rule)
+  const { draft, set: setDraft, accepted, form } = useDraft(rule, sameRule)
   const [text, setText] = useState("")
   const [error, setError] = useState("")
   const typed = draft.all ? "" : text.trim()
-  const changed = !sameRule(draft, rule)
+  const { changed } = form
   const closes = changed && !draft.all
   const lost = useQuery({
     queryKey: ["repo-impact", id, draft],
@@ -101,6 +100,7 @@ function RuleForm<T>({
   const saving = useMutation({
     mutationFn: (next: RepoRule) => save({ ...next, previous: rule }),
     onSuccess: async () => {
+      accepted()
       await reload()
       toast.success("Repositórios alterados")
       onCancel?.()
@@ -143,6 +143,11 @@ function RuleForm<T>({
     const next = typed ? add(typed) : draft
     if (next && !sameRule(next, rule)) saving.mutate(next)
   }
+  const discard = () => {
+    form.onDiscard()
+    setText("")
+    setError("")
+  }
   return (
     <form
       className="flex flex-col gap-4"
@@ -152,6 +157,8 @@ function RuleForm<T>({
         submit()
       }}
     >
+      <DraftGuard changed={changed || typed !== ""} onDiscard={discard} />
+      {form.replaced && <ReplacedNote onSeen={form.onSeen} />}
       {onlyList && !rule.all ? (
         <p className="max-w-[65ch] text-sm text-muted-foreground">{ACCOUNT_LIMIT}</p>
       ) : (
@@ -209,18 +216,7 @@ function RuleForm<T>({
             {saving.isPending && <Spinner data-icon="inline-start" />}
             Salvar
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="pointer-coarse:h-11"
-            onClick={() => {
-              if (onCancel) return onCancel()
-              setDraft(rule)
-              setText("")
-              setError("")
-            }}
-          >
+          <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" onClick={onCancel ?? discard}>
             {onCancel ? "Cancelar" : "Descartar mudanças"}
           </Button>
         </div>

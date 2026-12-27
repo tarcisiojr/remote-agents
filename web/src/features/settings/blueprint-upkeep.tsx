@@ -22,6 +22,7 @@ import { LoadError } from "./load-error"
 import { SettingsGroupBlock } from "./settings-section"
 import { useSaveUpkeep } from "./use-upkeep"
 import { SettingsList, SwitchRow } from "./settings-list"
+import { DraftGuard } from "./draft-guard"
 
 /** Como o blueprint é mantido: o teste antes de publicar e o que já rodou. */
 export function BlueprintUpkeepBlock({ detail }: { detail: BlueprintDetail }) {
@@ -253,6 +254,12 @@ function RepoForm({
     repoUrl !== before.repoUrl ||
     branch.trim() !== before.branch ||
     (!!connectionId && connectionId !== before.connectionId)
+  const discard = () => {
+    setRepo(before.repoUrl)
+    setBranch(before.branch)
+    account.pick("")
+    onClose()
+  }
   const valid = !error && !account.blocked && (own.length === 0 || !!chosen)
   return (
     <form
@@ -279,6 +286,7 @@ function RepoForm({
         )
       }}
     >
+      <DraftGuard changed={dirty} onDiscard={discard} />
       <FieldGroup>
         <Field data-invalid={error ? true : undefined}>
           <FieldLabel htmlFor={`${ids}-repo`}>Repositório do teste (opcional)</FieldLabel>
@@ -349,12 +357,7 @@ function RepoForm({
               size="sm"
               className="pointer-coarse:h-11"
               disabled={save.isPending}
-              onClick={() => {
-                setRepo(before.repoUrl)
-                setBranch(before.branch)
-                account.pick("")
-                onClose()
-              }}
+              onClick={discard}
             >
               {assume ? "Cancelar" : "Descartar mudanças"}
             </Button>

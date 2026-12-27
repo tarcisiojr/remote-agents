@@ -23,6 +23,7 @@ import { PreviewBlock } from "./preview-block"
 import { ReturnedMcpLogin } from "./returned-mcp-login"
 import { SkillEditor, type SkillDraft } from "./skill-editor"
 import { SkillsBlock } from "./skills-block"
+import { leaveDrafts } from "../leave-drafts"
 
 const MINE = "me"
 const ORGANIZATION = "organization"
@@ -124,7 +125,13 @@ export function ProfilesSection() {
           <Field className="max-w-sm">
             <FieldLabel htmlFor="profile-level">Perfil</FieldLabel>
             {/* O botão que fechou o editor saiu da tela: o foco vem para cá junto com o campo. */}
-            <OptionSelect id="profile-level" options={options} value={level} onChange={setLevel} autoFocus={returned} />
+            <OptionSelect
+              id="profile-level"
+              options={options}
+              value={level}
+              onChange={(to) => leaveDrafts(() => setLevel(to))}
+              autoFocus={returned}
+            />
             <FieldDescription>{level === MINE && !uses ? LEFT_HELP : (HELP[level] ?? TEAM_HELP)}</FieldDescription>
           </Field>
           {teams.isError && <LoadError what="os times" error={teams.error} onRetry={() => void teams.refetch()} />}
@@ -140,7 +147,7 @@ export function ProfilesSection() {
                 key={`skills-${level}`}
                 level={level}
                 profile={profile.data}
-                onEdit={setDraft}
+                onEdit={(to) => leaveDrafts(() => setDraft(to))}
                 onDuplicate={(skill, from) =>
                   copy.start({ files: skillCopy(skill, profile.data.skills), copyOf: skill.name }, from)
                 }
@@ -148,7 +155,7 @@ export function ProfilesSection() {
               <PlaybooksBlock
                 key={`playbooks-${level}`}
                 profile={profile.data}
-                onEdit={setPlaybook}
+                onEdit={(to) => leaveDrafts(() => setPlaybook(to))}
                 onDuplicate={(p, from) =>
                   playbookCopying.start({ playbook: playbookCopy(p, profile.data.playbooks), copyOf: p.name }, from)
                 }

@@ -30,6 +30,8 @@ import { ImageFindings } from "./images/image-findings"
 import { LoadError } from "./load-error"
 import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock } from "./settings-section"
+import { DraftGuard } from "./draft-guard"
+import { leaveDrafts } from "./leave-drafts"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 
@@ -67,7 +69,7 @@ export function BlueprintEditor({
       {detail.isPending && <Skeleton className="h-64 w-full" />}
       {detail.isError && !detail.data && (
         <>
-          <BackButton dirty={false} onClose={onClose} />
+          <BackButton onClose={onClose} />
           <LoadError what="o blueprint" error={detail.error} onRetry={() => void detail.refetch()} />
         </>
       )}
@@ -177,7 +179,8 @@ function EditorForm({
   return (
     <>
       <div className="flex flex-col gap-3">
-        <BackButton dirty={dirty || networkDirty} onClose={onClose} />
+        <DraftGuard changed={dirty || networkDirty} />
+        <BackButton onClose={onClose} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
             <h2 ref={heading} tabIndex={-1} className="text-base font-semibold break-words outline-none">
@@ -523,28 +526,16 @@ function CodeArea({
   )
 }
 
-function BackButton({ dirty, onClose }: { dirty: boolean; onClose: () => void }) {
-  const content = (
-    <>
+function BackButton({ onClose }: { onClose: () => void }) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="-ml-2 self-start pointer-coarse:h-11"
+      onClick={() => leaveDrafts(onClose)}
+    >
       <ArrowLeftIcon data-icon="inline-start" />
       Blueprints
-    </>
-  )
-  if (dirty) {
-    return (
-      <ConfirmButton
-        label={content}
-        title="Descartar as mudanças?"
-        description="O que você mudou e não salvou será perdido."
-        confirmLabel="Descartar"
-        className="self-start"
-        onConfirm={onClose}
-      />
-    )
-  }
-  return (
-    <Button variant="ghost" size="sm" className="-ml-2 self-start pointer-coarse:h-11" onClick={onClose}>
-      {content}
     </Button>
   )
 }
