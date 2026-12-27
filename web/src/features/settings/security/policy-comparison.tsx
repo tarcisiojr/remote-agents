@@ -7,6 +7,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Spinner } from "@/components/ui/spinner"
 import type { PolicyChange, PolicyComparison } from "@/lib/api"
 import { describeRule, openingOf } from "@/lib/policy-rules"
+import { SettingsList } from "../settings-list"
 
 const rules = (n: number) => (n === 1 ? "1 regra" : `${n} regras`)
 const valueOf = (rule: string, value: unknown) => describeRule(rule).value(value as never)
@@ -194,7 +195,7 @@ function Changes({
         {title} ({changes.length})
       </h5>
       {note && <p className="max-w-[60ch] text-sm font-medium">{note}</p>}
-      <ul className="flex flex-col divide-y divide-border">
+      <SettingsList className="border-y-0">
         {changes.map((change) => {
           const { rule, from, to } = change
           const text = effect(change)
@@ -211,7 +212,7 @@ function Changes({
             </li>
           )
         })}
-      </ul>
+      </SettingsList>
     </div>
   )
 }

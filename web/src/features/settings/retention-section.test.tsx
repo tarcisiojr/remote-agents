@@ -32,7 +32,7 @@ const button = (name: string) => screen.getByRole("button", { name }) as HTMLBut
 it("mostra o que seria apagado e só salva um prazo menor depois de confirmar", async () => {
   renderWithQuery(<RetentionSection onOpenLimits={vi.fn()} onOpenSecurity={vi.fn()} />)
   await screen.findByRole("combobox", { name: "Auditoria" })
-  expect(button("Salvar").disabled).toBe(true)
+  expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull()
   await choose("Auditoria", "1 ano")
   expect(await screen.findByText("1.200 registros da auditoria")).toBeTruthy()
   await userEvent.click(button("Salvar"))

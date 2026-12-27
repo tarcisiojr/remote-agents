@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { SandboxSize } from "@/lib/api"
 import { formatMemory } from "@/lib/lifecycle"
+import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock } from "./settings-section"
 
 const MAX_SIZES = 10
@@ -43,7 +44,7 @@ export function SizeCatalog({ sizes, onChange }: { sizes: SandboxSize[]; onChang
           : "Quem não escolhe usa o do blueprint, e nenhuma sandbox passa do maior destes. Vale ao criar e ao retomar."}
       </p>
       {sizes.length > 0 && (
-        <ul className="flex flex-col divide-y divide-border border-y border-border">
+        <SettingsList>
           {sizes.map((size, i) => {
             const which = size.name || `tamanho ${i + 1}`
             return (
@@ -87,7 +88,7 @@ export function SizeCatalog({ sizes, onChange }: { sizes: SandboxSize[]; onChang
               </li>
             )
           })}
-        </ul>
+        </SettingsList>
       )}
     </SettingsGroupBlock>
   )

@@ -54,7 +54,7 @@ import { SettingsGroupBlock } from "../settings-section"
 import { useRefreshTeams } from "../teams/use-refresh-teams"
 import { BranchesRule } from "./branches-rule"
 import { ChoiceRule } from "./choice-rule"
-import { RuleList } from "./rule-row"
+import { SettingsList } from "../settings-list"
 
 const levelName = (level: Level) => LEVEL_NAMES[level]
 const allowedName = (on: boolean) => (on ? "Permitido" : "Proibido")
@@ -589,7 +589,7 @@ export function EditableRules({
   return (
     <>
       <SettingsGroupBlock title="Código">
-        <RuleList>
+        <SettingsList>
           <ChoiceRule
             label="Proteger o branch padrão"
             help="O agente não publica direto nele: envia outro branch e abre um MR. Vale para tudo o que sai da sandbox, também o que a pessoa digita. Tarefas são as sandboxes abertas por gatilho ou agendamento."
@@ -623,10 +623,10 @@ export function EditableRules({
             help="Com git push -o, o GitLab abre e até aceita um MR sem passar pela plataforma. Onde há branch protegido, elas são recusadas de qualquer jeito."
             {...level("pushOptions")}
           />
-        </RuleList>
+        </SettingsList>
       </SettingsGroupBlock>
       <SettingsGroupBlock title="Sandboxes">
-        <RuleList>
+        <SettingsList>
           <ChoiceRule
             label="Docker"
             help="Criar sandboxes de blueprints com Docker. As que já existem continuam com o delas."
@@ -668,35 +668,35 @@ export function EditableRules({
             help="O dono de um gatilho ou agendamento escolhe quais das variáveis dele as tarefas recebem; um novo começa com nenhuma. Proibido, nenhuma vai, nem as já escolhidas."
             {...allowed("taskVariables")}
           />
-        </RuleList>
+        </SettingsList>
       </SettingsGroupBlock>
       <SettingsGroupBlock title="Revisão de código">
-        <RuleList>
+        <SettingsList>
           <ChoiceRule {...reviewSwitch("enabled")} />
           <ChoiceRule {...reviewSwitch("forkLogin")} />
           <ChoiceRule {...reviewLimit("maxDiffKB")} />
           <ChoiceRule {...reviewLimit("maxMinutes")} />
           <ChoiceRule {...reviewLimit("maxComments")} />
-        </RuleList>
+        </SettingsList>
       </SettingsGroupBlock>
       <SettingsGroupBlock title="Correção do CI">
-        <RuleList>
+        <SettingsList>
           <ChoiceRule {...fixSwitch("enabled")} />
           <ChoiceRule {...fixSwitch("pipelineFiles")} />
           <ChoiceRule {...fixLimit("maxAttempts")} />
           <ChoiceRule {...fixLimit("logKB")} />
-        </RuleList>
+        </SettingsList>
       </SettingsGroupBlock>
       <SettingsGroupBlock title="Gravação de sessões">
-        <RuleList>
+        <SettingsList>
           <ChoiceRule {...recordingSwitch} />
           <ChoiceRule {...recordingLimit("keepDays")} />
           <ChoiceRule {...recordingLimit("sessionMB")} />
           <ChoiceRule {...recordingLimit("personMB")} />
-        </RuleList>
+        </SettingsList>
       </SettingsGroupBlock>
       <SettingsGroupBlock title="Tarefas divididas">
-        <RuleList>
+        <SettingsList>
           <ChoiceRule
             {...switchRule(SPLIT_ENABLED, {
               rule: "split.enabled",
@@ -708,10 +708,10 @@ export function EditableRules({
           />
           <ChoiceRule {...splitLimit("maxParts")} />
           <ChoiceRule {...splitLimit("parallel")} />
-        </RuleList>
+        </SettingsList>
       </SettingsGroupBlock>
       <SettingsGroupBlock title="Imagens dos blueprints">
-        <RuleList>
+        <SettingsList>
           <ChoiceRule
             label="Impedir versões com falhas"
             help="Vale para falhas com correção que a versão acrescentou. As da imagem da plataforma só avisam. A versão impedida não passa a valer, e a anterior continua. Uma falha publicada depois impede só uma semana mais tarde."
@@ -719,11 +719,11 @@ export function EditableRules({
           />
           <ChoiceRule {...image("unfixed")} />
           <ChoiceRule {...image("unverified")} />
-        </RuleList>
+        </SettingsList>
       </SettingsGroupBlock>
       {!team && (
         <SettingsGroupBlock title="Login no navegador">
-          <RuleList>
+          <SettingsList>
             <ChoiceRule
               label="Validade do login"
               help="Passado esse tempo desde que entrou, a pessoa entra de novo, mesmo que esteja usando. Ela é avisada antes, e o que roda nas sandboxes continua."
@@ -744,7 +744,7 @@ export function EditableRules({
               help="De quem ainda não tem, o login cai na hora, os tokens de API param, e o próximo login leva a ligar. Ligue o seu antes. O de quem entra por um provedor se exige no provedor, em Acesso."
               {...secondFactor()}
             />
-          </RuleList>
+          </SettingsList>
         </SettingsGroupBlock>
       )}
       <AlertDialog open={!!ending} onOpenChange={(open) => !open && setEnding(undefined)}>

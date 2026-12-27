@@ -1,42 +1,47 @@
 import type { ReactNode } from "react"
 
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { cn } from "@/lib/utils"
+import { helpId, SettingRow } from "./settings-list"
 
-/** Um limite em número inteiro, com o que muda na prática. */
-export function CountField({
-  id,
-  label,
-  value,
-  onChange,
-  min = 1,
-  max,
-  children,
-}: {
+interface CountInputProps {
   id: string
-  label: string
   value: number
   onChange: (value: number) => void
   /** Com 0, o zero tem sentido próprio, explicado no texto. */
   min?: number
   max: number
-  children: ReactNode
-}) {
+  describedBy?: string
+  className?: string
+}
+
+/** Um número inteiro. */
+export function CountInput({ id, value, onChange, min = 1, max, describedBy, className }: CountInputProps) {
   return (
-    <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
-        id={id}
-        type="number"
-        inputMode="numeric"
-        required
-        min={min}
-        max={max}
-        className="max-w-28 tabular-nums pointer-coarse:h-11"
-        value={min === 0 ? String(value) : value || ""}
-        onChange={(e) => onChange(Math.trunc(Number(e.target.value)))}
-      />
-      <FieldDescription>{children}</FieldDescription>
-    </Field>
+    <Input
+      id={id}
+      type="number"
+      inputMode="numeric"
+      required
+      min={min}
+      max={max}
+      aria-describedby={describedBy}
+      className={cn("max-w-28 tabular-nums pointer-coarse:h-11", className)}
+      value={min === 0 ? String(value) : value || ""}
+      onChange={(e) => onChange(Math.trunc(Number(e.target.value)))}
+    />
+  )
+}
+
+/** Um limite em número inteiro, com o que muda na prática. */
+export function CountField({
+  label,
+  children,
+  ...input
+}: Omit<CountInputProps, "describedBy" | "className"> & { label: string; children: ReactNode }) {
+  return (
+    <SettingRow label={label} htmlFor={input.id} help={children}>
+      <CountInput {...input} describedBy={helpId(input.id)} />
+    </SettingRow>
   )
 }

@@ -10,6 +10,7 @@ import { dockerInUse, webEditorsNote } from "@/lib/policy-rules"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import type { SettingsSectionId } from "../sections"
+import { SettingsList } from "../settings-list"
 import { SettingsGroupBlock } from "../settings-section"
 import { useRefreshTeams } from "../teams/use-refresh-teams"
 import { PolicyComparisonView } from "./policy-comparison"
@@ -112,7 +113,7 @@ export function PolicyFileBlock({ onOpen }: { onOpen: (section: SettingsSectionI
       <p className="max-w-[65ch] text-sm text-muted-foreground">
         Mude as regras da organização de uma vez. Nada muda antes de você ver a comparação e aplicar.
       </p>
-      <ul className="flex flex-col divide-y divide-border border-y border-border">
+      <SettingsList>
         {PROFILES.map(({ id, name, about }) => (
           <li key={id} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:justify-between md:gap-8">
             <div className="flex max-w-[60ch] min-w-0 flex-col gap-1">
@@ -182,7 +183,7 @@ export function PolicyFileBlock({ onOpen }: { onOpen: (section: SettingsSectionI
             </Button>
           </div>
         </li>
-      </ul>
+      </SettingsList>
       {compared && (
         <PolicyComparisonView
           key={compared.id}

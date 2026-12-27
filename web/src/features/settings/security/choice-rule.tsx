@@ -2,7 +2,7 @@ import { useId, type ReactNode } from "react"
 
 import { OptionSelect } from "@/components/option-select"
 import type { Setting } from "@/lib/api"
-import { RuleRow } from "./rule-row"
+import { helpId, SettingRow } from "../settings-list"
 
 const INHERIT = "inherit"
 
@@ -42,15 +42,15 @@ export function ChoiceRule<T extends string | boolean | number>({
   const id = useId()
   if (!options) {
     return (
-      <RuleRow label={label} help={help} origin={setting.origin} note={note}>
+      <SettingRow label={label} help={help} origin={setting.origin} note={note}>
         <p className="text-sm">{names(setting.value)}</p>
-      </RuleRow>
+      </SettingRow>
     )
   }
   const own = chosen !== undefined && options.includes(chosen) && chosen !== above
   const idle = chosen !== undefined && !options.includes(chosen) && chosen !== above
   return (
-    <RuleRow
+    <SettingRow
       label={label}
       htmlFor={id}
       help={help}
@@ -59,6 +59,7 @@ export function ChoiceRule<T extends string | boolean | number>({
     >
       <OptionSelect
         id={id}
+        describedBy={helpId(id)}
         disabled={disabled}
         options={[
           { value: INHERIT, label: `${aboveIs} (${inText(names(above))})` },
@@ -67,6 +68,6 @@ export function ChoiceRule<T extends string | boolean | number>({
         value={own ? String(chosen) : INHERIT}
         onChange={(v) => onChoose(options.find((o) => String(o) === v))}
       />
-    </RuleRow>
+    </SettingRow>
   )
 }

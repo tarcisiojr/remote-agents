@@ -22,7 +22,7 @@ import { SettingsGroupBlock, SettingsSection } from "../settings-section"
 import { EditableRules } from "./editable-rules"
 import { FixedProtections } from "./fixed-protections"
 import { PolicyFileBlock } from "./policy-file-block"
-import { RuleList, RuleRow } from "./rule-row"
+import { SettingsList, SettingRow } from "../settings-list"
 
 const ORGANIZATION = "organization"
 
@@ -140,64 +140,64 @@ function OtherRules({ policy, onOpen }: { policy: Policy; onOpen?: (section: Set
         )
       }
     >
-      <RuleList>
-        <RuleRow
+      <SettingsList>
+        <SettingRow
           label="Maintainers agem no que é dos colegas"
           help="Retomar sandboxes, mudar e executar gatilhos e agendamentos, com a conta do dono."
           origin={maintainersEdit.origin}
         >
           <p className="text-sm">{maintainersEdit.value ? "Permitido" : "Proibido"}</p>
-        </RuleRow>
-        <RuleRow
+        </SettingRow>
+        <SettingRow
           label="Contas de código do time"
           help="Um robô que os membros usam sem ver o token."
           origin={teamAccounts.enabled.origin}
         >
           <p className="text-sm">{teamAccounts.enabled.value ? accounts : "Proibidas"}</p>
-        </RuleRow>
-        <RuleRow
+        </SettingRow>
+        <SettingRow
           label="Token pessoal nas contas de código"
           help="Proibido, a pessoa autoriza a plataforma na página do servidor. Os tokens que já existem continuam."
           origin={personalTokens.origin}
         >
           <p className="text-sm">{personalTokens.value ? "Permitido" : "Proibido"}</p>
-        </RuleRow>
-        <RuleRow
+        </SettingRow>
+        <SettingRow
           label="Quem move cartões no quadro comanda o agente"
           help="O dono do gatilho ainda escolhe se aceita. O agente age com a conta do dono."
           origin={boardMovers.origin}
         >
           <p className="text-sm">{boardMovers.value ? "Permitido" : "Proibido"}</p>
-        </RuleRow>
-        <RuleRow
+        </SettingRow>
+        <SettingRow
           label="Convidar para acompanhar uma sessão"
           help="Quem é convidado vê o terminal ao vivo, sem digitar. Uma sugestão só chega ao agente se o dono aceitar."
           origin={sharing.watch.origin}
         >
           <p className="text-sm">{sharing.watch.value ? invited : "Proibido"}</p>
-        </RuleRow>
-        <RuleRow
+        </SettingRow>
+        <SettingRow
           label="Mostrar as mudanças a quem acompanha"
           help="O dono escolhe para quem. Mostra os commits e os diffs da sandbox inteira, com o que não foi commitado, só para ler."
           origin={sharing.watch.value ? sharing.changes.origin : sharing.watch.origin}
         >
           <p className="text-sm">{sharing.watch.value && sharing.changes.value ? "Permitido" : "Proibido"}</p>
-        </RuleRow>
-        <RuleRow
+        </SettingRow>
+        <SettingRow
           label="Mostrar os anexos a quem acompanha"
           help="O dono escolhe para quem. Os arquivos enviados na sessão podem ser baixados, e podem ter segredos."
           origin={sharing.watch.value ? sharing.attachments.origin : sharing.watch.origin}
         >
           <p className="text-sm">{sharing.watch.value && sharing.attachments.value ? "Permitido" : "Proibido"}</p>
-        </RuleRow>
-        <RuleRow
+        </SettingRow>
+        <SettingRow
           label="Abrir o preview a quem acompanha"
           help="O dono escolhe para quem e qual porta. A aplicação roda com o que a sandbox alcança, e a pessoa age nela como o dono agiria."
           origin={sharing.watch.value ? sharing.preview.origin : sharing.watch.origin}
         >
           <p className="text-sm">{sharing.watch.value && sharing.preview.value ? "Permitido" : "Proibido"}</p>
-        </RuleRow>
-        <RuleRow
+        </SettingRow>
+        <SettingRow
           label="Dar o controle de uma sessão"
           help="Quem acompanha digita no terminal do dono, com as contas dele, por pouco tempo e com o dono presente."
           origin={sharing.watch.value ? sharing.drive.origin : sharing.watch.origin}
@@ -207,15 +207,15 @@ function OtherRules({ policy, onOpen }: { policy: Policy; onOpen?: (section: Set
               ? `Só a quem é do time, por até ${formatDuration(sharing.driveSeconds.value)}. Acaba com o dono ${formatDuration(sharing.driveIdleSeconds.value)} sem usar a plataforma`
               : "Proibido"}
           </p>
-        </RuleRow>
-        <RuleRow
+        </SettingRow>
+        <SettingRow
           label="Conversar com o agente pelo chat"
           help="O pedido e a resposta do agente saem para o serviço de chat. Proibido, vai só o aviso com o link."
           origin={sharing.chatContent.origin}
         >
           <p className="text-sm">{sharing.chatContent.value ? "Permitido, só ao dono da sessão" : "Proibido"}</p>
-        </RuleRow>
-        <RuleRow
+        </SettingRow>
+        <SettingRow
           label="Passar o trabalho adiante"
           help="Vão o branch e um resumo. A outra pessoa continua numa sandbox dela, com as contas dela."
           origin={sharing.handoff.origin}
@@ -223,15 +223,15 @@ function OtherRules({ policy, onOpen }: { policy: Policy; onOpen?: (section: Set
           <p className="text-sm">
             {sharing.handoff.value ? (sharing.outsideTeam.value ? "A qualquer pessoa" : "Só no time") : "Proibido"}
           </p>
-        </RuleRow>
-        <RuleRow
+        </SettingRow>
+        <SettingRow
           label="Webhooks levam o que é do time"
           help="Só se a organização ligou os webhooks."
           origin={webhooks.origin}
         >
           <p className="text-sm">{webhooks.value ? "Permitido" : "Proibido"}</p>
-        </RuleRow>
-      </RuleList>
+        </SettingRow>
+      </SettingsList>
       {onOpen && (
         <div className="flex flex-wrap items-center gap-x-1 text-sm text-muted-foreground">
           Também limitam os agentes:

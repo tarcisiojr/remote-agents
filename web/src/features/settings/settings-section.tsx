@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { ReactNode, Ref } from "react"
 
 import { SectionIcon } from "./section-icon"
 import type { SettingsSectionId } from "./sections"
@@ -30,18 +30,31 @@ export function SettingsSection({ id, title, description, children }: SettingsSe
 
 /** Parte de um assunto, com título próprio e, se houver, a ação dela. */
 export function SettingsGroupBlock({
+  id,
   title,
   action,
+  headingRef,
   children,
 }: {
+  /** O id do título, para quem precisa apontar para ele. */
+  id?: string
   title: string
   action?: ReactNode
+  /** Para o título receber o foco quando some o botão que o tinha. */
+  headingRef?: Ref<HTMLHeadingElement>
   children: ReactNode
 }) {
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex min-h-8 items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold">{title}</h3>
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        <h3
+          id={id}
+          ref={headingRef}
+          tabIndex={headingRef ? -1 : undefined}
+          className="text-sm font-semibold outline-none"
+        >
+          {title}
+        </h3>
         {action}
       </div>
       {children}

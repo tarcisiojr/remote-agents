@@ -43,13 +43,12 @@ beforeEach(() => {
 it("salva os tempos e limites alterados", async () => {
   renderWithQuery(<LimitsSection />)
   const count = await screen.findByLabelText("Sandboxes por pessoa")
-  const save = screen.getByRole("button", { name: "Salvar" }) as HTMLButtonElement
-  expect(save.disabled).toBe(true)
+  expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull()
   await userEvent.clear(count)
   await userEvent.type(count, "12")
   await userEvent.click(screen.getByRole("combobox", { name: "Suspender quando ficar inativa" }))
   await userEvent.click(await screen.findByRole("option", { name: "Nunca suspender" }))
-  await userEvent.click(save)
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   await waitFor(() => expect(api.setLimits).toHaveBeenCalledWith({ ...defaults, sandboxesPerUser: 12, idleSuspend: 0 }))
   expect(toast.success).toHaveBeenCalledWith("Tempos e limites salvos")
 })

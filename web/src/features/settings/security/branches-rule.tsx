@@ -4,7 +4,7 @@ import { XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { Setting } from "@/lib/api"
-import { RuleRow } from "./rule-row"
+import { helpId, SettingRow } from "../settings-list"
 
 /** Os outros branches protegidos. O time soma os dele aos da organização. */
 export function BranchesRule({
@@ -33,7 +33,7 @@ export function BranchesRule({
   const branch = text.trim()
   const known = setting.value.includes(branch)
   return (
-    <RuleRow
+    <SettingRow
       label="Outros branches protegidos"
       htmlFor={editable ? id : undefined}
       help={help}
@@ -75,6 +75,7 @@ export function BranchesRule({
         >
           <Input
             id={id}
+            aria-describedby={helpId(id)}
             ref={field}
             autoComplete="off"
             autoCapitalize="none"
@@ -95,6 +96,6 @@ export function BranchesRule({
           </Button>
         </form>
       )}
-    </RuleRow>
+    </SettingRow>
   )
 }

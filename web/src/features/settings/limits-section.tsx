@@ -3,11 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
-import { FieldGroup } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Spinner } from "@/components/ui/spinner"
 import { api, type Limits, type LimitsUsage } from "@/lib/api"
 import { CountField } from "./count-field"
+import { DraftForm } from "./draft-form"
 import { DurationField } from "./duration-field"
 import {
   ACCESS_PRESETS,
@@ -22,11 +21,11 @@ import {
 } from "./limits"
 import { LimitsEffectNote } from "./limits-effect"
 import { LoadError } from "./load-error"
+import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock, SettingsSection } from "./settings-section"
 import { SizeCatalog } from "./size-catalog"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
-import { cn } from "@/lib/utils"
 
 /** Quando a plataforma suspende e apaga sandboxes, e quanto cada pessoa e tarefa pode usar. */
 export function LimitsSection() {
@@ -37,7 +36,7 @@ export function LimitsSection() {
       title="Tempos e limites"
       description="Quando suspender e apagar sandboxes, e quanto cada pessoa e tarefa pode usar. Vale para toda a plataforma, em até um minuto; cada time pode encurtar os tempos."
     >
-      {query.isPending && <Skeleton className="h-64 w-full max-w-xl" />}
+      {query.isPending && <Skeleton className="h-64 w-full" />}
       {query.isError && (
         <LoadError what="os tempos e limites" error={query.error} onRetry={() => void query.refetch()} />
       )}
@@ -65,20 +64,31 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
     onError: toastError("Não foi possível salvar"),
   })
   return (
-    <form
-      className={cn(
-        "flex max-w-xl flex-col gap-8",
-        // Quem navega por teclado não perde o campo atrás da barra de salvar.
-        changed && "[&_button]:scroll-mb-36 [&_input]:scroll-mb-36"
-      )}
-      onSubmit={(e) => {
-        e.preventDefault()
-        save.mutate(draft)
-      }}
+    <DraftForm
+      className="gap-8"
+      changed={changed}
+      pending={save.isPending}
+      effect={<LimitsEffectNote draft={draft} />}
+      idle={
+        !isDefault && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="pointer-coarse:h-11"
+            disabled={save.isPending}
+            onClick={() => save.mutate(null)}
+          >
+            Voltar aos padrões
+          </Button>
+        )
+      }
+      onSave={() => save.mutate(draft)}
+      onDiscard={() => setDraft(limits)}
     >
       <p className="text-sm text-pretty text-muted-foreground">{usageText(usage)}</p>
       <SettingsGroupBlock title="Sandboxes">
-        <FieldGroup>
+        <SettingsList>
           <DurationField
             id="limit-idle"
             label="Suspender quando ficar inativa"
@@ -143,11 +153,11 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
             A sandbox fixada pelo dono nunca é apagada pela limpeza. Com 0, ninguém fixa, e as já fixadas voltam à
             regra.
           </CountField>
-        </FieldGroup>
+        </SettingsList>
       </SettingsGroupBlock>
       <SizeCatalog sizes={draft.sizes} onChange={(sizes) => set({ sizes })} />
       <SettingsGroupBlock title="Tarefas concluídas">
-        <FieldGroup>
+        <SettingsList>
           <DurationField
             id="limit-done-suspend"
             label="Suspender a sandbox após"
@@ -168,10 +178,10 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
             continua lá. O dono é avisado 7 dias antes se sobrou trabalho sem enviar, ou se a tarefa foi concluída, ou
             este prazo encurtado, depois de ela parar.
           </DurationField>
-        </FieldGroup>
+        </SettingsList>
       </SettingsGroupBlock>
       <SettingsGroupBlock title="Automação">
-        <FieldGroup>
+        <SettingsList>
           <CountField
             id="limit-notes"
             label="Comentários por hora, em cada tarefa"
@@ -190,10 +200,10 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
           >
             Vale para Grafana, Datadog e outras. Evita que uma enxurrada de alertas abra uma sandbox para cada um.
           </CountField>
-        </FieldGroup>
+        </SettingsList>
       </SettingsGroupBlock>
       <SettingsGroupBlock title="Segurança">
-        <FieldGroup>
+        <SettingsList>
           <DurationField
             id="limit-access"
             label="Validade do acesso da sandbox à plataforma"
@@ -214,47 +224,8 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
             São as imagens que o agente tira no navegador da sandbox. Só o dono as vê, e elas somem também com a
             sandbox.
           </DurationField>
-        </FieldGroup>
+        </SettingsList>
       </SettingsGroupBlock>
-      <div
-        className={cn(
-          "flex flex-col gap-3 bg-background",
-          // Com mudanças, o efeito e o botão acompanham a rolagem.
-          changed && "sticky bottom-0 z-10 -mx-1 border-t border-border px-1 py-3"
-        )}
-      >
-        {changed && <LimitsEffectNote draft={draft} />}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={!changed || save.isPending}>
-            {save.isPending && <Spinner data-icon="inline-start" />}
-            Salvar
-          </Button>
-          {changed ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="pointer-coarse:h-11"
-              onClick={() => setDraft(limits)}
-            >
-              Descartar mudanças
-            </Button>
-          ) : (
-            !isDefault && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="pointer-coarse:h-11"
-                disabled={save.isPending}
-                onClick={() => save.mutate(null)}
-              >
-                Voltar aos padrões
-              </Button>
-            )
-          )}
-        </div>
-      </div>
-    </form>
+    </DraftForm>
   )
 }

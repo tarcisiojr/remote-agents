@@ -1,8 +1,8 @@
 import type { ReactNode } from "react"
 
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { OptionSelect } from "@/components/option-select"
 import type { DurationOption } from "./limits"
+import { helpId, SettingRow } from "./settings-list"
 
 interface DurationFieldProps {
   id: string
@@ -10,30 +10,21 @@ interface DurationFieldProps {
   value: number
   onChange: (value: number) => void
   options: DurationOption[]
-  disabled?: boolean
   /** O que muda na prática. */
   children: ReactNode
 }
 
-export function DurationField({ id, label, value, onChange, options, disabled, children }: DurationFieldProps) {
+/** Um prazo entre os oferecidos. */
+export function DurationField({ id, label, value, onChange, options, children }: DurationFieldProps) {
   return (
-    <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Select items={options} value={String(value)} onValueChange={(v) => v && onChange(Number(v))} disabled={disabled}>
-        <SelectTrigger id={id} className="w-full max-w-56 pointer-coarse:h-11">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectGroup>
-            {options.map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
-      <FieldDescription>{children}</FieldDescription>
-    </Field>
+    <SettingRow label={label} htmlFor={id} help={children}>
+      <OptionSelect
+        id={id}
+        describedBy={helpId(id)}
+        options={options}
+        value={String(value)}
+        onChange={(v) => onChange(Number(v))}
+      />
+    </SettingRow>
   )
 }
