@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"remote-agents/internal/protocol"
 )
@@ -34,7 +35,7 @@ func TestRede(t *testing.T) {
 		t.Fatalf("token errado: %d", status)
 	}
 	status, allow := egressSync(t, h, relayToken, `{"base":["pypi.org",".github.com"],
-		"blocked":[{"host":"evil.example","count":2,"lastAt":"2026-12-20T10:00:00Z"}]}`)
+		"blocked":[{"host":"evil.example","count":2,"lastAt":"`+time.Now().UTC().Format(time.RFC3339)+`"}]}`)
 	if status != http.StatusOK || strings.Join(allow, ",") != "pypi.org,.github.com" {
 		t.Fatalf("sincronia: %d %v", status, allow)
 	}

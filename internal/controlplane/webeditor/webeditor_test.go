@@ -343,6 +343,7 @@ func TestGitSoComOEditorAberto(t *testing.T) {
 		synctest.Wait()
 		seen := s.Activity("sbx-1").SeenAt
 		time.Sleep(time.Minute)
+		synctest.Wait() // a conferência periódica cai neste instante e veria as mudanças abaixo
 		git, err := s.Git(t.Context(), starting.ID)
 		if err != nil || git.SandboxID != "sbx-1" || git.OpenedBy.ID != "ana" {
 			t.Fatalf("%+v %v", git, err)
