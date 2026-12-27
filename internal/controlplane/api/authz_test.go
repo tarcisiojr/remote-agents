@@ -176,6 +176,7 @@ var routeAccess = map[string]struct {
 	"DELETE /sandboxes/{id}/handoff":                          {"", []string{"dona"}},
 	"GET /sandboxes/{id}/brief":                               {"", []string{"dona"}},
 	"GET /sandboxes/{id}/prompt":                              {"", []string{"dona"}},
+	"GET /sandboxes/{id}/agents":                              {"", []string{"dona"}},
 	"GET /splits/{id}":                                        {"", []string{"dona"}},
 	"POST /splits/{id}/confirm":                               {"{}", []string{"dona"}},
 	"POST /splits/{id}/continue":                              {"", []string{"dona"}},

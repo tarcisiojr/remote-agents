@@ -173,11 +173,31 @@ func (c *Client) CreateSession(ctx context.Context, sandboxID, name string, laun
 		body["requires"] = []string{protocol.FeatureSessionAgent}
 	}
 	err := c.call(ctx, http.MethodPost, "/v1/sandboxes/"+url.PathEscape(sandboxID)+"/sessions", body, &out)
-	var refused *StatusError
-	if errors.As(err, &refused) && refused.Code == "sandbox_outdated" {
-		return "", cp.ErrSandboxOutdated
+	if refused, ok := errors.AsType[*StatusError](err); ok {
+		switch {
+		case refused.Code == "sandbox_outdated":
+			return "", cp.ErrSandboxOutdated
+		case refused.Code == protocol.ErrCodeAgentMissing, strings.HasPrefix(refused.Message, agentMissingText):
+			return "", cp.ErrAgentMissing
+		}
 	}
 	return out.Name, err
+}
+
+// agentMissingText é como começa a recusa do agentd das sandboxes criadas antes de ela
+// ter um código próprio.
+const agentMissingText = "o agente não está instalado nesta sandbox"
+
+// AgentsPresent pergunta à sandbox quais dos agentes estão nela; ver cp.AgentPresence.
+func (c *Client) AgentsPresent(ctx context.Context, sandboxID string, agents []protocol.AgentProbe) ([]bool, error) {
+	var out struct {
+		Present []bool `json:"present"`
+	}
+	err := c.call(ctx, http.MethodPost, "/v1/sandboxes/"+url.PathEscape(sandboxID)+"/agents", map[string]any{"agents": agents}, &out)
+	if err == nil && len(out.Present) != len(agents) {
+		err = errors.New("o Relay respondeu sem os agentes")
+	}
+	return out.Present, err
 }
 
 // SendInput digita o texto na sessão (seguido de Enter).

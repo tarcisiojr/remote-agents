@@ -57,6 +57,11 @@ func (s *Server) sandboxRoutes(mux *http.ServeMux) {
 			body: newSession{}, status: http.StatusCreated, out: createdSession{},
 		},
 		route{
+			pattern: "GET /api/v1/sandboxes/{id}/agents", summary: "Diz quais agentes homologados estão na sandbox", handler: s.handleSandboxAgents, scopes: write,
+			note: "Para quem pode abrir uma sessão nela. `state` é `present`, `missing`, com o motivo em `reason`, ou `unknown`, se a sandbox está desligada, não respondeu ou é de uma versão anterior. `default` é o agente da sessão aberta sem escolha.",
+			out:  cp.SandboxAgents{},
+		},
+		route{
 			pattern: "GET /api/v1/sandboxes/{id}/prompt", summary: "Mostra o pedido com que a primeira sessão começa", handler: s.handleFirstPrompt,
 			note: "Só para quem é dono dela; 404 se não há pedido ou se ele já foi usado. `agent` é o que o playbook sugeriu, se sugeriu algum.", out: cp.FirstPrompt{},
 		},

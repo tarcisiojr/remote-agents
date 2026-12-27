@@ -771,7 +771,7 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		giveBack()
 	}
-	if errors.Is(err, cp.ErrSandboxOutdated) {
+	if errors.Is(err, cp.ErrSandboxOutdated) || errors.Is(err, cp.ErrAgentMissing) {
 		writeDomainError(w, err)
 		return
 	}
@@ -784,6 +784,12 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 	}
 	s.svc.Audit(r.Context(), UserFrom(r), "session.create", sb.ID, name)
 	writeJSON(w, http.StatusCreated, createdSession{name})
+}
+
+// handleSandboxAgents diz quais agentes homologados estão na sandbox.
+func (s *Server) handleSandboxAgents(w http.ResponseWriter, r *http.Request) {
+	agents, err := s.svc.SandboxAgents(r.Context(), UserFrom(r), r.PathValue("id"))
+	respond(w, http.StatusOK)(agents, err)
 }
 
 // firstPrompt põe na sessão o pedido da pessoa: o guardado com a sandbox ou o de agora.

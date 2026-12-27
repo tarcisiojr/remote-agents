@@ -279,6 +279,7 @@ func run(log *slog.Logger) error {
 	svc.UseMeter(measures)
 	svc.UseEnv(relay) // variável salva chega às sandboxes ligadas
 	svc.UseWorkspace(relay)
+	svc.UseAgentPresence(relay)
 	svc.UseBrowser(relay)
 	svc.UseAgentAccess(relayAccess)
 	imageService := images.New(images.Deps{

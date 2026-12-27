@@ -31,6 +31,7 @@ var tokenRoutes = map[string][]cp.Scope{
 	"DELETE /sandboxes/{id}":                     {cp.SandboxesWrite},
 	"POST /sandboxes/{id}/merge-requests":        {cp.SandboxesWrite},
 	"POST /sandboxes/{id}/sessions":              {cp.SandboxesWrite},
+	"GET /sandboxes/{id}/agents":                 {cp.SandboxesWrite},
 	"DELETE /sandboxes/{id}/sessions/{name}":     {cp.SandboxesWrite},
 	"POST /sandboxes/{id}/blueprints":            {cp.SandboxesWrite, cp.BlueprintsWrite},
 	"GET /tasks":                                 {cp.TasksRead},

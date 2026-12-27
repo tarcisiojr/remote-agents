@@ -126,6 +126,22 @@ func TestTarefaRecusadaEmSandboxAntigaDizOMotivo(t *testing.T) {
 	}
 }
 
+// Sem o agente na sandbox, a tarefa falha com o motivo da tela, e não troca de agente.
+func TestTarefaSemOAgenteDizOMotivo(t *testing.T) {
+	a := cptest.SetupAuto(t, cptest.Accounts{Username: "ana"})
+	a.Sessions.CreateErr = cp.ErrAgentMissing
+	tr, _ := cptest.NewTrigger(t, a)
+	_, _ = a.Auto.StartIssueTask(context.Background(), tr, automation.IssueInput{Project: "grupo/api", IID: 1, Author: "ana"})
+	a.Auto.Wait()
+	got, _ := a.Store.FindTaskByIssue(context.Background(), tr.ID, 1)
+	if got.State != cp.TaskFailed || got.Detail != "abrindo a sessão do agente: Este agente não está disponível nesta instalação. Fale com quem administra a plataforma." {
+		t.Fatalf("tarefa: %+v", got)
+	}
+	if len(a.Sessions.Created) != 0 {
+		t.Errorf("abriu outra sessão: %v", a.Sessions.Created)
+	}
+}
+
 func TestTarefaFalhaAoAbrirSessao(t *testing.T) {
 	a := cptest.SetupAuto(t, cptest.Accounts{Username: "ana"})
 	a.Sessions.CreateErr = errors.New("relay fora")

@@ -144,7 +144,7 @@ func (s *Service) OpenSession(ctx context.Context, sessions SessionCommands, sb 
 	trailers := s.trailers(ctx, sb, mark)
 	name, err := sessions.CreateSession(ctx, sb.ID, req.Name, req.Launch, trailers)
 	if err != nil {
-		return "", err
+		return "", s.explainMissing(ctx, req.Launch.agent, err)
 	}
 	// Quem acompanhava outra com este nome não foi convidado para esta.
 	s.endSessions(ctx, sb.ID, name)

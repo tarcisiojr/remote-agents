@@ -245,6 +245,7 @@ type Service struct {
 	blueprints BlueprintSource
 	env        EnvCommands
 	workspace  WorkspaceReader
+	presence   AgentPresence
 	browser    BrowserDriver
 	access     AgentAccess
 	images     ImageGuard

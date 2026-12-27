@@ -599,6 +599,9 @@
           },
           "mcpServers": {
             "type": "boolean"
+          },
+          "withoutImage": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -9400,6 +9403,41 @@
           "updatedAt"
         ]
       },
+      "SandboxAgent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state"
+        ]
+      },
+      "SandboxAgents": {
+        "type": "object",
+        "properties": {
+          "default": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SandboxAgent"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
       "SandboxBrief": {
         "type": "object",
         "properties": {
@@ -15593,7 +15631,7 @@
         ]
       },
       "get": {
-        "description": "`blocked` diz por que as regras da organização deixam o agente fora das sandboxes novas; as que já o têm continuam com ele.\n\nSó pelo navegador: não aceita token de API.",
+        "description": "`blocked` diz por que as regras da organização deixam o agente fora das sandboxes novas; as que já o têm continuam com ele. `withoutImage`, só para quem administra, diz que a instalação não tem a imagem dele.\n\nSó pelo navegador: não aceita token de API.",
         "operationId": "getAgents",
         "responses": {
           "200": {
@@ -27583,6 +27621,54 @@
           }
         ],
         "summary": "Muda o título, a conta de código, o tamanho ou o ciclo de vida",
+        "tags": [
+          "sandboxes"
+        ]
+      }
+    },
+    "/api/v1/sandboxes/{id}/agents": {
+      "get": {
+        "description": "Para quem pode abrir uma sessão nela. `state` é `present`, `missing`, com o motivo em `reason`, ou `unknown`, se a sandbox está desligada, não respondeu ou é de uma versão anterior. `default` é o agente da sessão aberta sem escolha.\n\nToken de API com `sandboxes:write`.",
+        "operationId": "getSandboxesByIdAgents",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SandboxAgents"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiToken": [
+              "sandboxes:write"
+            ]
+          }
+        ],
+        "summary": "Diz quais agentes homologados estão na sandbox",
         "tags": [
           "sandboxes"
         ]

@@ -13,7 +13,7 @@ func TestAgentesHomologadosSaoDoAdministrador(t *testing.T) {
 	h := newFullHarness(t)
 	url := h.ts.URL + "/api/v1/agents"
 	dev := h.login(t, ana)
-	if status, got := do(t, dev, http.MethodGet, url, "", csrf); status != http.StatusOK || !strings.Contains(got, `"id":"opencode"`) {
+	if status, got := do(t, dev, http.MethodGet, url, "", csrf); status != http.StatusOK || !strings.Contains(got, `"id":"opencode"`) || strings.Contains(got, "withoutImage") {
 		t.Fatalf("todos veem, para escolher na sessão: %d %s", status, got)
 	}
 	if status, _ := do(t, dev, http.MethodPut, url, `{"enabled":["claude"],"default":"claude"}`, csrf); status != http.StatusForbidden {
@@ -26,7 +26,7 @@ func TestAgentesHomologadosSaoDoAdministrador(t *testing.T) {
 		want         string
 	}{
 		{http.MethodPut, `{"enabled":["opencode"],"default":"opencode"}`, http.StatusNoContent, ""},
-		{http.MethodGet, "", http.StatusOK, `"custom":false,"enabled":false,"default":false,"mcpServers":true},{"id":"opencode"`},
+		{http.MethodGet, "", http.StatusOK, `"custom":false,"enabled":false,"default":false,"mcpServers":true,"withoutImage":true},{"id":"opencode"`},
 		{http.MethodPut, `{"enabled":["aider"],"default":"aider"}`, http.StatusUnprocessableEntity, "não conhece"},
 		{http.MethodPut, "{", http.StatusBadRequest, ""},
 		{http.MethodDelete, "", http.StatusNoContent, ""},

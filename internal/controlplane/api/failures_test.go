@@ -260,6 +260,11 @@ func TestBancoForaDoArRespondeErroSemVazarDetalhes(t *testing.T) {
 	if status, body := do(t, c, http.MethodPost, h.ts.URL+"/api/v1/sandboxes/"+sb.ID+"/sessions", `{"name":"a"}`, csrf); status != http.StatusConflict || !strings.Contains(body, "crie uma sandbox nova") {
 		t.Errorf("sandbox que não separa os agentes: %d %s", status, body)
 	}
+	h.broken.err = cp.ErrAgentMissing
+	if status, body := do(t, c, http.MethodPost, h.ts.URL+"/api/v1/sandboxes/"+sb.ID+"/sessions", `{"name":"a"}`, csrf); status != http.StatusConflict ||
+		!strings.Contains(body, `"code":"agent_missing","message":"Este agente não está disponível nesta instalação. Fale com quem administra a plataforma."`) {
+		t.Errorf("sandbox sem o agente: %d %s", status, body)
+	}
 }
 
 func TestCorpoInvalidoERecursoInexistente(t *testing.T) {
