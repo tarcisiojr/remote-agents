@@ -58,7 +58,7 @@ test("cada pessoa entra com a própria conta num servidor MCP, e o token não ch
     await app.getByLabel("Endereço").fill(`https://git.example.com/mcp-login/${name}`)
     await app.getByRole("combobox", { name: "Credencial" }).click()
     await app.getByRole("option", { name: "A conta de cada pessoa (OAuth)" }).click()
-    await app.getByRole("button", { name: "Cadastrar servidor" }).click()
+    await app.getByRole("button", { name: "Criar servidor" }).click()
     await expect(app.getByText(/Falta aprovar o endereço de login/)).toBeVisible()
     await expect(app.getByRole("button", { name: `Conectar a ${name}` })).toHaveCount(0)
     await app.getByRole("button", { name: "Testar", exact: true }).click()

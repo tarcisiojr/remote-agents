@@ -26,7 +26,7 @@ test("o time cadastra um servidor na tela, e o agente o usa sem ver a credencial
     await app.getByLabel("Descrição").fill("Busca na documentação da Acme.")
     await app.getByLabel("Endereço").fill(`https://git.example.com/mcp/${name}`)
     await app.getByLabel("Valor do cabeçalho 1").fill("Bearer errada")
-    await app.getByRole("button", { name: "Cadastrar servidor" }).click()
+    await app.getByRole("button", { name: "Criar servidor" }).click()
     await app.getByRole("button", { name: "Testar", exact: true }).click()
     // O texto da recusa, que repete a credencial, não chega à tela.
     await expect(app.getByText(/O servidor recusou a credencial/)).toBeVisible()

@@ -38,7 +38,7 @@ test("a pessoa escreve um playbook, confere o pedido e a primeira sessão começ
       .getByRole("group", { name: "Campos a preencher" })
       .getByLabel("Rótulo")
       .fill("Pacote");
-    await app.getByRole("button", { name: "Salvar playbook" }).click();
+    await app.getByRole("button", { name: "Criar playbook" }).click();
     await expect(
       app.getByText("Playbook Atualizar pacote salvo"),
     ).toBeVisible();

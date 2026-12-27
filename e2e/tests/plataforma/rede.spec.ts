@@ -65,7 +65,7 @@ test("a lista de um blueprint vale só para as sandboxes dele, também nas abert
     await app.getByRole("button", { name: `Abrir blueprint ${blueprint.name}`, exact: true }).click()
     await app.getByRole("radio", { name: "Só estes destinos" }).click()
     await expect(app.getByText(/^Nenhum destino\. As sandboxes só falam/)).toBeVisible()
-    await app.getByRole("button", { name: "Salvar rede" }).click()
+    await app.getByRole("form", { name: "Rede do blueprint" }).getByRole("button", { name: "Salvar" }).click()
     await expect(app.getByText("Rede do blueprint salva")).toBeVisible()
   })
 

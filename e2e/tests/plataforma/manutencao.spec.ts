@@ -15,7 +15,7 @@ const withChecks = (name: string, ...checks: string[]) =>
 
 async function save(page: Page, content: string) {
   await page.getByLabel("devcontainer.json", { exact: true }).fill(content)
-  await page.getByRole("button", { name: "Salvar versão" }).click()
+  await page.getByRole("group", { name: "Versão" }).getByRole("button", { name: "Salvar" }).click()
 }
 
 async function openEditor(page: Page, owner: Person, name: string) {
@@ -63,7 +63,7 @@ test("a versão só vale depois de passar no teste, e a que falha diz por quê",
     await page.getByRole("switch", { name: "Testar antes de publicar" }).click()
     await page.getByLabel("Repositório do teste (opcional)").fill(REPO_URL)
     await expect(page.getByLabel("Conta de código")).toContainText("Pessoal")
-    await page.getByRole("button", { name: "Salvar repositório" }).click()
+    await page.getByRole("form", { name: "Repositório do teste" }).getByRole("button", { name: "Salvar" }).click()
     await expect(page.getByText("Repositório do teste salvo")).toBeVisible()
   })
 
@@ -151,7 +151,7 @@ test("a plataforma refaz a imagem com os mesmos arquivos, e uma edição passa n
     await page.getByRole("button", { name: "Atualizar agora" }).click()
     await expect(page.getByText(`Testando a versão ${first.version + 2}.`)).toBeVisible({ timeout: TRIAL_MS })
     await page.getByLabel("Dockerfile", { exact: true }).fill(`${first.dockerfile}# editado\n`)
-    await page.getByRole("button", { name: "Salvar versão" }).click()
+    await page.getByRole("group", { name: "Versão" }).getByRole("button", { name: "Salvar" }).click()
     await expect(page.getByText("Cancelada por uma edição")).toBeVisible()
     await expect(page.getByText(`Versão ${first.version + 3} em vigor.`)).toBeVisible({ timeout: TRIAL_MS })
     expect((await versions()).map((v) => v.status).slice(0, 2)).toEqual(["ready", "failed"])
@@ -209,7 +209,7 @@ test("um blueprint salvo recebe o código novo, e o que não passa deixa o works
     await page.getByLabel("Repositório do teste (opcional)").fill(REPO_URL)
     await page.getByLabel("Branch (opcional)").fill(branch)
     await expect(page.getByLabel("Conta de código")).toContainText("Pessoal")
-    await page.getByRole("button", { name: "Salvar repositório" }).click()
+    await page.getByRole("form", { name: "Repositório do teste" }).getByRole("button", { name: "Salvar" }).click()
     await expect(page.getByText(/O workspace tem \d+/)).toBeVisible()
     await expect(page.getByText(/com o workspace inteiro/)).toBeVisible()
     const refresh = page.getByRole("switch", { name: "Atualizar automaticamente" })

@@ -24,7 +24,7 @@ test("a skill do time e a pessoal chegam à sandbox, e a que sai do time some", 
     await app.getByRole("button", { name: "Perfis e skills" }).click()
     await app.getByRole("button", { name: "Nova skill" }).click()
     await app.getByRole("textbox", { name: "Conteúdo de SKILL.md" }).fill(skill("minha", "Passo pessoal."))
-    await app.getByRole("button", { name: "Salvar skill" }).click()
+    await app.getByRole("button", { name: "Criar skill" }).click()
     await app.getByRole("combobox", { name: "Time da sandbox" }).click()
     await app.getByRole("option", { name: /^Perfis/ }).click()
     const parts = app.getByRole("list", { name: "Partes do perfil" })

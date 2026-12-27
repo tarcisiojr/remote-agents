@@ -18,7 +18,7 @@ test("a conta só trabalha nos repositórios escolhidos, e retirar um vale na ho
   const list = app.getByRole("form", { name: "Repositórios liberados" })
   const entry = list.getByLabel("Adicionar repositório ou grupo")
   const save = async () => {
-    await list.getByRole("button", { name: "Salvar repositórios" }).click()
+    await list.getByRole("button", { name: "Salvar" }).click()
     await expect(list).toHaveCount(0)
   }
 

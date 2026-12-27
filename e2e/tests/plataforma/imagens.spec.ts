@@ -28,7 +28,7 @@ async function openSection(page: Page, name: string) {
 
 async function build(page: Page, content: string) {
   await page.getByLabel("Dockerfile", { exact: true }).fill(content)
-  await page.getByRole("button", { name: "Salvar versão" }).click()
+  await page.getByRole("group", { name: "Versão" }).getByRole("button", { name: "Salvar" }).click()
 }
 
 test.afterEach(({ admin }) => revokeAll(admin))

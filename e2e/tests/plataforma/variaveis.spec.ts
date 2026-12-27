@@ -69,7 +69,7 @@ test("a variável do time só chega às sandboxes dele, cede à da pessoa e some
     await signIn(maintainers, bia)
     await openTeam(maintainers, team.name)
     const save = async (name: string, value: string, repo = "") => {
-      await maintainers.getByRole("button", { name: "Guardar variável do time" }).click()
+      await maintainers.getByRole("button", { name: "Nova variável do time" }).click()
       const section = maintainers.getByRole("region", { name: "Variáveis do time" })
       await section.getByLabel("Nome", { exact: true }).fill(name)
       await section.getByLabel("Valor", { exact: true }).fill(value)
@@ -105,6 +105,7 @@ test("a variável do time só chega às sandboxes dele, cede à da pessoa e some
 
   await test.step("a da pessoa vence, e a tela diz por que a do time não foi usada", async () => {
     await openSection(page, "Variáveis de ambiente")
+    await page.getByRole("button", { name: "Nova variável" }).click()
     await page.getByLabel("Nome", { exact: true }).fill(both)
     await page.getByLabel("Valor", { exact: true }).fill(own)
     await page.getByLabel("Repositório").fill(REPO)

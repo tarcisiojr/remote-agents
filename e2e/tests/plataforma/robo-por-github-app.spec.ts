@@ -103,15 +103,15 @@ test("o robô do time passa do token para o App instalado, um repositório por v
   await test.step("quem administra cadastra o App com a chave, que não aparece de novo", async () => {
     const own = await pageOf(boss)
     await openSection(own, "Acesso")
-    await own.getByRole("button", { name: "Cadastrar aplicação" }).click()
-    const form = own.getByRole("form", { name: "Cadastrar aplicação" })
+    await own.getByRole("button", { name: "Nova aplicação" }).click()
+    const form = own.getByRole("form", { name: "Nova aplicação" })
     await form.getByRole("combobox", { name: "Servidor" }).click()
     await own.getByRole("option", { name: "GitHub (GitHub App)", exact: true }).click()
     await form.getByLabel("Endereço", { exact: true }).fill(`https://${HOST}`)
     await form.getByLabel("Client ID", { exact: true }).fill(client)
     await form.getByLabel("Client secret", { exact: true }).fill(created.secret)
     await form.getByLabel("Chave privada (opcional)").fill(pem)
-    await form.getByRole("button", { name: "Salvar" }).click()
+    await form.getByRole("button", { name: "Criar aplicação" }).click()
     // O nome veio do GitHub: a chave assinou o pedido.
     await expect(own.getByText(slug)).toBeVisible()
     await expect(own.getByText("times podem usar o App instalado")).toBeVisible()

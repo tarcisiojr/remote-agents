@@ -32,7 +32,7 @@ test("a administração dá preço e orçamento, e cada um vê o que lhe cabe", 
   await page.getByRole("button", { name: "Definir preço" }).click()
   await page.getByLabel("Moeda").fill("créditos")
   await page.getByLabel("Preço da vCPU·h").fill("1.000.000")
-  await page.getByRole("button", { name: "Salvar preço" }).click()
+  await page.getByRole("button", { name: "Salvar", exact: true }).click()
   await expect(page.getByText("1.000.000,00 por vCPU·h e 0,00 por GB·h, em créditos")).toBeVisible()
   await expect(page.getByText("Custo estimado", { exact: true })).toBeVisible()
 

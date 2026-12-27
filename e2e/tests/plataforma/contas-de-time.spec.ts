@@ -59,6 +59,8 @@ test("o membro trabalha com o robô do time sem ver o token, e perde o acesso ao
     const allow = bosses.getByRole("switch", { name: "Os times podem ter contas de código" })
     await expect(allow).not.toBeChecked()
     await allow.click()
+    await bosses.getByRole("form", { name: "Regras da organização" }).getByRole("button", { name: "Salvar" }).click()
+    await expect(bosses.getByText("Regras da organização salvas")).toBeVisible()
     await expect(allow).toBeChecked()
     await bosses.context().close()
   })
@@ -74,7 +76,7 @@ test("o membro trabalha com o robô do time sem ver o token, e perde o acesso ao
     const list = maintainers.getByRole("form", { name: "Repositórios liberados" })
     await list.getByLabel("Adicionar repositório ou grupo").fill("api")
     await maintainers.getByRole("option", { name: "acme/api" }).click()
-    await list.getByRole("button", { name: "Salvar repositórios" }).click()
+    await list.getByRole("button", { name: "Salvar" }).click()
     await expect(maintainers.getByText("Só em 1 repositório ou grupo")).toBeVisible()
   })
 

@@ -51,6 +51,7 @@ test("um time vê a sandbox de quem a criou, e só a dona entra nela", async ({ 
       [duda, "Membro"],
       [bia, "Maintainer"],
     ] as const) {
+      await page.getByRole("button", { name: "Incluir pessoa" }).click()
       await add.getByLabel("E-mail").fill(person.email)
       await add.getByRole("combobox").click()
       await page.getByRole("option", { name: role }).click()
@@ -155,8 +156,17 @@ test("um time vê a sandbox de quem a criou, e só a dona entra nela", async ({ 
     await openTeams(page)
     const rule = page.getByRole("switch", { name: "Maintainers agem no que é dos colegas de time" })
     await expect(rule).not.toBeChecked()
+    const rules = page.getByRole("form", { name: "Regras da organização" })
+    const save = rules.getByRole("button", { name: "Salvar" })
+    await expect(save, "sem mudança, não há o que salvar").toHaveCount(0)
     await rule.click()
+    await rules.getByRole("button", { name: "Descartar mudanças" }).click()
+    await expect(rule).not.toBeChecked()
+    await rule.click()
+    await save.click()
+    await expect(page.getByText("Regras da organização salvas")).toBeVisible()
     await expect(rule).toBeChecked()
+    await expect(save).toHaveCount(0)
 
     await enterAs(page, bia)
     await openAutomation()

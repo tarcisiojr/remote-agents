@@ -94,7 +94,7 @@ test("a cópia de um agente roda a própria instalação, ao lado do original", 
     await expect(page.getByLabel("Nome", { exact: true })).toBeFocused()
     await page.getByLabel("Nome", { exact: true }).fill(STAGING.agent)
     await page.getByLabel("Instalação", { exact: true }).fill(install("de homologação"))
-    await page.getByRole("button", { name: "Cadastrar agente" }).click()
+    await page.getByRole("button", { name: "Criar agente" }).click()
     await expect(page.getByRole("button", { name: `Mais ações de ${STAGING.agent}` })).toBeVisible()
   })
 
