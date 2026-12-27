@@ -71,7 +71,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
       </div>
     )
   }
-  if (me.isError) {
+  // Uma releitura que falha não tira da tela o que a pessoa está fazendo.
+  if (!me.data) {
     return <Unavailable productName={productName} onRetry={() => void me.refetch()} />
   }
   return (

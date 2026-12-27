@@ -11,6 +11,7 @@ import { LoadError } from "../load-error"
 import { SettingsList, SwitchRow } from "../settings-list"
 import { SettingsGroupBlock } from "../settings-section"
 import { useRefreshProfiles } from "./use-refresh-profiles"
+import { useCheckedSave } from "../use-checked-save"
 import { useDraft } from "../use-draft"
 import { allWhole, WHOLE_NUMBERS } from "../whole-numbers"
 
@@ -29,9 +30,14 @@ export function OrganizationProfilePolicy() {
 function PolicyForm({ policy }: { policy: ProfilePolicy }) {
   const refresh = useRefreshProfiles()
   const { draft, set, accepted, form } = useDraft(policy)
+  const checked = useCheckedSave(
+    queryKeys.profilePolicy,
+    () => api.getProfilePolicy(),
+    (now) => now
+  )
   const whole = allWhole(draft)
   const save = useMutation({
-    mutationFn: () => api.setProfilePolicy(draft),
+    mutationFn: () => checked(policy, draft, () => api.setProfilePolicy(draft)),
     onSuccess: async () => {
       accepted()
       await refresh()
@@ -248,8 +254,13 @@ function TeamPolicyForm({
 }) {
   const refresh = useRefreshProfiles()
   const { draft, set, accepted, form } = useDraft(policy, (a, b) => TEAM_RULES.every(({ key }) => a[key] === b[key]))
+  const checked = useCheckedSave(
+    queryKeys.teamProfilePolicy(teamId),
+    () => api.getTeamProfilePolicy(teamId),
+    (now) => now
+  )
   const save = useMutation({
-    mutationFn: () => api.setTeamProfilePolicy(teamId, draft),
+    mutationFn: () => checked(policy, draft, () => api.setTeamProfilePolicy(teamId, draft)),
     onSuccess: () => {
       accepted()
       toast.success("Regras do time salvas")

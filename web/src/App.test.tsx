@@ -1,5 +1,5 @@
 import { useImperativeHandle, useRef } from "react"
-import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
@@ -296,4 +296,41 @@ it("sair das configurações com mudança não salva também pergunta", async ()
   await userEvent.click(row("fix")!)
   await answer("Descartar")
   expect(await screen.findByRole("textbox", { name: "terminal fix" })).toBeInTheDocument()
+})
+
+it("ir para a seção em que já se está não pergunta nem perde nada", async () => {
+  const count = await changeLimits()
+  await userEvent.click(screen.getByRole("button", { name: "Tempos e limites" }))
+  expect(screen.queryByRole("alertdialog")).toBeNull()
+  expect(count).toHaveValue(7)
+})
+
+it("desistir de sair pelo endereço devolve o da tela em que se ficou", async () => {
+  const count = await changeLimits()
+  const visit = () =>
+    act(() => {
+      window.history.replaceState(null, "", "#/sandbox/sbx-1/fix")
+      window.dispatchEvent(new HashChangeEvent("hashchange"))
+    })
+  visit()
+  await answer("Cancelar")
+  expect(window.location.hash).toBe("")
+  expect(count).toHaveValue(7)
+  visit()
+  await answer("Descartar")
+  expect(await screen.findByRole("textbox", { name: "terminal fix" })).toBeInTheDocument()
+  await waitFor(() => expect(window.location.hash).toBe("#/sandbox/sbx-1/fix"))
+})
+
+it("sair da conta pergunta antes de encerrar o login", async () => {
+  const logout = vi.fn(() => new Promise(() => {}))
+  api.logout = logout
+  const count = await changeLimits()
+  await userEvent.click(screen.getByRole("button", { name: "Sair" }))
+  await answer("Cancelar")
+  expect(logout).not.toHaveBeenCalled()
+  expect(count).toHaveValue(7)
+  await userEvent.click(screen.getByRole("button", { name: "Sair" }))
+  await answer("Descartar")
+  expect(logout).toHaveBeenCalledOnce()
 })

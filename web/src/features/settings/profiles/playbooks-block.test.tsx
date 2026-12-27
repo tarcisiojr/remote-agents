@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import type { Playbook, Profile, ProfileItem } from "@/lib/api"
+import { expectGuarded } from "@/test/drafts"
 import { renderWithQuery } from "@/test/render"
 import { ProfilesSection } from "./profiles-section"
 
@@ -268,4 +269,12 @@ it("com os pessoais desligados, só resta ler e excluir; quem não edita só lê
   await openRow()
   await screen.findByLabelText(`Conteúdo de ${DEFECT.name}`)
   expect(screen.queryByRole("button", { name: "Editar" })).toBeNull()
+})
+
+it("sair com um playbook não salvo pergunta antes", async () => {
+  renderWithQuery(<ProfilesSection />)
+  await openRow()
+  await userEvent.click(await screen.findByRole("button", { name: "Editar" }))
+  await userEvent.type(screen.getByLabelText("Descrição (opcional)"), "!")
+  await expectGuarded()
 })

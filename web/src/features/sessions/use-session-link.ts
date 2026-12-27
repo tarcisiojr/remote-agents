@@ -20,13 +20,20 @@ interface Options {
   onDivided: (splitId: string) => void
 }
 
+function showHash(hash: string) {
+  if (window.location.hash !== hash) window.history.replaceState(null, "", hash || window.location.pathname)
+}
+
 /** Abre a sessão do endereço e mantém o endereço na sessão em foco. */
 export function useSessionLink({ ready, sandboxes, focused, onOpen, onWatch, onReceive, onDivided }: Options) {
+  const hash = focused ? sessionHash(focused) : ""
   const follow = useRef(() => {})
   useEffect(() => {
     follow.current = () => {
       const link = ready ? takeLink() : null
       if (!link) return
+      // O endereço é sempre o da tela: se a pessoa desiste de sair dela, continua certo.
+      showHash(hash)
       if ("shareId" in link) {
         onWatch(link.shareId)
         return
@@ -63,10 +70,7 @@ export function useSessionLink({ ready, sandboxes, focused, onOpen, onWatch, onR
     return () => window.removeEventListener("hashchange", onHash)
   }, [])
 
-  const hash = focused ? sessionHash(focused) : ""
   useEffect(() => {
-    if (ready && window.location.hash !== hash) {
-      window.history.replaceState(null, "", hash || window.location.pathname)
-    }
+    if (ready) showHash(hash)
   }, [ready, hash])
 }

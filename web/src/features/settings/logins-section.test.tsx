@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest"
 
 import type { LoginPlace } from "@/lib/api"
 import { renderWithQuery } from "@/test/render"
+import { holdDraft } from "./leave-drafts"
 import { LoginsSection } from "./logins-section"
 
 const { api, toast } = vi.hoisted(() => ({
@@ -99,4 +100,15 @@ it("diz o que falhou, e tenta de novo", async () => {
   await userEvent.click(await screen.findByRole("button", { name: /^Sair de Safari/ }))
   await waitFor(() => expect(toast.error).toHaveBeenCalled())
   expect(screen.getByText("Safari no iPad")).toBeTruthy()
+})
+
+it("com algo não salvo, sair de todos pergunta antes de encerrar os logins", async () => {
+  const ask = vi.fn()
+  const drop = holdDraft({ place: () => null, ask, discard: vi.fn() })
+  renderWithQuery(<LoginsSection />)
+  await userEvent.click(await screen.findByRole("button", { name: "Sair de todos os navegadores" }))
+  await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Sair de todos" }))
+  expect(ask).toHaveBeenCalledOnce()
+  expect(api.endLoginPlaces).not.toHaveBeenCalled()
+  drop()
 })

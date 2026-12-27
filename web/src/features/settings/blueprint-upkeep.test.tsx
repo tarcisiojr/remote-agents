@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { BlueprintDetail, BlueprintRun, BlueprintUpkeep, BlueprintVersion } from "@/lib/api"
+import { expectGuarded } from "@/test/drafts"
 import { account, OWNER_CAN, PERSONAL_ACCOUNT, renderWithQuery } from "@/test/render"
 import { BlueprintEditor } from "./blueprint-editor"
 
@@ -634,4 +635,20 @@ describe("workspace salvo", () => {
     expect(screen.getByRole("button", { name: "Cancelar a rodada da versão 8" })).toBeTruthy()
     expect(screen.getByText("01234567").parentElement).toHaveTextContent("Workspace atualizado no commit 01234567")
   })
+})
+
+it("sair com o repositório ou o horário da manutenção não salvos pergunta antes", async () => {
+  api.getBlueprint.mockResolvedValue(withDocker())
+  api.getUpkeep.mockResolvedValue(refreshing())
+  mount()
+  const time = await screen.findByLabelText("Horário")
+  await userEvent.clear(time)
+  await userEvent.type(time, "05:00")
+  await expectGuarded()
+  expect(time).toHaveValue("03:00")
+  const repo = screen.getByLabelText("Repositório do teste (opcional)")
+  const before = (repo as HTMLInputElement).value
+  await userEvent.type(repo, "x")
+  await expectGuarded()
+  expect(repo).toHaveValue(before)
 })

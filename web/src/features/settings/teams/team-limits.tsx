@@ -54,7 +54,7 @@ export function TeamLimits({
   const id = useId()
   // A dos recursos pessoais é a da organização, sem time nenhum.
   const policy = useQuery({ queryKey: queryKeys.policyOf(""), queryFn: () => api.getPolicy() })
-  if (policy.isError) {
+  if (policy.isError && !policy.data) {
     return <LoadError what="os tempos da organização" error={policy.error} onRetry={() => void policy.refetch()} />
   }
   if (!policy.data) {

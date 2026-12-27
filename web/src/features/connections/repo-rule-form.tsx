@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react"
+import { useId, useRef, useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query"
 import { PlusIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -13,7 +13,7 @@ import { ApiError, type Connection, type RepoRule, type RepoRuleChange } from "@
 import { queryKeys } from "@/lib/query-keys"
 import { addEntry, ALL_REPOS, NO_REPOS, parseRepoEntry, repoName, sameRule } from "@/lib/repo-rule"
 import { toastError } from "@/lib/toast-error"
-import { ReplacedNote } from "@/features/settings/draft-form"
+import { ReplacedNote, useKeptFocus } from "@/features/settings/draft-form"
 import { DraftGuard } from "@/features/settings/draft-guard"
 import { useDraft } from "@/features/settings/use-draft"
 import { entryOptions, RepoPath, RepoSearch } from "./repo-search"
@@ -83,6 +83,7 @@ export function RepoRuleForm<T>({
   const [error, setError] = useState("")
   const typed = draft.all ? "" : text.trim()
   const { changed } = form
+  const waiting = changed || typed !== ""
   const closes = changed && !draft.all
   const lost = useQuery({
     queryKey: ["repo-impact", id, draft],
@@ -132,7 +133,7 @@ export function RepoRuleForm<T>({
     return next
   }
   // O texto digitado só libera: o que já se mostrou que para continua sendo o máximo.
-  const ready = (changed || typed !== "") && (!closes || lost.isSuccess) && !saving.isPending
+  const ready = waiting && (!closes || lost.isSuccess) && !saving.isPending
   const submit = () => {
     if (!ready) return
     // Sem barra, pode ser só um termo da busca, que viraria um grupo inteiro.
@@ -143,6 +144,9 @@ export function RepoRuleForm<T>({
     const next = typed ? add(typed) : draft
     if (next && !sameRule(next, rule)) saving.mutate(next)
   }
+  const place = useRef<HTMLFormElement>(null)
+  const bar = useRef<HTMLDivElement>(null)
+  const kept = useKeptFocus(place, bar, [waiting, form.replaced], saving.isPending)
   const discard = () => {
     form.onDiscard()
     setText("")
@@ -150,14 +154,17 @@ export function RepoRuleForm<T>({
   }
   return (
     <form
-      className="flex flex-col gap-4"
+      ref={place}
+      className="flex flex-col gap-4 outline-none"
       aria-label="Repositórios liberados"
+      onFocus={(e) => kept.onFocus(e.target)}
+      onBlur={(e) => kept.onBlur(e.relatedTarget)}
       onSubmit={(e) => {
         e.preventDefault()
         submit()
       }}
     >
-      <DraftGuard changed={changed || typed !== ""} onDiscard={discard} />
+      <DraftGuard changed={waiting} onDiscard={discard} />
       {form.replaced && <ReplacedNote onSeen={form.onSeen} />}
       {onlyList && !rule.all ? (
         <p className="max-w-[65ch] text-sm text-muted-foreground">{ACCOUNT_LIMIT}</p>
@@ -176,6 +183,7 @@ export function RepoRuleForm<T>({
                 { value: "only", label: "Só estes" },
               ]}
               value={draft.all ? "all" : "only"}
+              disabled={saving.isPending}
               onChange={(v) => setDraft(v === "all" ? ALL_REPOS : rule.all ? NO_REPOS : rule)}
             />
           </SettingRow>
@@ -197,6 +205,7 @@ export function RepoRuleForm<T>({
           host={host}
           byRepo={byRepo}
           autoFocus={autoFocus || rule.all}
+          disabled={saving.isPending}
         />
       )}
       <div aria-live="polite" className="text-sm empty:hidden">
@@ -209,14 +218,21 @@ export function RepoRuleForm<T>({
             renderImpact(lost.data)
           ))}
       </div>
-      {(changed || typed !== "") && notice}
-      {(changed || typed !== "" || onCancel) && (
-        <div className="flex gap-2">
+      {waiting && notice}
+      {(waiting || onCancel) && (
+        <div ref={bar} className="flex gap-2">
           <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={!ready}>
             {saving.isPending && <Spinner data-icon="inline-start" />}
             Salvar
           </Button>
-          <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" onClick={onCancel ?? discard}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="pointer-coarse:h-11"
+            disabled={saving.isPending}
+            onClick={onCancel ?? discard}
+          >
             {onCancel ? "Cancelar" : "Descartar mudanças"}
           </Button>
         </div>
@@ -237,6 +253,7 @@ function EntryList({
   host,
   byRepo,
   autoFocus,
+  disabled,
 }: {
   id: string
   only: string[]
@@ -250,6 +267,8 @@ function EntryList({
   host?: string
   byRepo: boolean
   autoFocus: boolean
+  /** Enquanto salva: o que entrasse agora sumiria. */
+  disabled: boolean
 }) {
   return (
     <>
@@ -261,6 +280,7 @@ function EntryList({
             className="font-mono"
             placeholder={byRepo ? "acme/api" : host ? "acme ou acme/api" : "gitlab.example.com/acme"}
             autoFocus={autoFocus}
+            disabled={disabled}
             aria-invalid={error ? true : undefined}
             aria-describedby={`${id}-help`}
             value={text}
@@ -280,7 +300,7 @@ function EntryList({
             type="button"
             variant="outline"
             className="pointer-coarse:h-11"
-            disabled={!text.trim()}
+            disabled={disabled || !text.trim()}
             onClick={() => onAdd(text)}
           >
             <PlusIcon data-icon="inline-start" />
@@ -313,6 +333,7 @@ function EntryList({
                 className="pointer-coarse:size-11"
                 aria-label={`Tirar ${entry} da lista`}
                 title="Tirar da lista"
+                disabled={disabled}
                 onClick={() => onChange(only.filter((e) => e !== entry))}
               >
                 <XIcon />

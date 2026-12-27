@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import type { Limits } from "@/lib/api"
+import { held, unlocked } from "@/test/drafts"
 import { renderWithQuery } from "@/test/render"
 import { LimitsSection } from "./limits-section"
 
@@ -180,5 +181,59 @@ it("diz que outra pessoa salvou os limites enquanto se mudava", async () => {
   expect(screen.getByLabelText("Sandboxes por pessoa")).toHaveValue(9)
   expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull()
   await userEvent.click(screen.getByRole("button", { name: "Entendi" }))
+  expect(screen.queryByText(/Outra pessoa salvou/)).toBeNull()
+})
+
+it("relê antes de gravar, e não passa por cima do que outra pessoa salvou", async () => {
+  renderWithQuery(<LimitsSection />)
+  await userEvent.type(await screen.findByLabelText("Fixadas por pessoa"), "0")
+  api.getLimits.mockResolvedValue({ limits: { ...defaults, sandboxesPerUser: 9 }, defaults, usage })
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+  expect(await screen.findByText(/^Outra pessoa salvou/)).toBeInTheDocument()
+  expect(api.setLimits).not.toHaveBeenCalled()
+  expect(screen.getByLabelText("Fixadas por pessoa")).toHaveValue(3)
+  expect(screen.getByLabelText("Sandboxes por pessoa")).toHaveValue(9)
+  expect(toast.error).toHaveBeenCalledWith("Não foi possível salvar", {
+    description: "Outra pessoa salvou estas opções enquanto você mudava as suas.",
+  })
+
+  // De novo, já sobre o que vale agora.
+  await userEvent.type(screen.getByLabelText("Fixadas por pessoa"), "0")
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+  await waitFor(() =>
+    expect(api.setLimits).toHaveBeenCalledWith({ ...defaults, sandboxesPerUser: 9, pinnedPerUser: 30 })
+  )
+})
+
+it("sem conseguir reler, não grava, diz por quê e mantém o que se digitou", async () => {
+  renderWithQuery(<LimitsSection />)
+  await userEvent.type(await screen.findByLabelText("Fixadas por pessoa"), "0")
+  api.getLimits.mockRejectedValue(new Error("fora do ar"))
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+  await waitFor(() =>
+    expect(toast.error).toHaveBeenCalledWith("Não foi possível salvar", {
+      description: expect.stringMatching(/^Nada foi salvo.*fora do ar$/),
+    })
+  )
+  expect(api.setLimits).not.toHaveBeenCalled()
+  expect(screen.getByLabelText("Fixadas por pessoa")).toHaveValue(30)
+  expect(screen.getByRole("button", { name: "Salvar" })).toBeEnabled()
+})
+
+it("enquanto salva, nenhum limite muda; e a própria gravação não parece de outra pessoa", async () => {
+  const saving = held()
+  api.setLimits.mockImplementation(saving.write)
+  renderWithQuery(<LimitsSection />)
+  const pinned = await screen.findByLabelText("Fixadas por pessoa")
+  const form = pinned.closest("form")!
+  await userEvent.type(pinned, "0")
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+  await waitFor(() => expect(api.setLimits).toHaveBeenCalled())
+  expect(unlocked(form)).toEqual([])
+  // O servidor pode guardar algo diferente do que se mandou.
+  api.getLimits.mockResolvedValue({ limits: { ...defaults, pinnedPerUser: 25 }, defaults, usage })
+  await saving.finish()
+  await waitFor(() => expect(pinned).toHaveValue(25))
+  expect(pinned).toBeEnabled()
   expect(screen.queryByText(/Outra pessoa salvou/)).toBeNull()
 })

@@ -5,6 +5,7 @@ import { Toaster } from "sonner"
 import { afterAll, beforeEach, expect, it, vi } from "vitest"
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { reread } from "@/test/drafts"
 import { renderWithQuery } from "@/test/render"
 import { rememberedSettings, noteSettings, takeLink } from "@/lib/session-link"
 import { AuthGate, useMe } from "./auth-gate"
@@ -466,4 +467,13 @@ it("ir ao aplicativo de códigos e voltar não perde o login pela metade", async
   await act(async () => answer())
   await userEvent.type(screen.getByLabelText("Código do aplicativo"), "456")
   expect(screen.getByLabelText("Código do aplicativo")).toHaveValue("123456")
+})
+
+it("a releitura que falha não tira a aplicação da tela", async () => {
+  api.me.mockResolvedValue({ id: "ana", name: "Ana" })
+  const { client } = renderWithQuery(<AuthGate>o que a pessoa fazia</AuthGate>)
+  expect(await screen.findByText("o que a pessoa fazia")).toBeTruthy()
+  api.me.mockRejectedValue(new Error("fora do ar"))
+  await reread(client)
+  expect(screen.getByText("o que a pessoa fazia")).toBeTruthy()
 })

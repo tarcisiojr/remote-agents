@@ -1,0 +1,43 @@
+import { act, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import type { QueryClient } from "@tanstack/react-query"
+import { expect, vi } from "vitest"
+
+import { leaveDrafts } from "@/features/settings/leave-drafts"
+
+/** Os controles do formulário que ainda aceitam um clique ou texto, pelo nome. */
+export const unlocked = (form: HTMLElement) =>
+  [...form.querySelectorAll("input:not([type=hidden]), textarea, button")]
+    .filter((el) => !el.matches(":disabled") && el.getAttribute("aria-disabled") !== "true")
+    .map((el) => el.getAttribute("aria-label") || el.textContent || el.outerHTML)
+
+/** Uma gravação que só termina quando o teste manda. */
+export function held() {
+  let finish = () => {}
+  const write = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)))
+  return { write, finish: () => act(async () => finish()) }
+}
+
+/** Relê tudo e espera a tela mostrar o resultado, até o de uma leitura que falha. */
+export const reread = (client: QueryClient) =>
+  act(async () => {
+    await client.invalidateQueries()
+    // Quem observa uma consulta só fica sabendo no próximo giro.
+    await new Promise((resolve) => setTimeout(resolve))
+  })
+
+/** Quem sai com mudança não salva é perguntado, pode ficar, e só sai depois do sim. */
+export async function expectGuarded() {
+  const go = vi.fn()
+  const answer = async (name: string) => {
+    act(() => leaveDrafts(go))
+    expect(go).not.toHaveBeenCalled()
+    const dialog = await screen.findByRole("alertdialog", { name: "Descartar as mudanças?" })
+    await userEvent.click(within(dialog).getByRole("button", { name }))
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+  }
+  await answer("Cancelar")
+  expect(go).not.toHaveBeenCalled()
+  await answer("Descartar")
+  expect(go).toHaveBeenCalledOnce()
+}

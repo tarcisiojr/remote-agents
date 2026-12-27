@@ -1,7 +1,8 @@
-import { screen, waitFor } from "@testing-library/react"
+import { act, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
+import { held, unlocked } from "@/test/drafts"
 import { renderWithQuery } from "@/test/render"
 import { RetentionSection } from "./retention-section"
 
@@ -109,4 +110,33 @@ it("mostra de quem são as gravações e quanto ocupam, sem como abrir nenhuma",
   expect(table.querySelectorAll("a, button")).toHaveLength(0)
   await userEvent.click(button("Mudar em Segurança"))
   expect(onOpenSecurity).toHaveBeenCalled()
+})
+
+it("o rascunho recomeçado não reabre a confirmação na mudança seguinte", async () => {
+  const { client } = renderWithQuery(<RetentionSection onOpenLimits={vi.fn()} onOpenSecurity={vi.fn()} />)
+  await choose("Auditoria", "1 ano")
+  await screen.findByText("1.200 registros da auditoria")
+  await userEvent.click(button("Salvar"))
+  await screen.findByRole("alertdialog")
+  api.getRetention.mockResolvedValue({ ...view, retention: { ...defaults, auditDays: 730, revision: 1 } })
+  await act(() => client.invalidateQueries({ queryKey: ["retention"] }))
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+  await choose("Auditoria", "1 ano")
+  await screen.findByText("1.200 registros da auditoria")
+  expect(screen.queryByRole("alertdialog")).toBeNull()
+  expect(api.setRetention).not.toHaveBeenCalled()
+})
+
+it("enquanto salva, nenhum prazo muda", async () => {
+  const saving = held()
+  api.setRetention.mockImplementation(saving.write)
+  api.previewRetention.mockResolvedValue({ audit: 0, tasks: 0, usage: 0, shortens: false })
+  renderWithQuery(<RetentionSection onOpenLimits={vi.fn()} onOpenSecurity={vi.fn()} />)
+  await choose("Registros de execução", "2 anos")
+  await screen.findByText("Salvar não apaga nada agora.")
+  const form = button("Salvar").closest("form")!
+  await userEvent.click(button("Salvar"))
+  await waitFor(() => expect(api.setRetention).toHaveBeenCalled())
+  expect(unlocked(form)).toEqual([])
+  await saving.finish()
 })

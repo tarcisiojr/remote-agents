@@ -37,7 +37,7 @@ export function TeamsSection(links: UsageLinks) {
   const organization = useQuery({ queryKey: queryKeys.organization, queryFn: () => api.getOrganization() })
   const copy = useDuplicate<{ team: Team; name: string }>()
   const creates = allows(me, "teams:create")
-  const failed = teams.error ?? organization.error
+  const failed = [teams, organization].find((q) => q.isError && !q.data)?.error
   return (
     <SettingsSection
       id="teams"

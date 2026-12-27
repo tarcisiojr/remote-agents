@@ -91,3 +91,15 @@ it("abre o trabalho oferecido do endereço", () => {
   expect(onReceive).toHaveBeenCalledExactlyOnceWith("hof-abc123")
   expect(toast.error).not.toHaveBeenCalled()
 })
+
+it("quem desiste de sair fica com o endereço da tela em que está", () => {
+  const onOpen = vi.fn()
+  const focused = { sandboxId: "sbx-1", name: "a" }
+  renderHook(() => useSessionLink({ ready: true, sandboxes, focused, onOpen, onWatch, onReceive, onDivided }))
+  act(() => {
+    window.history.replaceState(null, "", "#/sandbox/sbx-1/b")
+    window.dispatchEvent(new HashChangeEvent("hashchange"))
+  })
+  expect(onOpen).toHaveBeenCalledOnce()
+  expect(window.location.hash).toBe("#/sandbox/sbx-1/a")
+})

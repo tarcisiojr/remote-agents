@@ -23,6 +23,7 @@ import { ReceivedHandoffs } from "@/features/handoff/received-handoffs"
 import { SplitsLink } from "@/features/splits/splits-link"
 import { SharedWithMe } from "@/features/sharing/shared-with-me"
 import { proposalsLabel, useProposals } from "@/features/settings/use-proposals"
+import { leaveDrafts } from "@/features/settings/leave-drafts"
 import { api, isDemo } from "@/lib/api"
 import { allows } from "@/lib/permissions"
 import type { SandboxView, SessionView } from "./model"
@@ -129,6 +130,7 @@ export function AppSidebar(props: AppSidebarProps) {
 
 function UserRow() {
   const me = useMe()
+  const { setOpenMobile } = useSidebar()
   const logout = useMutation({
     mutationFn: () => api.logout(),
     onSuccess: ({ logoutUrl }) => window.location.assign(logoutUrl || "/"),
@@ -148,7 +150,11 @@ function UserRow() {
         className="ml-auto pointer-coarse:size-11"
         aria-label="Sair"
         title="Sair"
-        onClick={() => logout.mutate()}
+        onClick={() => {
+          // No celular a barra ficaria por cima da pergunta.
+          setOpenMobile(false)
+          leaveDrafts(() => logout.mutate())
+        }}
       >
         <LogOutIcon />
       </Button>

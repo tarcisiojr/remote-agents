@@ -11,6 +11,7 @@ import { SettingsGroupBlock } from "./settings-section"
 import { SettingsList, SwitchRow } from "./settings-list"
 import { CountField } from "./count-field"
 import { DraftForm } from "./draft-form"
+import { useCheckedSave } from "./use-checked-save"
 import { useDraft } from "./use-draft"
 import { allWhole, WHOLE_NUMBERS } from "./whole-numbers"
 
@@ -21,7 +22,7 @@ export function ApiTokensBlock() {
   const queryClient = useQueryClient()
   const policy = useQuery({ queryKey: queryKeys.apiTokenPolicy, queryFn: () => api.getApiTokenPolicy() })
   const all = useQuery({ queryKey: queryKeys.allApiTokens, queryFn: () => api.listAllApiTokens() })
-  const failed = [policy, all].find((q) => q.isError)
+  const failed = [policy, all].find((q) => q.isError && !q.data)
   return (
     <SettingsGroupBlock title="Tokens de API">
       {failed && (
@@ -49,8 +50,13 @@ export function ApiTokensBlock() {
 function PolicyFields({ policy }: { policy: ApiTokenPolicy }) {
   const queryClient = useQueryClient()
   const { draft, set, accepted, form } = useDraft(policy)
+  const checked = useCheckedSave(
+    queryKeys.apiTokenPolicy,
+    () => api.getApiTokenPolicy(),
+    (now) => now
+  )
   const save = useMutation({
-    mutationFn: () => api.setApiTokenPolicy(draft),
+    mutationFn: () => checked(policy, draft, () => api.setApiTokenPolicy(draft)),
     onSuccess: async () => {
       accepted()
       await queryClient.invalidateQueries({ queryKey: queryKeys.apiTokens })

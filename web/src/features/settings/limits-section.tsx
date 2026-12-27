@@ -23,6 +23,7 @@ import { LoadError } from "./load-error"
 import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock, SettingsSection } from "./settings-section"
 import { SizeCatalog } from "./size-catalog"
+import { useCheckedSave } from "./use-checked-save"
 import { useDraft } from "./use-draft"
 import { allWhole, WHOLE_NUMBERS } from "./whole-numbers"
 import { queryKeys } from "@/lib/query-keys"
@@ -50,9 +51,14 @@ function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Lim
   const queryClient = useQueryClient()
   const { draft, set, accepted, form } = useDraft(limits)
   const whole = allWhole(draft)
+  const checked = useCheckedSave(
+    queryKeys.limits,
+    () => api.getLimits(),
+    (view) => view.limits
+  )
   const isDefault = JSON.stringify(limits) === JSON.stringify(defaults)
   const save = useMutation({
-    mutationFn: (next: Limits | null) => (next ? api.setLimits(next) : api.resetLimits()),
+    mutationFn: (next: Limits | null) => (next ? checked(limits, next, () => api.setLimits(next)) : api.resetLimits()),
     onSuccess: async () => {
       accepted()
       await Promise.all([

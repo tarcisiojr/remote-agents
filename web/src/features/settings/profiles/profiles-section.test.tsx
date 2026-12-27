@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import type { ComposedSkill, Profile, ProfileItem } from "@/lib/api"
+import { expectGuarded, held, unlocked } from "@/test/drafts"
 import { ADMIN_CAN, renderWithQuery, TEAM_WEB } from "@/test/render"
 import { ProfilesSection } from "./profiles-section"
 
@@ -581,4 +582,92 @@ it("trocar de perfil ou abrir uma skill com regras não salvas pergunta antes", 
   await answer("Descartar")
   expect(screen.getByRole("combobox", { name: "Perfil" })).toHaveTextContent("Seu perfil")
   expect(count).not.toBeInTheDocument()
+})
+
+/** As regras dos perfis da organização, com o número de skills à mão. */
+async function openPolicy() {
+  renderWithQuery(<ProfilesSection />, { can: ADMIN_CAN })
+  await pick("Perfil", "Organização")
+  return screen.findByLabelText("Skills por perfil")
+}
+
+it("regras dos perfis com um número vazio ou quebrado não se salvam", async () => {
+  const count = await openPolicy()
+  await userEvent.clear(count)
+  expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled()
+  expect(screen.getByText(/preencha todos os campos com números inteiros/)).toBeInTheDocument()
+  await userEvent.type(count, "2.5{Enter}")
+  expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled()
+  expect(api.setProfilePolicy).not.toHaveBeenCalled()
+})
+
+it("enquanto salva as regras dos perfis, nada muda, e a gravação não parece de outra pessoa", async () => {
+  const saving = held()
+  api.setProfilePolicy.mockImplementation(saving.write)
+  const count = await openPolicy()
+  await userEvent.clear(count)
+  await userEvent.type(count, "10")
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+  await waitFor(() => expect(api.setProfilePolicy).toHaveBeenCalled())
+  expect(unlocked(count.closest("form")!)).toEqual([])
+  // O servidor pode guardar algo diferente do que se mandou.
+  api.getProfilePolicy.mockResolvedValue({ ...POLICY, maxSkills: 100 })
+  await saving.finish()
+  await waitFor(() => expect(count).toHaveValue(100))
+  expect(screen.queryByText(/Outra pessoa salvou/)).toBeNull()
+})
+
+it("não grava as regras dos perfis por cima das que outra pessoa salvou", async () => {
+  const count = await openPolicy()
+  await userEvent.clear(count)
+  await userEvent.type(count, "10")
+  api.getProfilePolicy.mockResolvedValue({ ...POLICY, maxFiles: 60 })
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+  expect(await screen.findByText(/^Outra pessoa salvou/)).toBeInTheDocument()
+  expect(api.setProfilePolicy).not.toHaveBeenCalled()
+  expect(count).toHaveValue(30)
+})
+
+it("as regras de um perfil de time também: relê antes, e nada muda enquanto salva", async () => {
+  api.listTeams.mockResolvedValue([{ ...TEAM_WEB, can: ["team:profile", "team:edit"], policy: {}, members: 1 }])
+  const all = { personalSkills: true, commands: true, personalPlaybooks: true, personalMcp: true, mcpLogins: true }
+  const saving = held()
+  api.setTeamProfilePolicy.mockImplementation(saving.write)
+  renderWithQuery(<ProfilesSection />, { can: ADMIN_CAN })
+  await pick("Perfil", "Time Web")
+  const skills = await screen.findByRole("switch", { name: "Skills pessoais" })
+  await userEvent.click(skills)
+  api.getTeamProfilePolicy.mockResolvedValue({ ...all, personalMcp: false })
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+  expect(await screen.findByText(/^Outra pessoa salvou/)).toBeInTheDocument()
+  expect(api.setTeamProfilePolicy).not.toHaveBeenCalled()
+
+  await userEvent.click(screen.getByRole("button", { name: "Entendi" }))
+  await userEvent.click(skills)
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+  await waitFor(() =>
+    expect(api.setTeamProfilePolicy).toHaveBeenCalledWith("team-web", {
+      ...all,
+      personalMcp: false,
+      personalSkills: false,
+    })
+  )
+  expect(unlocked(skills.closest("form")!)).toEqual([])
+  await saving.finish()
+})
+
+it("sair com instruções não salvas pergunta antes", async () => {
+  renderWithQuery(<ProfilesSection />)
+  await userEvent.click(await screen.findByRole("button", { name: "Escrever" }))
+  await userEvent.type(screen.getByRole("textbox", { name: "Instruções em Markdown" }), "Use pnpm")
+  await expectGuarded()
+})
+
+it("sair com uma skill não salva pergunta antes", async () => {
+  api.getProfile.mockResolvedValue(profile({ skills: [item()] }))
+  renderWithQuery(<ProfilesSection />)
+  await openSkill()
+  await userEvent.click(await screen.findByRole("button", { name: "Editar" }))
+  await userEvent.type(screen.getByRole("textbox", { name: "Conteúdo de SKILL.md" }), "mais")
+  await expectGuarded()
 })

@@ -6,7 +6,8 @@ import { beforeEach, expect, it, vi, type Mock } from "vitest"
 import type { Team } from "@/lib/api"
 import { ALL_REPOS } from "@/lib/repo-rule"
 import { ApiError } from "@/lib/api/types"
-import { ADMIN_CAN, renderWithQuery, TEAM_WEB } from "@/test/render"
+import { held, reread, unlocked } from "@/test/drafts"
+import { ADMIN_CAN, policy, renderWithQuery, TEAM_WEB } from "@/test/render"
 import { TeamsSection } from "./teams-section"
 
 const { api, toast } = vi.hoisted(() => ({
@@ -28,6 +29,7 @@ const { api, toast } = vi.hoisted(() => ({
     setTeamRepos: vi.fn(),
     getTeamReposImpact: vi.fn(),
     listConnections: vi.fn(),
+    getPolicy: vi.fn(),
     getTeamProfilePolicy: vi.fn(),
     setTeamProfilePolicy: vi.fn(),
     listTeamAccounts: vi.fn(),
@@ -671,4 +673,79 @@ it("a lista de repositórios também avisa ao recolher e quando outra pessoa a m
   await openTeam()
   await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Descartar" }))
   await waitFor(() => expect(screen.queryByLabelText(ENTRY)).toBeNull())
+})
+
+it.each([
+  ["do time", TEAM_RULES, "Nome do time", "updateTeam"],
+  ["da organização", ORGANIZATION_RULES, "Nome da organização", "setOrganization"],
+] as const)("enquanto salva as regras %s, nenhuma muda, e a gravação não parece de outra pessoa", async (...row) => {
+  const [, form, field, write] = row
+  const saving = held()
+  api[write].mockImplementation(saving.write)
+  renderWithQuery(<TeamsSection {...links} />, admin)
+  api.getPolicy.mockResolvedValue(policy())
+  await openTeam()
+  await userEvent.type(await screen.findByLabelText(field), " novo")
+  await saveRules(form)
+  await waitFor(() => expect(api[write]).toHaveBeenCalled())
+  // Estes só trocam o exemplo que a prévia mostra.
+  expect(unlocked(screen.getByRole("form", { name: form }))).toEqual(["Agente sozinho", "Com a pessoa"])
+  // O servidor pode guardar algo diferente do que se mandou.
+  api.listTeams.mockResolvedValue([web({ name: "Guardado" })])
+  api.getOrganization.mockResolvedValue({ name: "Guardado", policy: { maintainersEdit: true } })
+  await saving.finish()
+  await waitFor(() => expect(screen.getByLabelText(field)).toHaveValue("Guardado"))
+  expect(screen.queryByText(/Outra pessoa salvou/)).toBeNull()
+})
+
+it("salvar e a releitura falharem não tira da tela o que se digitou", async () => {
+  const down = new Error("fora do ar")
+  api.updateTeam.mockImplementation(async () => {
+    for (const fn of Object.values(api)) fn.mockRejectedValue(down)
+    throw down
+  })
+  api.getPolicy.mockResolvedValue(policy())
+  const { client } = renderWithQuery(<TeamsSection {...links} />, admin)
+  await openTeam()
+  const name = await screen.findByLabelText("Nome do time")
+  const team = screen.getByRole("form", { name: TEAM_RULES }).parentElement!
+  const entry = await within(team).findByLabelText(KIND)
+  const limits = await rules(TEAM_RULES).findByText("Tempos e tamanhos")
+  await userEvent.type(name, " novo")
+  await saveRules(TEAM_RULES)
+  await waitFor(() => expect(toast.error).toHaveBeenCalled())
+  await reread(client)
+  expect(name).toBeInTheDocument()
+  expect(name).toHaveValue("Web novo")
+  expect(limits).toBeInTheDocument()
+  expect(entry, "a lista de repositórios também fica").toBeInTheDocument()
+})
+
+it("enquanto salva a lista de repositórios nada entra nela, e o foco volta ao campo", async () => {
+  const saving = held()
+  api.getTeamReposImpact.mockResolvedValue({ sandboxes: 0, triggers: 0, schedules: 0 })
+  api.getTeamRepos.mockResolvedValue(only("gitlab.com/acme"))
+  api.setTeamRepos.mockImplementation(async () => {
+    await saving.write()
+    return only("gitlab.com/acme", "gitlab.com/outro")
+  })
+  renderWithQuery(<TeamsSection {...links} />)
+  await openTeam()
+  const entry = await screen.findByLabelText(ENTRY)
+  await userEvent.type(entry, "gitlab.com/outro{Enter}")
+  await waitFor(() => expect(screen.getByRole("button", { name: "Salvar" })).toBeEnabled())
+  screen.getByRole("button", { name: "Salvar" }).focus()
+  await userEvent.keyboard("{Enter}")
+  await waitFor(() => expect(api.setTeamRepos).toHaveBeenCalled())
+  expect(unlocked(entry.closest("form")!)).toEqual([])
+  api.getTeamRepos.mockResolvedValue(only("gitlab.com/acme", "gitlab.com/outro"))
+  await saving.finish()
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull())
+  await waitFor(() => expect(entry).toHaveFocus())
+
+  await userEvent.type(entry, "gitlab.com/mais")
+  screen.getByRole("button", { name: "Descartar mudanças" }).focus()
+  await userEvent.keyboard("{Enter}")
+  expect(entry).toHaveValue("")
+  expect(entry).toHaveFocus()
 })

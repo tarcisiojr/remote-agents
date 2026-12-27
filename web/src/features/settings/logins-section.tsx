@@ -11,6 +11,7 @@ import { queryKeys } from "@/lib/query-keys"
 import { formatRelative } from "@/lib/session-status"
 import { toastError } from "@/lib/toast-error"
 import { ConfirmDeleteButton } from "./confirm-delete-button"
+import { leaveDrafts } from "./leave-drafts"
 import { LoadError } from "./load-error"
 import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock, SettingsSection } from "./settings-section"
@@ -89,7 +90,7 @@ export function LoginsSection() {
             text="Sair de todos"
             className="-ml-2 self-start"
             disabled={busy}
-            onConfirm={() => endAll.mutate()}
+            onConfirm={() => leaveDrafts(() => endAll.mutate())}
           />
         </SettingsGroupBlock>
       )}

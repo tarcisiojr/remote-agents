@@ -26,7 +26,7 @@ function focusWhole(form: HTMLElement) {
  * os campos por um instante. O foco volta a onde a pessoa estava, ou ao último
  * campo dela, em vez de cair no começo da página.
  */
-function useKeptFocus(
+export function useKeptFocus(
   form: RefObject<HTMLFormElement | null>,
   bar: RefObject<HTMLElement | null>,
   settled: unknown[],

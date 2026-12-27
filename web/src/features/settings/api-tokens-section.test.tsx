@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import type { ApiToken } from "@/lib/api"
+import { reread } from "@/test/drafts"
 import { ADMIN_CAN, renderWithQuery } from "@/test/render"
 import { ApiTokensBlock } from "./api-tokens-block"
 import { ApiTokensSection } from "./api-tokens-section"
@@ -210,4 +211,33 @@ it("enquanto salva as regras dos tokens, nada muda na tela", async () => {
   expect(screen.getByLabelText("Exigir login a cada quantos dias")).toBeDisabled()
   finish()
   await waitFor(() => expect(screen.getByLabelText("Validade máxima, em dias")).toBeEnabled())
+})
+
+it("salvar e a releitura falharem não tira da tela o que se digitou", async () => {
+  api.setApiTokenPolicy.mockImplementation(async () => {
+    api.getApiTokenPolicy.mockRejectedValue(new Error("fora do ar"))
+    api.listAllApiTokens.mockRejectedValue(new Error("fora do ar"))
+    throw new Error("fora do ar")
+  })
+  const { client } = renderWithQuery(<ApiTokensBlock />)
+  const days = await screen.findByLabelText("Validade máxima, em dias")
+  await userEvent.clear(days)
+  await userEvent.type(days, "45{Enter}")
+  await waitFor(() => expect(toast.error).toHaveBeenCalled())
+  await reread(client)
+  expect(days).toBeInTheDocument()
+  expect(days).toHaveValue(45)
+})
+
+it("não grava as regras dos tokens por cima das que outra pessoa salvou", async () => {
+  renderWithQuery(<ApiTokensBlock />)
+  const days = await screen.findByLabelText("Validade máxima, em dias")
+  await userEvent.clear(days)
+  await userEvent.type(days, "45")
+  api.getApiTokenPolicy.mockResolvedValue({ enabled: false, maxDays: 90, loginDays: 30 })
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+  expect(await screen.findByText(/^Outra pessoa salvou/)).toBeInTheDocument()
+  expect(api.setApiTokenPolicy).not.toHaveBeenCalled()
+  expect(days).toHaveValue(90)
+  expect(screen.getByRole("switch", { name: "Deixar criar e usar tokens" })).not.toBeChecked()
 })

@@ -56,7 +56,8 @@ export function RetentionSection({
 function RetentionForm({ retention, defaults, ...min }: RetentionView) {
   const queryClient = useQueryClient()
   const { draft, set, accepted, form } = useDraft(retention, sameDays)
-  const [confirming, setConfirming] = useState(false)
+  // O rascunho que espera o sim: se ele recomeça, a pergunta já não vale.
+  const [confirming, setConfirming] = useState<typeof draft | null>(null)
   const effect = useQuery({
     queryKey: queryKeys.retentionPreview(draft),
     queryFn: () => api.previewRetention(draft),
@@ -115,7 +116,7 @@ function RetentionForm({ retention, defaults, ...min }: RetentionView) {
           )}
         </div>
       }
-      onSave={() => (effect.data?.shortens ? setConfirming(true) : save.mutate(false))}
+      onSave={() => (effect.data?.shortens ? setConfirming(draft) : save.mutate(false))}
     >
       <SettingsList>
         <DurationField label="Auditoria" {...field("auditDays", AUDIT_DAYS, min.auditMinDays)}>
@@ -132,13 +133,13 @@ function RetentionForm({ retention, defaults, ...min }: RetentionView) {
         </DurationField>
       </SettingsList>
       <ConfirmDialog
-        open={confirming && form.changed}
-        onOpenChange={setConfirming}
+        open={confirming === draft && form.changed}
+        onOpenChange={(open) => setConfirming(open ? draft : null)}
         title="Guardar por menos tempo?"
         description={confirmText(gone)}
         confirmLabel={gone.length > 0 ? "Salvar e apagar" : "Salvar"}
         onConfirm={() => {
-          setConfirming(false)
+          setConfirming(null)
           save.mutate(true)
         }}
       />

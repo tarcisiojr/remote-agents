@@ -9,6 +9,7 @@ import { parseHosts } from "@/lib/webhooks"
 import { SettingsGroupBlock } from "../settings-section"
 import { helpId, SettingRow, SettingsList, SwitchRow } from "../settings-list"
 import { DraftForm } from "../draft-form"
+import { useCheckedSave } from "../use-checked-save"
 import { useDraft } from "../use-draft"
 
 /** Regras dos webhooks de toda a organização, para quem administra. */
@@ -18,8 +19,16 @@ export function WebhookPolicyBlock({ policy }: { policy: WebhookPolicy }) {
     { enabled: policy.enabled, text: policy.hosts.join("\n") },
     (a, b) => a.enabled === b.enabled && parseHosts(a.text).join() === parseHosts(b.text).join()
   )
+  const checked = useCheckedSave(
+    queryKeys.webhookPolicy,
+    () => api.getWebhookPolicy(),
+    (now) => now
+  )
   const save = useMutation({
-    mutationFn: () => api.setWebhookPolicy({ ...policy, enabled: draft.enabled, hosts: parseHosts(draft.text) }),
+    mutationFn: () => {
+      const next = { ...policy, enabled: draft.enabled, hosts: parseHosts(draft.text) }
+      return checked(policy, next, () => api.setWebhookPolicy(next))
+    },
     onSuccess: async () => {
       accepted()
       await queryClient.invalidateQueries({ queryKey: queryKeys.webhooks })

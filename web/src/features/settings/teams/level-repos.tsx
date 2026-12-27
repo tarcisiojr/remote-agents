@@ -49,10 +49,11 @@ function LevelRepos({
   const queryClient = useQueryClient()
   const accounts = useConnections().data ?? []
   const rule = useQuery({ queryKey, queryFn: load })
-  if (rule.isError) {
+  // Reler e falhar não tira da tela o que se está mudando.
+  if (rule.isError && !rule.data) {
     return <LoadError what="os repositórios" error={rule.error} onRetry={() => void rule.refetch()} />
   }
-  if (rule.isPending) {
+  if (!rule.data) {
     return <Skeleton className="h-14 w-full" />
   }
   return (
