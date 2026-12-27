@@ -27,7 +27,7 @@ var ErrNoAgentCommand = errors.New("a sessão precisa de um agente (comando inic
 
 // ErrAgentMissing indica um agente que não está nesta sandbox: instalado
 // depois que ela foi criada, ou fora da imagem do blueprint.
-var ErrAgentMissing = errors.New("o agente não está instalado nesta sandbox; crie uma sandbox nova para usá-lo")
+var ErrAgentMissing = errors.New("o agente não está instalado nesta sandbox")
 
 // ErrSessionExists indica que já existe uma sessão com o nome pedido.
 var ErrSessionExists = errors.New("sessão já existe")
@@ -201,10 +201,8 @@ func (t *TmuxSessions) Create(ctx context.Context, name, command string, agent *
 	if strings.TrimSpace(program) == "" {
 		return "", ErrNoAgentCommand
 	}
-	if t.LookPath != nil {
-		if !t.installed(strings.Fields(agentLine(program, agent))[0]) {
-			return "", fmt.Errorf("%w: %s", ErrAgentMissing, strings.Fields(program)[0])
-		}
+	if binary := strings.Fields(program)[0]; !t.has(binary, agent) {
+		return "", fmt.Errorf("%w: %s", ErrAgentMissing, binary)
 	}
 	existing, err := t.List(ctx)
 	if err != nil {
@@ -304,9 +302,19 @@ func keepFailure(line string) string {
 		`read -r -t %d _; fi`, line, failureQuick, failureText, int(failureHold.Seconds()))
 }
 
-func (t *TmuxSessions) installed(binary string) bool {
-	_, err := t.LookPath(binary)
+// has diz se o executável do agente está na sandbox. É a única regra: vale para abrir
+// a sessão e para quem pergunta antes.
+func (t *TmuxSessions) has(binary string, agent *protocol.SessionAgent) bool {
+	if t.LookPath == nil {
+		return true
+	}
+	_, err := t.LookPath(agentLine(binary, agent))
 	return err == nil
+}
+
+// HasAgent diz se Create acharia o agente. Só procura o executável: não o roda.
+func (t *TmuxSessions) HasAgent(a protocol.AgentProbe) bool {
+	return t.has(a.Binary, &protocol.SessionAgent{ID: a.ID, Installed: a.Installed})
 }
 
 // enterDelay separa o texto digitado do Enter.

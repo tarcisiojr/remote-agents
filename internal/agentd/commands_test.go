@@ -126,7 +126,7 @@ func TestErrorCode(t *testing.T) {
 		ErrSessionExists:          protocol.ErrCodeSessionExists,
 		ErrSessionNotFound:        protocol.ErrCodeSessionNotFound,
 		ErrInvalidSessionName:     protocol.ErrCodeInvalid,
-		ErrAgentMissing:           protocol.ErrCodeInvalid,
+		ErrAgentMissing:           protocol.ErrCodeAgentMissing,
 		errors.New("qualquer um"): protocol.ErrCodeInternal,
 	}
 	for err, want := range tests {

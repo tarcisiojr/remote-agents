@@ -75,6 +75,8 @@ type Config struct {
 	Workspace func(ctx context.Context, path string) (json.RawMessage, error)
 	// ApplyProfile busca e aplica o perfil de agora (Profiles.Apply); nil recusa.
 	ApplyProfile func(ctx context.Context) error
+	// HasAgent diz se um agente está na sandbox (TmuxSessions.HasAgent); nil não o informa.
+	HasAgent func(agent protocol.AgentProbe) bool
 	// Browser executa uma ação no navegador da sandbox (browser.Browser.Answer); nil,
 	// ela não o tem, e o Relay fica sabendo pelo hello.
 	Browser func(ctx context.Context, session string, req protocol.BrowserRequest) (json.RawMessage, error)
@@ -198,6 +200,9 @@ func (a *Agent) connectOnce(ctx context.Context) error {
 	if a.cfg.RefreshEnv != nil {
 		features = append(features, protocol.FeatureVariables)
 	}
+	if a.cfg.HasAgent != nil {
+		features = append(features, protocol.FeatureAgents)
+	}
 	if err := wsjson.Write(ctx, conn, protocol.NewHello(a.cfg.SandboxID, a.cfg.Version, features...)); err != nil {
 		return fmt.Errorf("enviando hello: %w", err)
 	}
@@ -302,6 +307,8 @@ func (a *Agent) handleControl(ctx context.Context, conn *websocket.Conn, msg pro
 		go a.answerApplyProfile(ctx, conn, msg)
 	case protocol.TypeBrowser:
 		go a.answerBrowser(ctx, conn, msg)
+	case protocol.TypeAgents:
+		go a.answerAgents(ctx, conn, msg)
 	default:
 		a.log.Warn("tipo de mensagem não esperado do relay", "tipo", msg.Type)
 	}
@@ -338,6 +345,23 @@ func (a *Agent) answerSessionCommand(ctx context.Context, conn *websocket.Conn, 
 	a.requestReport()
 }
 
+// answerAgents diz quais dos agentes perguntados estão na sandbox.
+func (a *Agent) answerAgents(ctx context.Context, conn *websocket.Conn, msg protocol.ControlMessage) {
+	reply := protocol.NewReply(msg.RequestID, "", "")
+	if a.cfg.HasAgent == nil {
+		reply.Error, reply.ErrorCode = "esta sandbox não informa os agentes", protocol.ErrCodeInvalid
+	} else {
+		present := make([]bool, len(msg.Agents))
+		for i, agent := range msg.Agents {
+			present[i] = a.cfg.HasAgent(agent)
+		}
+		reply.Data, _ = json.Marshal(present) // booleanos sempre viram JSON
+	}
+	if err := wsjson.Write(ctx, conn, reply); err != nil {
+		a.log.Warn("falha ao responder ao relay", "erro", err)
+	}
+}
+
 // answerSuggest digita um texto aceito pelo dono e diz o que houve com ele.
 func (a *Agent) answerSuggest(ctx context.Context, conn *websocket.Conn, msg protocol.ControlMessage) {
 	cmdCtx, cancel := context.WithTimeout(ctx, commandTimeout)
@@ -364,8 +388,10 @@ func errorCode(err error) string {
 		return protocol.ErrCodeSessionExists
 	case errors.Is(err, ErrSessionNotFound):
 		return protocol.ErrCodeSessionNotFound
-	case errors.Is(err, ErrInvalidSessionName), errors.Is(err, ErrNoAgentCommand), errors.Is(err, ErrAgentMissing):
+	case errors.Is(err, ErrInvalidSessionName), errors.Is(err, ErrNoAgentCommand):
 		return protocol.ErrCodeInvalid
+	case errors.Is(err, ErrAgentMissing):
+		return protocol.ErrCodeAgentMissing
 	case errors.Is(err, ErrAgentBusy):
 		return protocol.ErrCodeAgentBusy
 	case errors.Is(err, ErrAgentWaiting):

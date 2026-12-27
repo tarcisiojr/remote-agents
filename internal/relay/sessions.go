@@ -179,7 +179,7 @@ func replyErrorStatus(agentCode string) (int, string) {
 		return http.StatusNotFound, codeSessionNotFound
 	case protocol.ErrCodeInvalid:
 		return http.StatusBadRequest, codeInvalidRequest
-	case protocol.ErrCodeAgentBusy, protocol.ErrCodeAgentWaiting, protocol.ErrCodeAgentUnknown, protocol.ErrCodeDraft:
+	case protocol.ErrCodeAgentBusy, protocol.ErrCodeAgentWaiting, protocol.ErrCodeAgentUnknown, protocol.ErrCodeDraft, protocol.ErrCodeAgentMissing:
 		return http.StatusConflict, agentCode
 	case protocol.ErrCodeBrowser, protocol.ErrCodeBrowserMemory:
 		return http.StatusUnprocessableEntity, agentCode

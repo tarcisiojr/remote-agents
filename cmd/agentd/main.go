@@ -258,6 +258,7 @@ func run(log *slog.Logger) error {
 		WaitingFor:     waitingFor,
 		OnNote:         notes.Note,
 		Workspace:      answer,
+		HasAgent:       sessions.HasAgent,
 		ApplyProfile:   profiles.Apply,
 	}
 	if trial == nil { // o teste não leva nada de pessoal

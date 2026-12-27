@@ -157,6 +157,8 @@ const (
 	ErrCodeSessionNotFound = "session_not_found"
 	ErrCodeInvalid         = "invalid"
 	ErrCodeInternal        = "internal"
+	// ErrCodeAgentMissing: o agente da sessão não está na sandbox.
+	ErrCodeAgentMissing = "agent_missing"
 	// Recusas de TypeSuggestInput. Todas garantem que nada foi digitado.
 	ErrCodeAgentBusy    = "agent_busy"
 	ErrCodeAgentWaiting = "agent_waiting"
@@ -286,7 +288,9 @@ type ControlMessage struct {
 	// Features, em hello, são os recursos que o agentd conhece (Feature*).
 	Features []string `json:"features,omitempty"`
 	// Agent, em create_session, é o agente que roda o comando.
-	Agent     *SessionAgent `json:"agent,omitempty"`
+	Agent *SessionAgent `json:"agent,omitempty"`
+	// Agents, em agents, são os agentes de que se quer saber.
+	Agents    []AgentProbe  `json:"agents,omitempty"`
 	Text      string        `json:"text,omitempty"`
 	Sessions  []SessionInfo `json:"sessions,omitempty"`
 	Filename  string        `json:"filename,omitempty"`
@@ -678,6 +682,11 @@ func (m ControlMessage) Validate() error {
 	case TypeWorkspace:
 		if len(m.Text) > MaxWorkspacePath || strings.ContainsFunc(m.Text, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
 			return fmt.Errorf("%w: caminho", ErrInvalidMessage)
+		}
+		return requireID("requestId", m.RequestID)
+	case TypeAgents:
+		if err := ValidAgentProbes(m.Agents); err != nil {
+			return err
 		}
 		return requireID("requestId", m.RequestID)
 	case TypeApplyProfile, TypeRefreshEnv:
