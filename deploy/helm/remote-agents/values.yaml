@@ -19,15 +19,15 @@ existingSecret: ""
 
 images:
   # O chart publicado aponta cada uma destas por digest (docs/operations/versoes.md).
-  controlplane: ghcr.io/tarcisiojr/remote-agents/controlplane:0.13.1
-  relay: ghcr.io/tarcisiojr/remote-agents/relay:0.13.1
-  egress: ghcr.io/tarcisiojr/remote-agents/egress:0.13.1
-  web: ghcr.io/tarcisiojr/remote-agents/web:0.13.1
-  sandbox: ghcr.io/tarcisiojr/remote-agents/sandbox:0.13.1
-  dockerd: ghcr.io/tarcisiojr/remote-agents/dockerd:0.13.1
+  controlplane: ghcr.io/tarcisiojr/remote-agents/controlplane:0.13.2
+  relay: ghcr.io/tarcisiojr/remote-agents/relay:0.13.2
+  egress: ghcr.io/tarcisiojr/remote-agents/egress:0.13.2
+  web: ghcr.io/tarcisiojr/remote-agents/web:0.13.2
+  sandbox: ghcr.io/tarcisiojr/remote-agents/sandbox:0.13.2
+  dockerd: ghcr.io/tarcisiojr/remote-agents/dockerd:0.13.2
   # Editor no navegador (docs/operations/editor-no-navegador.md), montado só para leitura no
   # pod de cada editor. Só é baixada quando alguém abre um. Vazia, ele não é oferecido.
-  web-editor: ghcr.io/tarcisiojr/remote-agents/web-editor:0.13.1
+  web-editor: ghcr.io/tarcisiojr/remote-agents/web-editor:0.13.2
   # Imagens do dockerd de versões anteriores que a política de admissão ainda
   # aceita: as sandboxes com Docker já criadas continuam na delas.
   previousDockerd: []

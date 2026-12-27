@@ -4,6 +4,10 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+## [0.13.2] - 2026-12-27
+
+Volume de login com tamanho configurável. Não há migração do banco, e nada muda para quem não o configura.
+
 ### Adicionado
 
 - **Tamanho do volume de login no Kubernetes** (`sandboxes.loginSize` no chart, `CP_KUBE_LOGIN_SIZE` no control plane): para os discos que recusam volumes abaixo de um mínimo, em que nenhuma sandbox iniciava. O padrão continua `1Gi`, e a mudança vale só para os volumes criados depois ([detalhes](docs/architecture/08-implantacao.md#provider-kubernetes-implementado)).
@@ -487,7 +491,8 @@ A primeira versão. A plataforma funciona no ambiente local e no Kubernetes, mas
 
 - Uma sandbox com mais de 30 dias deixava de conectar para sempre, no Docker e no Kubernetes. Agora ela continua conectada, e as que já tinham parado voltam ao retomar.
 
-[Não lançado]: https://github.com/tarcisiojr/remote-agents/compare/v0.13.1...main
+[Não lançado]: https://github.com/tarcisiojr/remote-agents/compare/v0.13.2...main
+[0.13.2]: https://github.com/tarcisiojr/remote-agents/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/tarcisiojr/remote-agents/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.11.0...v0.12.0
