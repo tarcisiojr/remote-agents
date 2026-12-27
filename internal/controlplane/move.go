@@ -94,6 +94,9 @@ func (s *Service) MoveSandbox(ctx context.Context, user User, id, blueprintID st
 	s.async(ctx, func(ctx context.Context) {
 		err := s.move(ctx, user, old, moved, bp, agentContinues, !widens)
 		if done != nil {
+			// Voltar à anterior e continuar a tarefa é outra operação, com o próprio prazo.
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), OperationTimeout)
+			defer cancel()
 			current, getErr := s.store.GetSandbox(ctx, moved.ID)
 			if getErr != nil {
 				current = moved
@@ -211,16 +214,18 @@ func (s *Service) stopForMove(ctx context.Context, old Sandbox) error {
 
 // dropMoved apaga a sandbox anterior depois que a nova subiu e recebeu os prints dela.
 func (s *Service) dropMoved(ctx context.Context, user User, old, moved Sandbox) {
-	if err := s.store.MoveWork(ctx, old.ID, moved.ID); err != nil {
+	end, cancel := ending(ctx)
+	defer cancel()
+	if err := s.store.MoveWork(end, old.ID, moved.ID); err != nil {
 		// Apagá-la agora levaria os prints junto: ela fica suspensa, e a pessoa decide.
 		s.log.ErrorContext(ctx, "os prints e os vínculos não foram para a sandbox nova; a anterior não será apagada", "sandbox", old.ID, "nova", moved.ID, "erro", err)
 		return
 	}
-	if err := s.store.UpdateSandbox(ctx, old.ID, StateSuspended, StateDeleting, "", ""); err != nil {
+	if err := s.store.UpdateSandbox(end, old.ID, StateSuspended, StateDeleting, "", ""); err != nil {
 		s.log.ErrorContext(ctx, "falha ao marcar a sandbox anterior para apagar", "sandbox", old.ID, "erro", err)
 		return
 	}
-	s.Audit(ctx, user, "sandbox.delete", old.ID, "substituída por outra sandbox")
+	s.Audit(end, user, "sandbox.delete", old.ID, "substituída por outra sandbox")
 	start := time.Now()
 	err := s.destroy(ctx, old)
 	s.measure(StateDeleting, start, err)
@@ -228,7 +233,9 @@ func (s *Service) dropMoved(ctx context.Context, user User, old, moved Sandbox) 
 		s.finish(ctx, old.ID, StateDeleting, "", err)
 		return
 	}
-	if err := s.store.DeleteSandbox(ctx, old.ID); err != nil && !errors.Is(err, ErrNotFound) {
+	gone, cancel := ending(ctx) // outro: apagar pode ter gastado o de cima
+	defer cancel()
+	if err := s.store.DeleteSandbox(gone, old.ID); err != nil && !errors.Is(err, ErrNotFound) {
 		s.log.ErrorContext(ctx, "falha ao apagar registro da sandbox", "sandbox", old.ID, "erro", err)
 	}
 }

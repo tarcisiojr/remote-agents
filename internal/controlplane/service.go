@@ -312,7 +312,7 @@ func (s *Service) UseClock(now func() time.Time) { s.now = now }
 
 // async executa uma operação de ciclo de vida fora da requisição HTTP.
 func (s *Service) async(from context.Context, fn func(ctx context.Context)) {
-	s.GoFrom(from, 10*time.Minute, fn)
+	s.GoFrom(from, OperationTimeout, fn)
 }
 
 // Audit registra uma ação; falhas de auditoria são logadas, não interrompem a operação.
@@ -460,6 +460,8 @@ func (s *Service) provision(ctx context.Context, user User, sb Sandbox, bp Bluep
 	switch {
 	case err != nil && known:
 		// Na dúvida, a próxima tentativa clona de novo.
+		ctx, cancel := ending(ctx)
+		defer cancel()
 		if dropErr := s.store.DeleteRepoBase(ctx, base.Volume); dropErr == nil {
 			DropVolume(ctx, s.prov, s.log, base.Volume)
 		}
@@ -474,6 +476,8 @@ func (s *Service) finish(ctx context.Context, id string, from SandboxState, ref 
 }
 
 func (s *Service) settle(ctx context.Context, id string, from SandboxState, done outcome, opErr error) {
+	ctx, cancel := ending(ctx)
+	defer cancel()
 	ev, msg := EventSucceeded, done.note
 	if opErr != nil {
 		ev, msg = EventFailed, opErr.Error()
@@ -918,6 +922,8 @@ func (s *Service) erase(ctx context.Context, sb Sandbox) {
 			s.finish(ctx, sb.ID, StateDeleting, "", keepLoss(sb, err))
 			return
 		}
+		ctx, cancel := ending(ctx)
+		defer cancel()
 		if err := s.store.DeleteSandbox(ctx, sb.ID); err != nil {
 			s.log.ErrorContext(ctx, "falha ao apagar registro da sandbox", "sandbox", sb.ID, "erro", err)
 		}

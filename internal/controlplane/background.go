@@ -27,5 +27,19 @@ func (b *Background) GoFrom(parent context.Context, limit time.Duration, fn func
 	}()
 }
 
+// OperationTimeout é o prazo de uma operação de ciclo de vida inteira: criar, retomar,
+// suspender, trocar ou apagar uma sandbox.
+const OperationTimeout = 10 * time.Minute
+
+// endingTimeout é o prazo para gravar como uma operação terminou.
+const endingTimeout = 30 * time.Second
+
+// ending é o contexto do fim de uma operação. O dela pode ter vencido, e é justamente aí que
+// o desfecho precisa ser gravado: sem ele, a sandbox ficaria no meio do caminho, sem erro e
+// sem poder ser apagada, até a plataforma reiniciar.
+func ending(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), endingTimeout)
+}
+
 // Wait espera as operações em andamento (testes e desligamento).
 func (b *Background) Wait() { b.wg.Wait() }

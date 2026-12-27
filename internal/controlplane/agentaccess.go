@@ -302,6 +302,8 @@ func (s *Service) reusedCredential(ctx context.Context, sandboxID, detail string
 // suspendRevoked suspende a sandbox ligada cujo acesso foi cortado. A que está no
 // meio de uma operação é conferida quando a operação termina.
 func (s *Service) suspendRevoked(ctx context.Context, sandboxID string) {
+	ctx, cancel := ending(ctx)
+	defer cancel()
 	sb, err := s.store.GetSandbox(ctx, sandboxID)
 	if err == nil && sb.State != StateRunning {
 		return
@@ -428,6 +430,8 @@ const (
 // dela. Se ele não responder, os tokens ainda vencem no prazo deles, e os
 // serviços continuam conferindo o estado da sandbox.
 func (s *Service) cutOff(ctx context.Context, sandboxID string) {
+	ctx, cancel := ending(ctx) // também quando a parada passou do prazo
+	defer cancel()
 	s.endSessions(ctx, sandboxID, "")
 	if s.access == nil {
 		return
