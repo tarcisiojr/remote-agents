@@ -160,6 +160,15 @@ O **R de prompt**: um R feito de uma haste, do `>` e do `_` do terminal. Na inte
 - **Ghost / Outline:** para ações secundárias no cabeçalho da sessão (anexar, reconectar, menu).
 - **Hover / Focus:** troca de tom em 150ms; foco visível com anel verde-petróleo.
 
+### Configurações
+Toda seção usa as mesmas peças, em `web/src/features/settings`: `SettingsList`, `SettingRow` e `SwitchRow` (`settings-list.tsx`), `DraftForm` (`draft-form.tsx`) e `SettingsGroupBlock` (`settings-section.tsx`). Não refaça a lista nem a barra à mão.
+- **Opção:** uma linha com divisória. Rótulo e ajuda à esquerda, controle à direita; no celular, campo e lista vão para baixo, e o interruptor fica ao lado.
+- **Item de lista:** nome e metadados à esquerda; à direita, estado ou interruptor, ação principal e, por último, menu ou apagar.
+- **Criar:** botão Outline com `+` no cabeçalho do bloco, à direita. O formulário abre no mesmo bloco, com os campos empilhados; conteúdo longo (agente, blueprint, skill, playbook) abre em tela própria.
+- **Salvar:** o interruptor sozinho, que liga ou desliga uma coisa inteira, salva na hora, avisa e, se falhar, volta. Opções em grupo são um rascunho: a barra com **Salvar** e **Descartar mudanças** aparece quando algo muda e acompanha a rolagem. Um bloco não mistura os dois modos.
+- **Botões:** "Salvar" muda o que existe, "Criar <coisa>" cria, "Cancelar" fecha um formulário. Primário primeiro, à esquerda, sob o conteúdo.
+- **Apagar:** `ConfirmDeleteButton`, com o nome do item no título.
+
 ### Cabeçalho do terminal
 - **Prioridade:** o título, em mono e peso 600, com ao menos 12 letras em 320px; depois Encerrar e o menu "…". As demais ações entram conforme a largura do cabeçalho, primeiro só com o ícone e, a partir de 960px, com texto.
 - **Estado sem deslocar:** a contagem de quem espera fica sobre o ícone, e o aviso de perfil novo toma o lugar da seta do título.

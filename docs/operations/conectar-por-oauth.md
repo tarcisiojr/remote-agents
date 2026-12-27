@@ -15,7 +15,7 @@ Quem administra faz isso uma vez por servidor, em **Configurações → Acesso �
 1. No GitLab, crie a aplicação. Para um grupo, em **Settings → Applications** dele; para a instância inteira, em **Admin → Applications**.
 2. Em **Redirect URI**, cole o **Retorno**. Deixe **Confidential** ligado.
 3. Marque os escopos `api` e `write_repository`, e mais nenhum.
-4. Na plataforma, escolha **Cadastrar aplicação** e informe o **Application ID** e o **Secret**. O campo do endereço mostra o servidor que esta instalação usa; se for outro, informe-o. Ele não muda depois.
+4. Na plataforma, escolha **Nova aplicação** e informe o **Application ID** e o **Secret**. O campo do endereço mostra o servidor que esta instalação usa; se for outro, informe-o. Ele não muda depois.
 
 | Escopo | Para quê | O token pessoal pede? |
 |---|---|---|

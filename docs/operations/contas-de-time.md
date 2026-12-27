@@ -6,7 +6,7 @@ Uma conta de time é um robô do GitLab ou do GitHub que os membros usam nas san
 
 ## Ligar
 
-As contas de time nascem desligadas. Quem administra a plataforma as liga em **Configurações → Times → Organização**, em **Os times podem ter contas de código**. Cada time pode recusar, em **O time usa contas de código próprias**, mas não ligar contra a organização.
+As contas de time nascem desligadas. Quem administra a plataforma as liga em **Configurações → Times → Organização**, em **Os times podem ter contas de código**, e escolhe **Salvar**. Cada time pode recusar, em **O time usa contas de código próprias**, mas não ligar contra a organização.
 
 **Uma conta de time pode alcançar todos os repositórios** é outra opção, também desligada. Sem ela, toda conta de time tem uma lista. Se você a desligar depois, as contas que estavam em "todos" param até alguém escolher os repositórios.
 

@@ -12,7 +12,8 @@ a versão dela em `GET /api/v1/openapi.json`.
 ## Antes de começar
 
 1. Os tokens nascem **desligados**. Um administrador os liga em **Configurações →
-   Acesso → Tokens de API** e escolhe a validade máxima (90 dias, até 365).
+   Acesso → Tokens de API** e escolhe a validade máxima (90 dias, até 365);
+   depois, **Salvar**.
 2. Em **Configurações → Tokens de API**, crie um com nome, validade (30 dias, se
    você não mudar) e o que ele pode fazer. O valor começa com `rat_` e aparece
    **uma vez**.

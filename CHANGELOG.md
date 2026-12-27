@@ -4,6 +4,12 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+### Mudado
+
+- **Configurações com um padrão só.** Em todas as seções, cada opção é uma linha com o controle à direita, as ações de um item ficam à direita e o botão de criar fica no cabeçalho do bloco. "Salvar" muda o que existe, e "Criar" faz o novo: **Cadastrar aplicação**, em Acesso, virou **Nova aplicação**, por exemplo.
+- **As regras da organização e dos times, as de um perfil de time, as dos tokens de API e as dos webhooks agora são um rascunho.** Antes, algumas valiam no clique. Uma barra com **Salvar** e **Descartar mudanças** aparece quando algo muda e acompanha a rolagem. Um interruptor sozinho continua valendo na hora, agora com aviso.
+- **Desligar os avisos fora da plataforma pede confirmação**, porque o endereço do webhook é apagado.
+
 ## [0.14.0] - 2026-12-27
 
 Login dos agentes em armazenamento de rede, para a mesma pessoa ter sandboxes em vários nós, e a Nova sessão só com os agentes que a sandbox tem. Não há migração do banco.

@@ -6,7 +6,7 @@ Um webhook avisa um programa seu quando algo acontece na plataforma: uma tarefa 
 
 ## Criar um
 
-1. Eles nascem **desligados**. Um administrador os liga em **Configurações → Webhooks** e, se quiser, limita os destinos a uma lista.
+1. Eles nascem **desligados**. Um administrador os liga em **Configurações → Webhooks** e, se quiser, limita os destinos a uma lista; depois, **Salvar**.
 2. Na mesma tela, crie um com nome, endereço, de quem são os eventos e quais interessam.
 3. Copie o segredo, que começa com `whsec_`. Ele aparece **uma vez**; guarde-o onde o seu programa guarda segredos.
 4. Use **Enviar teste** e veja o resultado no histórico.
