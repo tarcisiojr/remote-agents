@@ -8,10 +8,11 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 - **Política de segurança** ([SECURITY.md](SECURITY.md)): como relatar uma falha em particular, pelo aviso privado do GitHub, as versões atendidas e o escopo.
 - **Análise estática de segurança (gosec)** no CI, com cobertura total do control plane — a fronteira entre pessoas e times.
-- **HSTS** na interface web.
+- **HSTS** na interface web: quem já a abriu por HTTPS não volta ao HTTP nesse endereço. Vale por um ano e não alcança os subdomínios.
 
 ### Mudado
 
+- **Documentação em dia**: os READMEs trazem os recursos atuais, e o índice traz todas as decisões de arquitetura.
 - **A limpeza de runas invisíveis** dos textos de fora passou a ter um só lugar no código. Nada muda para quem usa.
 
 ### Corrigido

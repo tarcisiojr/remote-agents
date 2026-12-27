@@ -7,20 +7,27 @@
 
 [English](README.md) · **Português (Brasil)**
 
-Rode agentes de código em ambientes remotos isolados e opere-os pelo navegador. O Remote Agents é uma plataforma para instalar na própria infraestrutura, começando pelo Claude Code CLI, para equipes que querem trabalhar com agentes sem um ambiente de desenvolvimento na máquina de cada pessoa.
+Rode agentes de código em ambientes remotos isolados e opere-os pelo navegador. O Remote Agents é uma plataforma para instalar na própria infraestrutura, com o Claude Code, o OpenCode e os agentes que você cadastrar, para equipes que querem trabalhar com agentes sem um ambiente de desenvolvimento na máquina de cada pessoa.
 
-> **Status:** o MVP funciona no ambiente local, com parte da fase seguinte (agentes autônomos e temas). **Ainda não está pronto para produção**: veja [o que falta](docs/architecture/09-roadmap.md#situação-atual).
+> **Status:** a plataforma roda no ambiente local, com Docker Compose, e no Kubernetes, pelo chart Helm, testada em clusters descartáveis e numa VM de um nó só. **Ainda não está pronto para produção**: veja [o que falta](docs/architecture/09-roadmap.md#situação-atual).
 
 [Recursos](#recursos) · [Como funciona](#como-funciona) · [Começando](#começando) · [Segurança](#segurança) · [Como contribuir](#como-contribuir) · [Documentação](#documentação) · [Licença](#licença)
 
 ## Recursos
 
-- **Sandboxes sob demanda.** Crie, suspenda, retome e apague ambientes a partir de blueprints. O workspace é persistente, e cada usuário faz login no Claude Code uma única vez.
+- **Sandboxes sob demanda.** Crie, suspenda, retome e apague ambientes a partir de blueprints. O workspace é persistente, e cada usuário faz login em cada agente uma única vez.
 - **Blueprints salvos.** O workspace de uma sandbox pronta vira ponto de partida para a equipe, sem credenciais.
 - **Várias sessões por sandbox.** Visão geral de status com preview, terminal completo, anexos (colar, arrastar ou botão) e atalhos de teclado. Fechar o navegador não interrompe o agente.
 - **GitLab e GitHub**, inclusive instalações próprias. O agente clona, faz push e abre MR ou PR em rascunho com a conta do usuário, sem o token entrar na sandbox.
 - **Agentes autônomos.** Ponha uma label na issue, e um agente a implementa e abre o MR. Comentários na issue ou no MR continuam o trabalho. Grafana, Datadog e qualquer ferramenta com webhook também podem iniciar tarefas.
-- **Login flexível.** SSO (OIDC), e-mail e senha, Google ou outros provedores, configurados pelo administrador, com papéis `admin` e `dev`.
+- **Revisão de código e tarefas divididas.** Um agente revisa MRs e PRs sem poder publicar código. Uma tarefa grande pode ser dividida entre vários agentes, e uma etapa final junta as partes.
+- **Edite você também.** Abra a sandbox num editor no navegador ou, por SSH, no editor da sua máquina. Os dois vêm desligados.
+- **Compartilhe uma sessão.** Outras pessoas acompanham ao vivo, sugerem um texto ou, se a organização deixar, assumem o controle por alguns minutos. Também dá para conversar com o agente pelo Slack ou pelo Google Chat.
+- **Instruções e ferramentas em comum.** Perfis, skills, playbooks e servidores MCP da organização, do time e de cada pessoa. As credenciais dos servidores MCP não entram na sandbox.
+- **Times, políticas e orçamento.** Regras de segurança que o time só pode restringir, uso e custo estimado, orçamento mensal e auditoria que pode ser exportada.
+- **Login flexível.** SSO (OIDC), e-mail e senha com segundo fator, Google ou outros provedores, com contas e grupos gerenciados por SCIM.
+- **Preview das portas.** Abra no navegador a aplicação que o agente subiu na sandbox, num endereço próprio por sandbox e porta. Várias pessoas podem rodar o mesmo projeto sem conflito de portas.
+- **Sandbox do tamanho certo.** O agente sabe a memória, os processadores, o disco e se há Docker, compara com o `devcontainer.json` do repositório e, se precisar, muda sozinho para uma sandbox maior, levando o workspace e a conversa.
 - **Temas da empresa.** Instaláveis em tempo de execução, com contraste AA verificado.
 
 ## Como funciona
@@ -40,7 +47,7 @@ flowchart LR
 
     subgraph sandbox[Sandbox]
         agentd[agentd]
-        agent[Claude Code no tmux]
+        agent[Agente no tmux]
     end
 
     browser <-->|interface, terminal| cp
@@ -106,7 +113,7 @@ Agentes leem conteúdo não confiável e executam comandos. Por isso, a platafor
 - **Segredos:** ficam no OpenBao. Os tokens de git não entram na sandbox, mas as variáveis de ambiente que você define ficam visíveis nela.
 - **Revisão e auditoria:** os agentes abrem MRs em rascunho, e a plataforma registra as ações relevantes.
 
-Alguns riscos continuam em aberto, como a saída de dados por domínios liberados que aceitam envio. O [documento de segurança](docs/architecture/04-seguranca.md) descreve o modelo de ameaças, os controles e os limites conhecidos.
+Alguns riscos continuam em aberto, como a saída de dados por domínios liberados que aceitam envio. O [documento de segurança](docs/architecture/04-seguranca.md) descreve o modelo de ameaças, os controles e os limites conhecidos. Para relatar uma vulnerabilidade, siga a [política de segurança](SECURITY.md); não abra uma issue pública.
 
 ## Como contribuir
 
@@ -119,8 +126,9 @@ Issues e pull requests são bem-vindos. Para mudanças maiores, abra antes uma i
    | Comando | O que verifica |
    |---|---|
    | `make go-check` | Formatação, vet, testes do Go com o race detector e o mínimo de 95% de cobertura (requer Go, na versão do [`go.mod`](go.mod), e um compilador C) |
+   | `make go-sast` | Análise estática de segurança do control plane, com o gosec (requer Go) |
    | `make web-check` | Lint, tipos, testes com cobertura e build do frontend |
-   | `make check` | Os dois anteriores |
+   | `make check` | O `go-check` e o `web-check` |
    | `make e2e` | A plataforma de ponta a ponta, numa cópia descartável e com um navegador de verdade (requer Docker, Go, Node.js 22.18+ e pnpm) |
    | `make backup-check` | Backup de uma plataforma descartável restaurado em outra, e os casos de falha (requer o mesmo que o `make e2e`) |
    | `make kube-check` | O chart Helm, num cluster kind descartável |
@@ -159,7 +167,7 @@ Os documentos de arquitetura descrevem o desenho-alvo; o roadmap mostra o que j�
 
 - [Visão geral e glossário](docs/architecture/01-visao-geral.md)
 - [Componentes](docs/architecture/02-componentes.md) e [fluxos](docs/architecture/03-fluxos.md)
-- [Segurança](docs/architecture/04-seguranca.md)
+- [Segurança](docs/architecture/04-seguranca.md) e [política de segurança](SECURITY.md)
 - [Blueprints](docs/architecture/06-blueprints.md)
 - [Implantação](docs/architecture/08-implantacao.md)
 - [Versões: instalar, conferir, atualizar](docs/operations/versoes.md) e [changelog](CHANGELOG.md)

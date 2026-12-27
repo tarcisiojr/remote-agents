@@ -163,6 +163,7 @@ O que saber antes de usar:
 - Desinstalar mantém o namespace das sandboxes, com os workspaces. Apague-o à mão se for o caso.
 - O proxy de saída não alcança IPs internos. Para um GitLab ou GitHub Enterprise na rede da empresa, inclua o domínio em `egress.allow` e o IP em `egress.allowedCIDRs`, que vale para a NetworkPolicy e para o [próprio proxy](../operations/rede.md#destinos-na-rede-interna).
 - O ingress precisa aceitar WebSocket de longa duração e uploads de 30 MB.
+- **O endereço da interface precisa continuar em HTTPS:** ela envia HSTS, e quem já a abriu não consegue mais usar HTTP nesse endereço por um ano, nem ignorar um certificado inválido. Os subdomínios não são afetados. Um proxy seu na frente pode trocar o cabeçalho `Strict-Transport-Security`.
 
 ## Por que dois clusters
 

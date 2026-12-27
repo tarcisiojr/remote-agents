@@ -48,7 +48,7 @@ Uma plataforma web, rodando na rede interna da empresa, que:
 | RF-09 | Injeção de contexto da plataforma (instruções, MCP, políticas) no client |
 | RF-10 | Instalação de temas visuais pela administração |
 | RF-11 | Workspace persistente entre sessões |
-| RF-12 | (Futuro) Acesso ao workspace pela IDE local via túnel autenticado |
+| RF-12 | Edição do código no navegador e no editor da máquina da pessoa, por túnel autenticado |
 
 ### Não funcionais
 

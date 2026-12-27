@@ -1,6 +1,6 @@
 # 0004 — Credenciais de curta duração e licença do próprio usuário
 
-- **Status:** Proposto
+- **Status:** Aceito; o token de git já fica fora da sandbox, e quem acrescenta a credencial é a plataforma
 - **Data:** 2026-12-19
 
 ## Contexto

@@ -78,16 +78,20 @@ Plataforma para provisionar ambientes remotos (VMs e pods) e operar **clients de
 
 | ADR | Decisão | Status |
 |---|---|---|
-| [0001](adr/0001-construir-produto-sobre-primitivas.md) | Construir o produto sobre primitivas prontas, não sobre uma plataforma pronta | Proposto |
-| [0002](adr/0002-agentd-com-conexao-de-saida.md) | `agentd` na sandbox com conexão apenas de saída via Relay | Proposto |
-| [0003](adr/0003-isolamento-de-execucao.md) | Isolamento com Kata (Linux), KubeVirt (Windows) e Orchard (macOS) | Proposto |
-| [0004](adr/0004-credenciais-e-licencas.md) | Credenciais de curta duração e licença do próprio usuário | Proposto |
-| [0005](adr/0005-stack-go-e-react.md) | Go no backend e no `agentd`, React + TypeScript no frontend | Proposto |
+| [0001](adr/0001-construir-produto-sobre-primitivas.md) | Construir o produto sobre primitivas prontas, não sobre uma plataforma pronta | Aceito |
+| [0002](adr/0002-agentd-com-conexao-de-saida.md) | `agentd` na sandbox com conexão apenas de saída via Relay | Aceito |
+| [0003](adr/0003-isolamento-de-execucao.md) | Isolamento com Kata (Linux), KubeVirt (Windows) e Orchard (macOS) | Aceito, só no Linux |
+| [0004](adr/0004-credenciais-e-licencas.md) | Credenciais de curta duração e licença do próprio usuário | Aceito |
+| [0005](adr/0005-stack-go-e-react.md) | Go no backend e no `agentd`, React + TypeScript no frontend | Aceito |
 | [0006](adr/0006-frontend-shadcn-ui.md) | shadcn/ui (Base UI + Tailwind v4) e validação com impeccable | Aceito |
 | [0007](adr/0007-temas-como-dados.md) | Temas instaláveis em tempo de execução, apenas como dados | Aceito |
 | [0008](adr/0008-docker-dentro-da-microvm.md) | Docker da sandbox dentro da microVM dela | Aceito |
-| [0009](adr/0009-registry-do-cluster-para-blueprints.md) | Registry do cluster para as imagens dos blueprints, construídas num pod descartável na microVM |
-| [0010](adr/0010-preview-de-portas-da-sandbox.md) | Preview das portas da sandbox: um endereço por sandbox e porta, pelo Relay, só para o dono |
+| [0009](adr/0009-registry-do-cluster-para-blueprints.md) | Registry do cluster para as imagens dos blueprints, construídas num pod descartável na microVM | Aceito |
+| [0010](adr/0010-preview-de-portas-da-sandbox.md) | Preview das portas da sandbox: um endereço por sandbox e porta, pelo Relay, só para o dono | Aceito |
+| [0011](adr/0011-times-e-autorizacao-central.md) | Times e autorização num ponto só: papéis da organização e do time, e a posse conferida em toda rota | Aceito |
+| [0012](adr/0012-varias-contas-de-codigo.md) | Várias contas de código por pessoa, e a plataforma escolhe a do repositório | Aceito |
+| [0013](adr/0013-tokens-de-api-pessoais.md) | Tokens de API pessoais, negados por padrão: só as rotas que os aceitam, com escopo e validade | Aceito |
+| [0014](adr/0014-economia-de-recursos.md) | Economia de recursos por política, com aviso antes de apagar | Aceito |
 | [0015](adr/0015-webhooks-de-saida.md) | Webhooks de saída: fila no banco, assinatura no Standard Webhooks e destino conferido na conexão | Aceito |
 | [0016](adr/0016-perfis-e-skills.md) | Perfis e skills em três níveis, entregues pela plataforma em pastas só dela | Aceito |
 | [0017](adr/0017-repositorios-permitidos.md) | Repositórios permitidos em três listas, da organização, do time e da conta, com uma decisão só | Aceito |
@@ -112,6 +116,7 @@ Plataforma para provisionar ambientes remotos (VMs e pods) e operar **clients de
 | [0036](adr/0036-navegador-da-sandbox.md) | Navegador sem tela na sandbox, conduzido pelo agente: opcional, só pelo proxy, com prints só do dono | Aceito |
 | [0037](adr/0037-rede-por-time.md) | Rede por time: o destino segue a sandbox, e o nome completo se pede pela recusa | Aceito |
 | [0038](adr/0038-auditoria-para-fora.md) | A auditoria sai por arquivo e pelos webhooks, no mesmo formato, e os registros ganham prazo; sem encadeamento por hash | Aceito |
+| [0039](adr/0039-variaveis-por-time-e-repositorio.md) | Variáveis por time e por repositório, buscadas a cada partida | Aceito |
 | [0040](adr/0040-correcao-do-ci.md) | O agente corrige o CI do próprio MR, com tentativas contadas, e o pipeline é conferido por fora | Aceito |
 | [0041](adr/0041-politica-por-arquivo.md) | Perfis de segurança e política por arquivo: comparar antes, aplicar tudo ou nada, e só o que muda | Aceito |
 | [0042](adr/0042-mudancas-e-anexos-no-convite.md) | Mudanças e anexos numa sessão compartilhada: uma permissão para cada, só leitura, e o corte interrompe o que já começou | Aceito |
@@ -121,6 +126,7 @@ Plataforma para provisionar ambientes remotos (VMs e pods) e operar **clients de
 | [0046](adr/0046-tarefas-em-espera.md) | Quem espera na fila é conferido na hora de começar, e a vaga alterna entre os gatilhos | Aceito |
 | [0047](adr/0047-print-no-mr.md) | O print no MR: o dono vê antes, e o agente só com o gatilho e a regra ligados; no GitHub ainda não dá | Aceito |
 | [0048](adr/0048-playbooks.md) | Playbooks: pedidos prontos nos perfis, texto final conferido antes de enviar e versão fixa na automação | Aceito |
+| [0049](adr/0049-variaveis-da-pessoa-nas-tarefas.md) | Variáveis da pessoa nas tarefas de issues e agendamentos: só as que o dono escolher | Aceito |
 | [0050](adr/0050-preview-no-convite.md) | Preview numa sessão compartilhada: um endereço por pessoa e porta, com corte na hora, e cookies que um vizinho não planta | Aceito |
 | [0051](adr/0051-servidores-mcp-pela-plataforma.md) | Servidores MCP do cadastro, atendidos pela plataforma: a credencial fora da sandbox e tudo conferido a cada pedido | Aceito |
 | [0052](adr/0052-robo-por-github-app.md) | O GitHub App instalado como robô do time: um token por repositório e operação, e a prova de quem administra | Aceito |
@@ -139,5 +145,6 @@ Plataforma para provisionar ambientes remotos (VMs e pods) e operar **clients de
 | [0065](adr/0065-editor-na-maquina-da-pessoa.md) | Editor na máquina da pessoa por SSH, sem porta na sandbox: código de uso único, acesso que acaba com o login e desligado de fábrica | Aceito |
 | [0066](adr/0066-tarefas-divididas.md) | Tarefa dividida entre agentes: a pessoa confirma, cada parte tem sandbox e branch, e uma etapa final junta tudo num MR | Aceito |
 | [0067](adr/0067-conta-do-login-dos-agentes.md) | Conferir a conta do login do agente antes de cada sandbox ligar, e perguntar à pessoa se mudou | Aceito |
+| [0068](adr/0068-editor-no-navegador.md) | Editor de código no navegador, num ambiente à parte da sandbox, sem terminal, login nem segredo | Aceito |
 
 Modelo de ADR: [adr/template.md](adr/template.md).

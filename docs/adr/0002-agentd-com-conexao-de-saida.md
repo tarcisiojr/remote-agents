@@ -1,6 +1,6 @@
 # 0002 — `agentd` com conexão apenas de saída via Relay
 
-- **Status:** Proposto
+- **Status:** Aceito; o [ADR 0020](0020-acesso-do-agentd.md) define a identidade da sandbox. Só há `agentd` para Linux
 - **Data:** 2026-12-19
 
 ## Contexto

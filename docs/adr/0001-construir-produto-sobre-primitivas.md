@@ -1,6 +1,6 @@
 # 0001 — Construir o produto sobre primitivas prontas
 
-- **Status:** Proposto
+- **Status:** Aceito. NATS, Harbor, KubeVirt e Orchard ainda não são usados: veja o [que já existe](../architecture/02-componentes.md)
 - **Data:** 2026-12-19
 
 ## Contexto

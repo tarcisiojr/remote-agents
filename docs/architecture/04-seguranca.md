@@ -181,6 +181,7 @@ Detalhes no [ADR 0026](../adr/0026-verificacao-e-assinatura-das-imagens.md) e no
   - De um provedor, a plataforma pode exigir a prova no ID token (`acr` ou `amr`).
   - **Limites:** ele não protege de uma página falsa que repasse o código na hora, e, no primeiro login depois da exigência, quem o liga prova só a senha.
 - **Cada pessoa vê onde está conectada e sai de lá**, e a administração encerra os logins de alguém sem ver quais eram. Do dispositivo fica só o nome do navegador e do sistema. Quem sai de todos sai também do SSO, no navegador em que está. **Limite:** encerrar um login à distância não encerra a sessão no provedor.
+- **A interface manda o navegador usar só HTTPS** (HSTS), por um ano a partir da última visita. Vale só para o endereço dela, e não para os subdomínios. O navegador ignora o cabeçalho em HTTP.
 - Papéis da organização e dos times, decididos num lugar só: ver [Papéis e times](#papéis-e-times).
 - Acesso via ZTNA / reverse proxy autenticado, não por VPN aberta.
 - `agentd` conecta ao Relay por TLS e confia só na CA informada pelo control plane (`AGENTD_RELAY_CA`). O Relay reconhece cada sandbox pelo token dela: ver [Acesso das sandboxes](#acesso-das-sandboxes). Não há certificado de cliente por sandbox (mTLS); fica para depois, se a empresa exigir.

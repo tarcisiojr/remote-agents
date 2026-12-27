@@ -1,6 +1,6 @@
 # 0003 — Isolamento de execução por SO
 
-- **Status:** Proposto
+- **Status:** Aceito; implementado só no Linux, com Kata. Windows e macOS são planejados
 - **Data:** 2026-12-19
 
 ## Contexto

@@ -1,6 +1,6 @@
 # 0005 — Go no backend e no `agentd`, React + TypeScript no frontend
 
-- **Status:** Proposto
+- **Status:** Aceito
 - **Data:** 2026-12-19
 
 ## Contexto

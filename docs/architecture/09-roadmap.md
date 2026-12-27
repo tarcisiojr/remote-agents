@@ -41,6 +41,7 @@ A plataforma completa roda no ambiente local com Docker Compose e, pelo chart He
 | Servidores MCP | ✅ Servidores remotos por HTTPS da organização, do time e da pessoa, atendidos pela plataforma, que não entrega a credencial à sandbox. Com teste, ferramentas permitidas, opção para as tarefas sem ninguém por perto e auditoria do uso. Com credencial fixa ou com o login de cada pessoa por OAuth, renovado e revogado pela plataforma ([guia](../operations/servidores-mcp.md), ADRs [0051](../adr/0051-servidores-mcp-pela-plataforma.md) e [0061](../adr/0061-login-de-cada-pessoa-nos-servidores-mcp.md)). Testado com servidores simulados | Testar com servidores e provedores de login reais |
 | Alertas | ✅ A sessão avisa quando pede permissão, pergunta, falha ou termina; testado com o Claude Code 2.1.352 e um modelo simulado. Com a plataforma fechada, o aviso vai para o espaço do Google Chat da pessoa (link da sessão, MR ou PR aberto, tarefa autônoma que falhou). Pelo Slack ou pelo Google Chat, a pessoa também responde ao agente num fio da mensagem direta, se a organização permitir; testado com serviços simulados ([guia](../operations/conversa-pelo-chat.md), [ADR 0060](../adr/0060-conversa-pelo-chat.md)) | Slack e Google Chat de verdade; Teams |
 | Temas | ✅ Cores, cantos e nome do produto | Logo, favicon e fontes no pacote; tema por time |
+| Verificação do código | ✅ Análise estática do control plane (gosec) no CI, varredura das dependências e das imagens a cada versão e toda semana, e [política para relatar falhas](../../SECURITY.md) | Teste de invasão e auditoria por gente de fora |
 | Auditoria | 🟡 Registro e consulta na interface; exportação em CSV e JSON Lines, entrega contínua pelos webhooks da organização e prazo para auditoria, tarefas, revisões e registros de execução ([guia](../operations/auditoria.md), [ADR 0038](../adr/0038-auditoria-para-fora.md)) | Validar com um SIEM de verdade |
 | Painel de uso | ✅ Pessoas ativas, sessões, tarefas, tempo ligada e recursos reservados, por pessoa, time e organização, em totais que não dizem de quem é o uso, com CSV e API ([guia](../operations/uso.md), ADR 0024). Com um preço da organização, o custo estimado do que foi reservado, também por sandbox ([guia](../operations/orcamento.md), ADR 0028) | Conferir os números com o piloto |
 | Quotas | 🟡 Limite de sandboxes por usuário (`CP_MAX_SANDBOXES_PER_USER`, padrão 5) e CPU, memória e disco por blueprint ou por tamanho do catálogo; limite de ligadas ao mesmo tempo por pessoa; limite de ligadas por time e orçamento mensal, que avisa em 80% e 100% e, se a organização quiser, impede novas sandboxes sem desligar nada ([guia](../operations/orcamento.md), [ADR 0033](../adr/0033-quota-e-bloqueio-por-time.md)) | Disco no Docker local |
@@ -150,7 +151,7 @@ Objetivo explícito do produto: além do uso interativo, os agentes trabalham de
 - ✅ Segundo adaptador de client (valida a abstração): OpenCode com Platform MCP e instruções; agente escolhido na sessão entre os homologados pelo administrador, com os destinos de cada um na allowlist. Pergunta e pedido de variável viram alerta pelas chamadas ao Platform MCP, em qualquer agente. O administrador cadastra agentes novos, inclusive launchers "baseados em" um agente conhecido. Cada agente cadastrado é instalado numa imagem própria, montada só para leitura nas sandboxes novas. Um client com login próprio tem uma entrada de login na Nova sessão e uma pasta de estado que vale em todas as sandboxes da pessoa. Dois agentes com o mesmo comando convivem, cada um com a sua instalação e o seu login, e um cadastro pode ser duplicado. Gatilhos e tarefas agendadas escolhem o agente que executa as tarefas; o Claude Code e os launchers dele retomam a conversa pelo id, e os demais recomeçam com o contexto da tarefa. O agente também escolhe o agente das sessões que abre pelo Platform MCP. O control plane e o `agentd` perguntam ao adaptador de cada agente (`internal/adapter`) em vez de conferir se é o Claude Code. O Claude Code e o OpenCode também saíram da imagem base: cada um vem numa imagem própria, montada como a dos cadastrados.
 - ✅ Contexto em camadas: instruções e skills da organização, do time e da pessoa, além das do repositório e da tarefa.
 - `KubeVirtProvider` e blueprints Windows.
-- IDE no navegador.
+- ✅ Editor no navegador ([ADR 0068](../adr/0068-editor-no-navegador.md)).
 - ✅ Preview das portas (adiantado: ADR 0010).
 
 ### Fase 4 — Canais de interação (chat)
@@ -161,8 +162,9 @@ Objetivo explícito do produto: além do uso interativo, os agentes trabalham de
 ### Fase 5 — macOS e escala
 
 - `OrchardProvider` e blueprints macOS.
-- Túnel para IDE local.
-- Quotas, relatórios de custo, alta disponibilidade.
+- ✅ Editor da máquina da pessoa, por SSH ([ADR 0065](../adr/0065-editor-na-maquina-da-pessoa.md)).
+- ✅ Quotas e custo estimado, com orçamento por time (ADRs [0028](../adr/0028-custo-do-recurso-reservado.md) e [0033](../adr/0033-quota-e-bloqueio-por-time.md)).
+- ✅ Réplica de reserva do control plane e do Relay (ADRs [0058](../adr/0058-reserva-do-control-plane.md) e [0062](../adr/0062-reserva-do-relay.md)). Falta mais de uma réplica atendendo ao mesmo tempo.
 - Avaliar licença global (se fizer sentido).
 
 ## Spikes pendentes 🔬
