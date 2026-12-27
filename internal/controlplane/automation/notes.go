@@ -96,6 +96,7 @@ func NoteText(t cp.Trigger, body string) (string, error) {
 	if authorship.ByAgent(body) {
 		return "", ErrAgentNote
 	}
+	body = strings.TrimSpace(cp.StripHidden(body))
 	mention := t.Mention
 	if mention == "" {
 		mention = AgentCommandPrefix

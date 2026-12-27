@@ -1,10 +1,12 @@
 package automation
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	cp "remote-agents/internal/controlplane"
+	"remote-agents/internal/controlplane/scm"
 	"remote-agents/internal/controlplane/toolhook"
 )
 
@@ -53,9 +55,25 @@ func TestIssuePromptRemoveRunaInvisivel(t *testing.T) {
 	}
 }
 
-func TestStripHidden(t *testing.T) {
-	got := cp.StripHidden("a\u200b\u200c\ufeffb")
-	if got != "ab" {
-		t.Fatalf("StripHidden não removeu as invisíveis: %q", got)
+// O comentário também: a runa não chega ao agente nem esconde a menção que o chama.
+func TestNoteTextRemoveRunaInvisivel(t *testing.T) {
+	trigger := cp.Trigger{Listen: cp.ListenMention, Mention: "@agente"}
+	text, err := NoteText(trigger, "\u200b@agente faça\u200b\u202e isto\nção")
+	if err != nil || text != "faça isto\nção" {
+		t.Fatalf("texto do comentário: %q %v", text, err)
+	}
+	if _, err := NoteText(cp.Trigger{}, "\u200b\u200c"); !errors.Is(err, ErrNoteIgnored) {
+		t.Errorf("comentário só com runas invisíveis devia contar como vazio: %v", err)
+	}
+}
+
+// E a issue editada enquanto a tarefa espera na fila.
+func TestChangedIssueRemoveRunaInvisivel(t *testing.T) {
+	out := changedIssue(cp.Trigger{}, scm.Issue{Title: "Corrige\u200b login", Body: "faça\u202e isto"}, "")
+	if strings.ContainsAny(out, "\u200b\u202e") {
+		t.Fatalf("a issue mudada ainda traz runa invisível:\n%q", out)
+	}
+	if !strings.Contains(out, "Corrige login") || !strings.Contains(out, "faça isto") {
+		t.Errorf("título ou texto não apareceram limpos:\n%q", out)
 	}
 }

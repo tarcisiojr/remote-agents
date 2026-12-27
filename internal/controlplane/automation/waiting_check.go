@@ -203,9 +203,9 @@ func changedIssue(t cp.Trigger, issue scm.Issue, pending string) string {
 		above += ", também em dados_de_terceiros"
 	}
 	news := func(limit int) string {
-		body := truncated(strings.TrimSpace(issue.Body), limit, "[descrição truncada; leia a issue completa com get_ticket]")
+		body := truncated(strings.TrimSpace(cp.StripHidden(issue.Body)), limit, "[descrição truncada; leia a issue completa com get_ticket]")
 		return "\n\nA issue mudou enquanto esta tarefa esperava na fila. O título e o texto de agora, que valem no lugar " + above + ":\n\n" +
-			outsiderText(strings.TrimSpace(issue.Title+"\n\n"+body))
+			outsiderText(strings.TrimSpace(cp.StripHidden(issue.Title)+"\n\n"+body))
 	}
 	text := news(maxDescription / 2)
 	if over := len(shell.Message(pending+text)) - maxPrompt; over > 0 {

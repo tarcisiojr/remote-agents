@@ -76,7 +76,7 @@ func (a *Service) notePrompt(t cp.Trigger, in NoteInput, task cp.Task, text stri
 		where = fmt.Sprintf("na issue #%d", in.IssueIID)
 	}
 	if in.Location != "" {
-		where += ", sobre " + in.Location
+		where += ", sobre " + cp.StripHidden(in.Location)
 	}
 	end := "Termine com um resumo do que fez."
 	if task.IssueIID > 0 {
