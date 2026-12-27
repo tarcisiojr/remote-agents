@@ -52,7 +52,7 @@ it("cadastra a aplicação com o endereço de retorno à mão", async () => {
   const form = within(screen.getByRole("form", { name: "Nova aplicação" }))
   expect(form.getByText(callbackUrl)).toBeInTheDocument()
   expect(form.queryByLabelText(/Nome do App/)).toBeNull()
-  expect(form.getByRole("button", { name: /^(Salvar|Criar aplicação)$/ })).toBeDisabled()
+  expect(form.getByRole("button", { name: "Criar aplicação" })).toBeDisabled()
   await userEvent.type(form.getByLabelText("Endereço"), "https://git.example.com")
   await userEvent.type(form.getByLabelText("Application ID"), " id-1 ")
   await userEvent.type(form.getByLabelText("Secret"), "s3gredo{Enter}")
@@ -82,7 +82,7 @@ it("troca só o que mudou, sem reenviar o segredo", async () => {
   renderWithQuery(<CodeAppsBlock />)
   await userEvent.click(await screen.findByRole("button", { name: "Editar a aplicação do GitHub em github.com" }))
   expect(screen.queryByLabelText("Endereço")).toBeNull()
-  expect(screen.getByRole("button", { name: /^(Salvar|Criar aplicação)$/ })).toBeDisabled()
+  expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled()
   const slug = screen.getByLabelText(/Nome do App/)
   await userEvent.clear(slug)
   await userEvent.type(slug, "acme-novo{Enter}")
@@ -126,9 +126,9 @@ it("sem saber o servidor da instalação, só salva com o endereço digitado", a
   await userEvent.click(await screen.findByRole("button", { name: "Nova aplicação" }))
   await userEvent.type(screen.getByLabelText("Application ID"), "id-1")
   await userEvent.type(screen.getByLabelText("Secret"), "s3gredo")
-  expect(screen.getByRole("button", { name: /^(Salvar|Criar aplicação)$/ })).toBeDisabled()
+  expect(screen.getByRole("button", { name: "Criar aplicação" })).toBeDisabled()
   await userEvent.type(screen.getByLabelText("Endereço"), "https://git.example.com")
-  expect(screen.getByRole("button", { name: /^(Salvar|Criar aplicação)$/ })).toBeEnabled()
+  expect(screen.getByRole("button", { name: "Criar aplicação" })).toBeEnabled()
 })
 
 it("com a chave privada, os times usam o App, e o nome dele vem do GitHub", async () => {
@@ -136,7 +136,7 @@ it("com a chave privada, os times usam o App, e o nome dele vem do GitHub", asyn
   await userEvent.click(await screen.findByRole("button", { name: /^Editar a aplicação/ }))
   await userEvent.type(screen.getByLabelText("Chave privada (opcional)"), "PEM")
   expect(screen.queryByLabelText(/Nome do App/)).toBeNull()
-  await userEvent.click(screen.getByRole("button", { name: /^(Salvar|Criar aplicação)$/ }))
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   await waitFor(() => expect(api.updateCodeApp).toHaveBeenCalledWith("app-gh", { privateKey: "PEM" }))
 })
 

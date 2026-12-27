@@ -102,7 +102,7 @@ beforeEach(() => {
 
 const openRow = async () =>
   userEvent.click(await screen.findByRole("button", { name: /^Corrigir um defeito.*usado 3 vezes/ }))
-const save = () => userEvent.click(screen.getByRole("button", { name: /^(Salvar|Criar playbook)$/ }))
+const save = (button: "Salvar" | "Criar playbook") => userEvent.click(screen.getByRole("button", { name: button }))
 
 it("explica a diferença e cria um playbook com os campos que o texto cita", async () => {
   api.getProfile.mockResolvedValue(profile({ playbooks: [] }))
@@ -114,7 +114,7 @@ it("explica a diferença e cria um playbook com os campos que o texto cita", asy
   const text = screen.getByLabelText("Pedido")
   await userEvent.type(text, "Porte {{{{alvo}} em {{{{Modo}}")
   expect(screen.getByText(/Mude o nome {{Modo}}/)).toBeVisible()
-  expect(screen.getByRole("button", { name: /^(Salvar|Criar playbook)$/ })).toBeDisabled()
+  expect(screen.getByRole("button", { name: "Criar playbook" })).toBeDisabled()
   await userEvent.clear(text)
   await userEvent.type(text, "Porte {{{{alvo}} em {{{{modo}}")
   const [first, second] = within(screen.getByRole("group", { name: "Campos a preencher" })).getAllByRole("listitem")
@@ -129,7 +129,7 @@ it("explica a diferença e cria um playbook com os campos que o texto cita", asy
   await userEvent.click(within(first).getByRole("checkbox", { name: "Obrigatório" }))
   await userEvent.click(screen.getByLabelText("Blueprint"))
   await userEvent.click(await screen.findByRole("option", { name: "Go" }))
-  await save()
+  await save("Criar playbook")
   expect(api.createPlaybook).toHaveBeenCalledWith("me", {
     name: "Portar",
     description: "",
@@ -161,7 +161,7 @@ it("só traz um exemplo se a pessoa quiser, e não grava antes de ela conferir",
   expect(api.createPlaybook).not.toHaveBeenCalled()
   // O que o servidor recusa, como uma credencial no texto, aparece junto do botão.
   api.createPlaybook.mockRejectedValue(new Error("o playbook parece conter uma credencial"))
-  await save()
+  await save("Criar playbook")
   expect(await screen.findByText("o playbook parece conter uma credencial")).toBeVisible()
   expect(screen.getByLabelText("Pedido")).toHaveValue(DEFECT.text)
 })
@@ -171,16 +171,16 @@ it("lê e edita, com a versão que abriu, e pergunta antes de descartar", async 
   await openRow()
   expect(await screen.findByLabelText(`Conteúdo de ${DEFECT.name}`)).toHaveTextContent("Corrija {{sintoma}}")
   await userEvent.click(screen.getByRole("button", { name: "Editar" }))
-  expect(screen.getByRole("button", { name: /^(Salvar|Criar playbook)$/ })).toBeDisabled()
+  expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled()
   // O blueprint sugerido que não existe mais não some sem a pessoa ver.
   expect(screen.getByLabelText("Blueprint")).toHaveTextContent("antigo")
   await userEvent.type(screen.getByLabelText("Descrição (opcional)"), "!")
   await userEvent.type(screen.getByLabelText("Repositório"), "nada")
-  expect(screen.getByRole("button", { name: /^(Salvar|Criar playbook)$/ })).toBeDisabled()
+  expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled()
   await userEvent.clear(screen.getByLabelText("Repositório"))
   await userEvent.click(screen.getByRole("button", { name: "Voltar para Perfis e skills" }))
   await userEvent.click(await screen.findByRole("button", { name: "Cancelar" }))
-  await save()
+  await save("Salvar")
   expect(api.updatePlaybook).toHaveBeenCalledWith(
     "p1",
     expect.objectContaining({ description: "Com um teste!", fields: [expect.objectContaining({ key: "sintoma" })] }),
@@ -195,9 +195,9 @@ it("não passa por cima de quem salvou no meio da edição", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Editar" }))
   await userEvent.type(screen.getByLabelText("Descrição (opcional)"), "!")
   api.getProfile.mockResolvedValue(profile({ playbooks: [item({ version: 3 })] }))
-  await save()
+  await save("Salvar")
   expect(await screen.findByRole("button", { name: "Descartar a minha e ver a nova" })).toBeVisible()
-  expect(screen.getByRole("button", { name: /^(Salvar|Criar playbook)$/ })).toBeDisabled()
+  expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled()
 })
 
 it("duplica com outro nome, sem levar a contagem", async () => {
@@ -205,7 +205,7 @@ it("duplica com outro nome, sem levar a contagem", async () => {
   await openRow()
   await userEvent.click(await screen.findByRole("button", { name: /Duplicar o playbook/ }))
   expect(screen.getByLabelText("Nome")).toHaveValue("Corrigir um defeito (cópia)")
-  await save()
+  await save("Criar playbook")
   expect(api.createPlaybook).toHaveBeenCalledWith(
     "me",
     expect.objectContaining({ name: "Corrigir um defeito (cópia)" })

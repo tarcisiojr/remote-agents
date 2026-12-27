@@ -197,7 +197,7 @@ it("liga, edita e remove um provedor", async () => {
   const allowed = screen.getByLabelText("Quem pode entrar")
   await userEvent.clear(allowed)
   await userEvent.type(allowed, "empresa.com, parceiro.com")
-  await userEvent.click(screen.getByRole("button", { name: /^(Salvar|Criar provedor)$/ }))
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   await waitFor(() =>
     expect(api.saveLoginProvider).toHaveBeenLastCalledWith(
       "lp-1",
@@ -224,7 +224,7 @@ it("cadastra um provedor OpenID Connect", async () => {
   await userEvent.type(screen.getByLabelText("Client ID"), "abc")
   await userEvent.type(screen.getByLabelText("Client secret"), "s3cr3t")
   await userEvent.type(screen.getByLabelText(/Papel que vira administrador/), "admins")
-  await userEvent.click(screen.getByRole("button", { name: /^(Salvar|Criar provedor)$/ }))
+  await userEvent.click(screen.getByRole("button", { name: "Criar provedor" }))
   await waitFor(() =>
     expect(api.saveLoginProvider).toHaveBeenCalledWith(null, {
       name: "Microsoft",
@@ -266,9 +266,9 @@ it("duplica um provedor sem o client secret, desligado", async () => {
   const form = within(screen.getByRole("form", { name: "Duplicar provedor" }))
   expect(form.getByLabelText("Nome no botão de login")).toHaveFocus()
   expect(form.getByLabelText("Client secret")).toHaveValue("")
-  expect(form.getByRole("button", { name: /^(Salvar|Criar provedor)$/ })).toBeDisabled()
+  expect(form.getByRole("button", { name: "Criar provedor" })).toBeDisabled()
   await userEvent.type(form.getByLabelText("Client secret"), "outro")
-  await userEvent.click(form.getByRole("button", { name: /^(Salvar|Criar provedor)$/ }))
+  await userEvent.click(form.getByRole("button", { name: "Criar provedor" }))
   await waitFor(() =>
     expect(api.saveLoginProvider).toHaveBeenCalledWith(
       null,
@@ -365,7 +365,7 @@ it("exige o segundo fator do provedor", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Editar Acme" }))
   await userEvent.type(screen.getByLabelText("Níveis aceitos (acr)"), "phr phrh")
   await userEvent.type(screen.getByLabelText("Métodos aceitos (amr)"), "mfa")
-  await userEvent.click(screen.getByRole("button", { name: /^(Salvar|Criar provedor)$/ }))
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   await waitFor(() =>
     expect(api.saveLoginProvider).toHaveBeenCalledWith(
       "lp-1",
