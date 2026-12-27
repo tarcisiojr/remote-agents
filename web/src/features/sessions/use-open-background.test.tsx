@@ -28,7 +28,7 @@ beforeEach(() => vi.clearAllMocks())
 it("abre a sessão em segundo plano, mesmo se já estiver aberta", async () => {
   api.createSession
     .mockResolvedValueOnce({ name: "bg" })
-    .mockRejectedValueOnce(new ApiError(409, "exists", "já existe"))
+    .mockRejectedValueOnce(new ApiError(409, "session_exists", "já existe"))
   const { open, invalidate } = setup()
   expect(await open("sbx-1", "bg")).toBe(true)
   expect(await open("sbx-1", "bg")).toBe(true)
@@ -43,4 +43,12 @@ it("avisa e devolve false quando não consegue abrir", async () => {
   expect(toast.error).toHaveBeenCalledWith("Não foi possível abrir a sessão", { description: "sem cota" })
   expect(await open("sbx-1", "bg")).toBe(false)
   expect(toast.error).toHaveBeenLastCalledWith("Não foi possível abrir a sessão", { description: undefined })
+})
+
+it("outro conflito não é sessão aberta: a sandbox sem o agente diz o motivo", async () => {
+  api.createSession.mockRejectedValueOnce(new ApiError(409, "agent_missing", "Crie uma nova."))
+  const { open, invalidate } = setup()
+  expect(await open("sbx-1", "bg")).toBe(false)
+  expect(toast.error).toHaveBeenCalledWith("Não foi possível abrir a sessão", { description: "Crie uma nova." })
+  expect(invalidate).not.toHaveBeenCalled()
 })

@@ -177,6 +177,8 @@ func (c *Client) CreateSession(ctx context.Context, sandboxID, name string, laun
 		switch {
 		case refused.Code == "sandbox_outdated":
 			return "", cp.ErrSandboxOutdated
+		case refused.Code == protocol.ErrCodeSessionExists:
+			return "", cp.ErrSessionExists
 		case refused.Code == protocol.ErrCodeAgentMissing, strings.HasPrefix(refused.Message, agentMissingText):
 			return "", cp.ErrAgentMissing
 		}

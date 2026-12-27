@@ -149,6 +149,8 @@ func writeDomainError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusForbidden, "web_editor_not_allowed", err.Error())
 	case errors.Is(err, cp.ErrNoWebEditor):
 		writeError(w, http.StatusConflict, "web_editor_unavailable", err.Error())
+	case errors.Is(err, cp.ErrSessionExists):
+		writeError(w, http.StatusConflict, "session_exists", err.Error())
 	case errors.Is(err, cp.ErrAgentMissing):
 		writeError(w, http.StatusConflict, "agent_missing", err.Error())
 	case errors.Is(err, cp.ErrEditorOutdated):

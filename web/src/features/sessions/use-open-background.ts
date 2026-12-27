@@ -16,7 +16,7 @@ export function useOpenBackground() {
       try {
         await api.createSession(sandboxId, name)
       } catch (err) {
-        if (!(err instanceof ApiError && err.status === 409)) {
+        if (!(err instanceof ApiError && err.code === "session_exists")) {
           toast.error("Não foi possível abrir a sessão", {
             description: err instanceof Error ? err.message : undefined,
           })

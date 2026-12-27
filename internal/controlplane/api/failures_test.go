@@ -265,6 +265,10 @@ func TestBancoForaDoArRespondeErroSemVazarDetalhes(t *testing.T) {
 		!strings.Contains(body, `"code":"agent_missing","message":"Este agente não está disponível nesta instalação. Fale com quem administra a plataforma."`) {
 		t.Errorf("sandbox sem o agente: %d %s", status, body)
 	}
+	h.broken.err = cp.ErrSessionExists
+	if status, body := do(t, c, http.MethodPost, h.ts.URL+"/api/v1/sandboxes/"+sb.ID+"/sessions", `{"name":"a"}`, csrf); status != http.StatusConflict || !strings.Contains(body, `"code":"session_exists"`) {
+		t.Errorf("sessão que já existe: %d %s", status, body)
+	}
 }
 
 func TestCorpoInvalidoERecursoInexistente(t *testing.T) {

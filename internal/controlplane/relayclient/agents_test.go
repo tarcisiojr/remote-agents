@@ -60,3 +60,15 @@ func TestAgenteQueFaltaNaSandbox(t *testing.T) {
 		relay.Close()
 	}
 }
+
+func TestSessaoQueJaExiste(t *testing.T) {
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write([]byte(`{"error":{"code":"session_exists","message":"sessão já existe: bg"}}`))
+	}))
+	defer relay.Close()
+	c, _ := New(relay.URL, "tok", "")
+	if _, err := c.CreateSession(context.Background(), "sbx-1", "bg", cp.AgentLaunch{Command: "acme"}, nil); !errors.Is(err, cp.ErrSessionExists) || errors.Is(err, cp.ErrAgentMissing) {
+		t.Error(err)
+	}
+}

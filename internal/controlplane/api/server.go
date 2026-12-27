@@ -771,7 +771,7 @@ func (s *Server) handleCreateSession(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		giveBack()
 	}
-	if errors.Is(err, cp.ErrSandboxOutdated) || errors.Is(err, cp.ErrAgentMissing) {
+	if errors.Is(err, cp.ErrSandboxOutdated) || errors.Is(err, cp.ErrAgentMissing) || errors.Is(err, cp.ErrSessionExists) {
 		writeDomainError(w, err)
 		return
 	}

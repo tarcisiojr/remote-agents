@@ -347,6 +347,9 @@ func (s *Service) AgentHosts(ctx context.Context) (AgentHosts, error) {
 var ErrSandboxOutdated = fmt.Errorf("%w: esta sandbox é de uma versão anterior da plataforma e não separa agentes com o mesmo comando; "+
 	"crie uma sandbox nova e, se ela também for recusada, salve uma versão nova do blueprint", ErrConflict)
 
+// ErrSessionExists é a recusa da sandbox que já tem uma sessão com o nome pedido.
+var ErrSessionExists = fmt.Errorf("%w: já existe uma sessão com este nome na sandbox", ErrConflict)
+
 // AgentLaunch é o que uma sessão abre: a linha de comando e o agente dela. O
 // agente vai junto porque a linha não o identifica: dois podem ter a mesma.
 type AgentLaunch struct {
