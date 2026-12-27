@@ -4,6 +4,10 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+## [0.15.0] - 2026-12-27
+
+Configurações com um padrão só: as opções em linha, as ações sempre no mesmo lugar e as regras em rascunho, com aviso antes de perder o que não foi salvo. Não há migração do banco.
+
 ### Mudado
 
 - **Configurações com um padrão só.** Em todas as seções, cada opção é uma linha com o controle à direita, as ações de um item ficam à direita e o botão de criar fica no cabeçalho do bloco. "Salvar" muda o que existe, e "Criar" faz o novo: **Cadastrar aplicação**, em Acesso, virou **Nova aplicação**, por exemplo.
@@ -523,7 +527,8 @@ A primeira versão. A plataforma funciona no ambiente local e no Kubernetes, mas
 
 - Uma sandbox com mais de 30 dias deixava de conectar para sempre, no Docker e no Kubernetes. Agora ela continua conectada, e as que já tinham parado voltam ao retomar.
 
-[Não lançado]: https://github.com/tarcisiojr/remote-agents/compare/v0.14.0...main
+[Não lançado]: https://github.com/tarcisiojr/remote-agents/compare/v0.15.0...main
+[0.15.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.13.2...v0.14.0
 [0.13.2]: https://github.com/tarcisiojr/remote-agents/compare/v0.13.1...v0.13.2
 [0.13.1]: https://github.com/tarcisiojr/remote-agents/compare/v0.13.0...v0.13.1
