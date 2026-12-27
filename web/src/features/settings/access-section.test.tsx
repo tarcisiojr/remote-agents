@@ -197,7 +197,7 @@ it("liga, edita e remove um provedor", async () => {
   const allowed = screen.getByLabelText("Quem pode entrar")
   await userEvent.clear(allowed)
   await userEvent.type(allowed, "empresa.com, parceiro.com")
-  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+  await userEvent.click(screen.getByRole("button", { name: /^(Salvar|Criar provedor)$/ }))
   await waitFor(() =>
     expect(api.saveLoginProvider).toHaveBeenLastCalledWith(
       "lp-1",
@@ -215,7 +215,7 @@ it("cadastra um provedor OpenID Connect", async () => {
   api.getAccess.mockResolvedValue(access({ providers: [] }))
   renderWithQuery(<AccessSection />)
   expect(await screen.findByText(/Nenhum provedor cadastrado/)).toBeTruthy()
-  await userEvent.click(screen.getByRole("button", { name: "Adicionar provedor" }))
+  await userEvent.click(screen.getByRole("button", { name: "Novo provedor" }))
   expect(screen.getByText(/No Google Cloud/)).toBeTruthy()
   await userEvent.click(screen.getByRole("combobox", { name: "Serviço" }))
   await userEvent.click(await screen.findByRole("option", { name: "Outro (OpenID Connect)" }))
@@ -224,7 +224,7 @@ it("cadastra um provedor OpenID Connect", async () => {
   await userEvent.type(screen.getByLabelText("Client ID"), "abc")
   await userEvent.type(screen.getByLabelText("Client secret"), "s3cr3t")
   await userEvent.type(screen.getByLabelText(/Papel que vira administrador/), "admins")
-  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+  await userEvent.click(screen.getByRole("button", { name: /^(Salvar|Criar provedor)$/ }))
   await waitFor(() =>
     expect(api.saveLoginProvider).toHaveBeenCalledWith(null, {
       name: "Microsoft",
@@ -266,9 +266,9 @@ it("duplica um provedor sem o client secret, desligado", async () => {
   const form = within(screen.getByRole("form", { name: "Duplicar provedor" }))
   expect(form.getByLabelText("Nome no botão de login")).toHaveFocus()
   expect(form.getByLabelText("Client secret")).toHaveValue("")
-  expect(form.getByRole("button", { name: "Salvar" })).toBeDisabled()
+  expect(form.getByRole("button", { name: /^(Salvar|Criar provedor)$/ })).toBeDisabled()
   await userEvent.type(form.getByLabelText("Client secret"), "outro")
-  await userEvent.click(form.getByRole("button", { name: "Salvar" }))
+  await userEvent.click(form.getByRole("button", { name: /^(Salvar|Criar provedor)$/ }))
   await waitFor(() =>
     expect(api.saveLoginProvider).toHaveBeenCalledWith(
       null,
@@ -365,11 +365,24 @@ it("exige o segundo fator do provedor", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Editar Acme" }))
   await userEvent.type(screen.getByLabelText("Níveis aceitos (acr)"), "phr phrh")
   await userEvent.type(screen.getByLabelText("Métodos aceitos (amr)"), "mfa")
-  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+  await userEvent.click(screen.getByRole("button", { name: /^(Salvar|Criar provedor)$/ }))
   await waitFor(() =>
     expect(api.saveLoginProvider).toHaveBeenCalledWith(
       "lp-1",
       expect.objectContaining({ requireAcr: ["phr", "phrh"], requireAmr: ["mfa"] })
     )
   )
+})
+
+it("o interruptor que falha volta ao que estava e diz o motivo", async () => {
+  let refuse: (reason: Error) => void
+  api.setLocalLogin.mockImplementation(() => new Promise((_, reject) => (refuse = reject)))
+  renderWithQuery(<AccessSection />)
+  const local = await screen.findByRole("switch", { name: "E-mail e senha" })
+  const before = local.getAttribute("aria-checked")
+  await userEvent.click(local)
+  await waitFor(() => expect(local.getAttribute("aria-checked")).not.toBe(before))
+  refuse!(new Error("fora do ar"))
+  await waitFor(() => expect(local.getAttribute("aria-checked")).toBe(before))
+  expect(toast.error).toHaveBeenCalledWith("Não foi possível mudar o login com senha", { description: "fora do ar" })
 })

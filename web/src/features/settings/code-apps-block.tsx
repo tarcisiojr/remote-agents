@@ -17,6 +17,7 @@ import { ConfirmDeleteButton } from "./confirm-delete-button"
 import { CopyRow } from "./copy-row"
 import { LoadError } from "./load-error"
 import { TextField } from "./login-providers-block"
+import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock } from "./settings-section"
 
 const PROVIDERS = [
@@ -58,7 +59,7 @@ export function CodeAppsBlock() {
         editing !== "new" && (
           <Button variant="outline" size="sm" className="pointer-coarse:h-11" onClick={() => setEditing("new")}>
             <PlusIcon data-icon="inline-start" />
-            Cadastrar aplicação
+            Nova aplicação
           </Button>
         )
       }
@@ -74,7 +75,7 @@ export function CodeAppsBlock() {
         <AppForm callbackUrl={apps.data.callbackUrl} onSaved={refresh} onClose={close} />
       )}
       {apps.data && apps.data.items.length > 0 && (
-        <ul className="flex flex-col divide-y divide-border border-y border-border">
+        <SettingsList>
           {apps.data.items.map((a) => (
             <li key={a.id} className="py-2.5">
               {editing === a.id ? (
@@ -115,7 +116,7 @@ export function CodeAppsBlock() {
               )}
             </li>
           ))}
-        </ul>
+        </SettingsList>
       )}
     </SettingsGroupBlock>
   )
@@ -175,7 +176,7 @@ function AppForm({
   return (
     <form
       className="max-w-xl py-1"
-      aria-label={app ? `Editar a aplicação do ${where(app)}` : "Cadastrar aplicação"}
+      aria-label={app ? `Editar a aplicação do ${where(app)}` : "Nova aplicação"}
       onSubmit={(e) => {
         e.preventDefault()
         if (ready && !save.isPending) save.mutate()
@@ -282,7 +283,7 @@ function AppForm({
         <div className="flex gap-2">
           <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={!ready || save.isPending}>
             {save.isPending && <Spinner data-icon="inline-start" />}
-            Salvar
+            {app ? "Salvar" : "Criar aplicação"}
           </Button>
           <Button type="button" size="sm" variant="ghost" className="pointer-coarse:h-11" onClick={onClose}>
             Cancelar

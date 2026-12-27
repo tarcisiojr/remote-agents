@@ -6,6 +6,7 @@ import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import { ConfirmDeleteButton } from "../confirm-delete-button"
 import { LoadError } from "../load-error"
+import { SettingsList } from "../settings-list"
 import { SettingsGroupBlock } from "../settings-section"
 
 /** Destinos de fora da organização, liberados só a um blueprint ou a um time; sem nenhum, não aparece. */
@@ -22,14 +23,11 @@ export function NetworkGrants() {
         />
       )}
       {!!list.data?.length && (
-        <ul
-          aria-label="Liberados por blueprint e por time"
-          className="flex max-w-xl flex-col divide-y divide-border border-y border-border"
-        >
+        <SettingsList aria-label="Liberados por blueprint e por time">
           {list.data.map((g) => (
             <GrantRow key={`${g.teamId ?? g.blueprintId} ${g.host}`} grant={g} />
           ))}
-        </ul>
+        </SettingsList>
       )}
     </SettingsGroupBlock>
   )

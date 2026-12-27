@@ -1,8 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Switch } from "@/components/ui/switch"
 import { api, type Access } from "@/lib/api"
 import { CodeAppsBlock } from "./code-apps-block"
 import { ApiTokensBlock } from "./api-tokens-block"
@@ -12,8 +10,10 @@ import { LoginGroupsBlock } from "./login-groups-block"
 import { LoginProvidersBlock } from "./login-providers-block"
 import { PeopleBlock } from "./people-block"
 import { SettingsGroupBlock, SettingsSection } from "./settings-section"
+import { SettingsList, SwitchRow } from "./settings-list"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
+import { toast } from "sonner"
 
 /** Formas de entrar na plataforma e quem tem acesso; só para administradores. */
 export function AccessSection() {
@@ -52,25 +52,26 @@ function LocalLogin({ access }: { access: Access }) {
   const queryClient = useQueryClient()
   const toggle = useMutation({
     mutationFn: (enabled: boolean) => api.setLocalLogin(enabled),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.access }),
+    onSuccess: async (_, on) => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.access })
+      toast.success(on ? "Login com senha ligado" : "Login com senha desligado")
+    },
     onError: toastError("Não foi possível mudar o login com senha"),
   })
   return (
-    <Field orientation="horizontal" className="max-w-[65ch]">
-      <FieldContent>
-        <FieldLabel htmlFor="access-local">E-mail e senha</FieldLabel>
-        <FieldDescription>
-          {access.localRequired
-            ? "É o login da instalação e não pode ser desligado."
-            : "Contas criadas aqui, em Pessoas. Desligado, elas ficam guardadas, mas ninguém entra com senha."}
-        </FieldDescription>
-      </FieldContent>
-      <Switch
+    <SettingsList>
+      <SwitchRow
         id="access-local"
+        label="E-mail e senha"
+        help={
+          access.localRequired
+            ? "É o login da instalação e não pode ser desligado."
+            : "Contas criadas aqui, em Pessoas. Desligado, elas ficam guardadas, mas ninguém entra com senha."
+        }
         checked={toggle.isPending ? toggle.variables : access.local}
         disabled={access.localRequired || toggle.isPending}
-        onCheckedChange={(on) => toggle.mutate(on)}
+        onChange={(on) => toggle.mutate(on)}
       />
-    </Field>
+    </SettingsList>
   )
 }

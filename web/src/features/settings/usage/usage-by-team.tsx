@@ -5,6 +5,7 @@ import { formatAmount } from "@/lib/money"
 import { formatCount, formatGBHours, formatHours } from "@/lib/usage"
 import { cn } from "@/lib/utils"
 import { SettingsGroupBlock } from "../settings-section"
+import { SettingsList } from "../settings-list"
 
 interface Column {
   label: string
@@ -78,7 +79,7 @@ function TeamTable({ teams, columns }: { teams: UsageTeam[]; columns: Column[] }
 /** No celular, um time embaixo do outro: a tabela não caberia sem rolar de lado. */
 function TeamList({ teams, columns }: { teams: UsageTeam[]; columns: Column[] }) {
   return (
-    <ul aria-label="Uso por time" className="divide-y divide-border border-y border-border text-sm">
+    <SettingsList aria-label="Uso por time" className="text-sm">
       {teams.map((t) => (
         <li key={keyOf(t)} className="flex flex-col gap-2 py-3">
           <p className={cn("font-medium break-words", t.kind !== "team" && "text-muted-foreground")}>{nameOf(t)}</p>
@@ -92,6 +93,6 @@ function TeamList({ teams, columns }: { teams: UsageTeam[]; columns: Column[] })
           </dl>
         </li>
       ))}
-    </ul>
+    </SettingsList>
   )
 }

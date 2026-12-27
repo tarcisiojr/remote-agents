@@ -18,6 +18,7 @@ import { ConfirmDeleteButton } from "./confirm-delete-button"
 import { CopyRow } from "./copy-row"
 import { LoadError } from "./load-error"
 import { TextField } from "./login-providers-block"
+import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock } from "./settings-section"
 
 const WHEN = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" })
@@ -37,13 +38,13 @@ export function DirectoryBlock({ access }: { access: Access }) {
           Adicione um provedor de login em Provedores para ligá-lo aqui.
         </p>
       ) : (
-        <ul className="flex flex-col divide-y divide-border border-y border-border">
+        <SettingsList>
           {sources.map((s) => (
             <li key={s.id} className="py-2.5">
               <Source id={s.id} name={s.name} />
             </li>
           ))}
-        </ul>
+        </SettingsList>
       )}
     </SettingsGroupBlock>
   )

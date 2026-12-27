@@ -14,6 +14,7 @@ import { queryKeys } from "@/lib/query-keys"
 import { formatRelative } from "@/lib/session-status"
 import { toastError } from "@/lib/toast-error"
 import { LoadError } from "../load-error"
+import { SettingsList } from "../settings-list"
 import { SettingsGroupBlock } from "../settings-section"
 
 const PERIODS = [
@@ -51,10 +52,7 @@ export function NetworkRequests() {
         {answered}
       </p>
       {waiting.length > 0 && (
-        <ul
-          aria-label="Pedidos à espera"
-          className="flex max-w-xl flex-col divide-y divide-border border-y border-border"
-        >
+        <SettingsList aria-label="Pedidos à espera">
           {waiting.map((r) => (
             <RequestRow
               key={r.id}
@@ -65,7 +63,7 @@ export function NetworkRequests() {
               }}
             />
           ))}
-        </ul>
+        </SettingsList>
       )}
     </SettingsGroupBlock>
   )

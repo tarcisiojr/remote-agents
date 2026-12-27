@@ -11,6 +11,7 @@ import { allows } from "@/lib/permissions"
 import { queryKeys } from "@/lib/query-keys"
 import { CopyRow } from "../copy-row"
 import { LoadError } from "../load-error"
+import { SettingsList } from "../settings-list"
 import { SettingsGroupBlock, SettingsSection } from "../settings-section"
 import { webhookCopy, type WebhookDraft } from "../duplicate/drafts"
 import { DuplicateForm } from "../duplicate/duplicate-form"
@@ -71,74 +72,73 @@ export function WebhooksSection() {
             </Alert>
           )}
           {secret && <SecretNotice {...secret} onClose={() => setSecret(null)} />}
-          {copy.copying && (
-            <DuplicateForm
-              from={copy.copying.from}
-              note="O segredo não vem junto: a cópia ganha o dela. Ela nasce pausada, para você conferir o destino antes."
-              focus="webhook-new-name"
-              onCancel={copy.close}
-            >
+          <SettingsGroupBlock
+            title={manages ? "Todos os webhooks" : "Seus webhooks"}
+            action={
+              policy.data.enabled &&
+              !adding &&
+              !copy.copying && (
+                <Button variant="outline" size="sm" className="pointer-coarse:h-11" onClick={() => setAdding(true)}>
+                  <PlusIcon data-icon="inline-start" />
+                  Novo webhook
+                </Button>
+              )
+            }
+          >
+            {adding && policy.data.enabled && (
               <WebhookForm
                 policy={policy.data}
-                copy={copy.copying}
-                onCancel={copy.close}
+                onCancel={() => setAdding(false)}
                 onCreated={(created) => {
-                  copy.leave()
-                  setSecret({ name: created.name, secret: created.secret, rotated: false, paused: true })
+                  setAdding(false)
+                  setSecret({ name: created.name, secret: created.secret, rotated: false })
                 }}
               />
-            </DuplicateForm>
-          )}
-          {adding && policy.data.enabled ? (
-            <WebhookForm
-              policy={policy.data}
-              onCancel={() => setAdding(false)}
-              onCreated={(created) => {
-                setAdding(false)
-                setSecret({ name: created.name, secret: created.secret, rotated: false })
-              }}
-            />
-          ) : (
-            <div hidden={!!copy.copying}>
-              <SettingsGroupBlock
-                title={manages ? "Todos os webhooks" : "Seus webhooks"}
-                action={
-                  policy.data.enabled && (
-                    <Button variant="outline" size="sm" className="pointer-coarse:h-11" onClick={() => setAdding(true)}>
-                      <PlusIcon data-icon="inline-start" />
-                      Novo webhook
-                    </Button>
-                  )
-                }
+            )}
+            {copy.copying && (
+              <DuplicateForm
+                from={copy.copying.from}
+                note="O segredo não vem junto: a cópia ganha o dela. Ela nasce pausada, para você conferir o destino antes."
+                focus="webhook-new-name"
+                onCancel={copy.close}
               >
-                {list.data.length > 0 ? (
-                  <ul className="flex flex-col divide-y divide-border border-y border-border">
-                    {list.data.map((w) => (
-                      <WebhookRow
-                        key={w.id}
-                        webhook={w}
-                        policy={policy.data}
-                        onSecret={(value) => setSecret({ name: w.name, secret: value, rotated: true })}
-                        onDuplicate={
-                          policy.data.enabled
-                            ? (from) => copy.start({ from: w.name, draft: webhookCopy(w, list.data) }, from)
-                            : undefined
-                        }
-                      />
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="max-w-[65ch] text-sm text-muted-foreground">
-                    Nenhum webhook.
-                    {policy.data.enabled &&
-                      " Crie um com o endereço do seu programa, envie um teste e veja o resultado no histórico dele."}
-                  </p>
-                )}
-              </SettingsGroupBlock>
-            </div>
-          )}
+                <WebhookForm
+                  policy={policy.data}
+                  copy={copy.copying}
+                  onCancel={copy.close}
+                  onCreated={(created) => {
+                    copy.leave()
+                    setSecret({ name: created.name, secret: created.secret, rotated: false, paused: true })
+                  }}
+                />
+              </DuplicateForm>
+            )}
+            {list.data.length > 0 ? (
+              <SettingsList>
+                {list.data.map((w) => (
+                  <WebhookRow
+                    key={w.id}
+                    webhook={w}
+                    policy={policy.data}
+                    onSecret={(value) => setSecret({ name: w.name, secret: value, rotated: true })}
+                    onDuplicate={
+                      policy.data.enabled
+                        ? (from) => copy.start({ from: w.name, draft: webhookCopy(w, list.data) }, from)
+                        : undefined
+                    }
+                  />
+                ))}
+              </SettingsList>
+            ) : (
+              <p className="max-w-[65ch] text-sm text-muted-foreground">
+                Nenhum webhook.
+                {policy.data.enabled &&
+                  " Crie um com o endereço do seu programa, envie um teste e veja o resultado no histórico dele."}
+              </p>
+            )}
+          </SettingsGroupBlock>
           {(policy.data.enabled || list.data.length > 0) && <WebhookExamples />}
-          {manages && <WebhookPolicyBlock key={policy.data.hosts.join()} policy={policy.data} />}
+          {manages && <WebhookPolicyBlock key={JSON.stringify(policy.data)} policy={policy.data} />}
         </div>
       )}
     </SettingsSection>

@@ -4,11 +4,10 @@ import { CheckIcon, CircleDashedIcon, PauseIcon, TriangleAlertIcon, type LucideI
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
-import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
-import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { api, type ChatChannel } from "@/lib/api"
 import { CHAT_SETUP, chatHealth, type ChatHealth } from "@/lib/chat"
@@ -20,6 +19,7 @@ import { CopyRow } from "./copy-row"
 import { LoadError } from "./load-error"
 import type { SettingsSectionId } from "./sections"
 import { SettingsGroupBlock, SettingsSection } from "./settings-section"
+import { SettingsList, SwitchRow } from "./settings-list"
 
 const HEALTH: Record<ChatHealth, { icon: LucideIcon; className?: string }> = {
   off: { icon: CircleDashedIcon },
@@ -73,7 +73,10 @@ function Channel({ channel }: { channel: ChatChannel }) {
   const { icon: Icon, className } = HEALTH[health]
   const toggle = useMutation({
     mutationFn: (enabled: boolean) => api.setChatChannel(channel.service, { enabled }),
-    onSuccess: refresh,
+    onSuccess: async (_, on) => {
+      await refresh()
+      toast.success(`${channel.name} ${on ? "ligado" : "pausado"}`)
+    },
     onError: toastError("Não foi possível mudar o canal"),
   })
   const test = useMutation({
@@ -89,7 +92,7 @@ function Channel({ channel }: { channel: ChatChannel }) {
   })
   return (
     <SettingsGroupBlock title={channel.name}>
-      <div className="flex max-w-2xl flex-col gap-4">
+      <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-1 text-sm">
           <span className="flex items-center gap-1.5">
             <Icon aria-hidden className={cn("size-4 shrink-0 text-muted-foreground", className)} />
@@ -99,20 +102,16 @@ function Channel({ channel }: { channel: ChatChannel }) {
         </div>
         {channel.configured && (
           <>
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldLabel htmlFor={`${id}-on`}>Canal ligado</FieldLabel>
-                <FieldDescription>
-                  App {channel.app}. {people(channel.people)}
-                </FieldDescription>
-              </FieldContent>
-              <Switch
+            <SettingsList>
+              <SwitchRow
                 id={`${id}-on`}
+                label="Canal ligado"
+                help={`App ${channel.app}. ${people(channel.people)}`}
                 checked={toggle.isPending ? toggle.variables : channel.enabled}
                 disabled={toggle.isPending}
-                onCheckedChange={(on) => toggle.mutate(on)}
+                onChange={(on) => toggle.mutate(on)}
               />
-            </Field>
+            </SettingsList>
             <div className="flex flex-col gap-2">
               <CopyRow label="Endereço" value={channel.endpoint} />
               <p className="max-w-[65ch] text-sm text-muted-foreground">{setup.after}</p>

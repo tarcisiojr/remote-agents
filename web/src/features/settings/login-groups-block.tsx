@@ -25,6 +25,7 @@ import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import { LoadError } from "./load-error"
 import { TextField } from "./login-providers-block"
+import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock } from "./settings-section"
 import { TEAM_ROLES } from "./teams/team-roles"
 
@@ -55,13 +56,13 @@ export function LoginGroupsBlock({ access }: { access: Access }) {
           Nenhum provedor daqui informa grupos. Adicione um OpenID Connect em Provedores para ligá-los a times.
         </p>
       ) : (
-        <ul className="flex flex-col divide-y divide-border border-y border-border">
+        <SettingsList>
           {sources.map((s) => (
             <li key={s.id} className="py-2.5">
               <Source id={s.id} name={s.name} />
             </li>
           ))}
-        </ul>
+        </SettingsList>
       )}
     </SettingsGroupBlock>
   )

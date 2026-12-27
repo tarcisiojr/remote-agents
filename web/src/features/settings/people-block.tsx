@@ -14,6 +14,7 @@ import { useMe } from "@/features/auth/auth-gate"
 import { api, type Access, type Person, type Role } from "@/lib/api"
 import { ConfirmDeleteButton, ConfirmDialog } from "./confirm-delete-button"
 import { CopyRow } from "./copy-row"
+import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock } from "./settings-section"
 import { queryKeys } from "@/lib/query-keys"
 import { effectiveRules } from "@/lib/security"
@@ -74,11 +75,11 @@ export function PeopleBlock({ access }: { access: Access }) {
           </AlertDescription>
         </Alert>
       )}
-      <ul className="flex flex-col divide-y divide-border border-y border-border">
+      <SettingsList>
         {access.people.map((p) => (
           <PersonRow key={p.id} person={p} origin={originLabel(p, access)} onPassword={setIssued} />
         ))}
-      </ul>
+      </SettingsList>
     </SettingsGroupBlock>
   )
 }

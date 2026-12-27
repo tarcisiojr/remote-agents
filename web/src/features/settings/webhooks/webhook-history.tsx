@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils"
 import { deliveryOutcome, eventLabel, prettyBody } from "@/lib/webhooks"
 import { LoadError } from "../load-error"
 import { LoadMore } from "../load-more"
+import { SettingsList } from "../settings-list"
 
 const STATUS: Record<WebhookDelivery["status"], { icon: LucideIcon; label: string; className?: string }> = {
   pending: { icon: ClockIcon, label: "na fila" },
@@ -50,11 +51,11 @@ export function WebhookHistory({ webhook }: { webhook: Webhook }) {
         <p className="text-sm text-muted-foreground">Nada enviado. Envie um teste para conferir o destino.</p>
       )}
       {!!list.items?.length && (
-        <ul className="flex flex-col divide-y divide-border border-y border-border">
+        <SettingsList>
           {list.items.map((d) => (
             <DeliveryRow key={d.id} webhook={webhook} delivery={d} />
           ))}
-        </ul>
+        </SettingsList>
       )}
       <LoadMore list={list} label="Ver avisos mais antigos" />
     </section>

@@ -2,6 +2,7 @@ import type { UsageTotals } from "@/lib/api"
 import { formatMoney } from "@/lib/money"
 import { count, formatCount, formatGBHours, formatHours, formatShare } from "@/lib/usage"
 import { SettingsGroupBlock } from "../settings-section"
+import { SettingsFacts } from "../settings-list"
 
 const list = (parts: (string | false)[]) => parts.filter(Boolean).join(", ")
 
@@ -43,7 +44,7 @@ export function UsageSummary({ totals, currency }: { totals: UsageTotals; curren
   ]
   return (
     <SettingsGroupBlock title="Resumo">
-      <dl className="divide-y divide-border border-y border-border text-sm">
+      <SettingsFacts>
         {rows.map((r) => (
           <div key={r.label} className="grid grid-cols-[8rem_1fr] gap-x-4 py-2 sm:grid-cols-[8rem_9rem_1fr]">
             <dt className="text-muted-foreground">{r.label}</dt>
@@ -55,7 +56,7 @@ export function UsageSummary({ totals, currency }: { totals: UsageTotals; curren
             ))}
           </div>
         ))}
-      </dl>
+      </SettingsFacts>
       <p className="max-w-[65ch] text-sm text-muted-foreground">
         Processador e memória são o que as sandboxes reservaram enquanto ligadas, não o que consumiram.
       </p>

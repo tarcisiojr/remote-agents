@@ -10,6 +10,7 @@ import { LoadError } from "../load-error"
 import { SettingsGroupBlock } from "../settings-section"
 import { PriceForm, RemovePrice } from "./price-form"
 import { TeamBudgetRow } from "./team-budget-row"
+import { SettingsList } from "../settings-list"
 
 /** O preço do recurso reservado e a verba mensal de cada time, para quem administra. */
 export function BudgetsBlock() {
@@ -110,11 +111,11 @@ function TeamList({
   return (
     <div className="flex flex-col gap-3">
       <h4 className="text-sm font-medium">{title}</h4>
-      <ul aria-label={title} className="divide-y divide-border border-y border-border">
+      <SettingsList aria-label={title}>
         {teams.map((t) => (
           <TeamBudgetRow key={t.teamId} budget={t} currency={currency} />
         ))}
-      </ul>
+      </SettingsList>
       <p className="max-w-[65ch] text-sm text-muted-foreground">{children}</p>
     </div>
   )

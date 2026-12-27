@@ -1,5 +1,6 @@
 import { useRef, useState } from "react"
 import { flushSync } from "react-dom"
+import { PlusIcon } from "lucide-react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { Button } from "@/components/ui/button"
@@ -12,6 +13,7 @@ import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import { ConfirmDeleteButton } from "../confirm-delete-button"
 import { LoadError } from "../load-error"
+import { SettingsList } from "../settings-list"
 import { SettingsGroupBlock } from "../settings-section"
 import { ExceptionForm } from "./exception-form"
 
@@ -44,7 +46,34 @@ export function ExceptionsBlock() {
   const active = list.data?.filter((e) => !e.revokedAt && e.expiresAt > now) ?? []
   const past = (list.data?.length ?? 0) - active.length
   return (
-    <SettingsGroupBlock title="Exceções das imagens">
+    <SettingsGroupBlock
+      title="Exceções das imagens"
+      action={
+        manages &&
+        installed.length > 0 &&
+        !adding && (
+          <Button
+            ref={addButton}
+            variant="outline"
+            size="sm"
+            className="pointer-coarse:h-11"
+            onClick={() => setAdding(true)}
+          >
+            <PlusIcon data-icon="inline-start" />
+            Aceitar para um agente
+          </Button>
+        )
+      }
+    >
+      {adding && (
+        <ExceptionForm
+          agents={installed.map((a) => ({ value: a.id, label: a.name }))}
+          onClose={() => {
+            flushSync(() => setAdding(false)) // o botão volta já, para receber o foco
+            addButton.current?.focus()
+          }}
+        />
+      )}
       {list.isPending && <Skeleton className="h-16 w-full" />}
       {list.isError && <LoadError what="as exceções" error={list.error} onRetry={() => void list.refetch()} />}
       {list.isSuccess && active.length === 0 && (
@@ -54,7 +83,7 @@ export function ExceptionsBlock() {
         </p>
       )}
       {active.length > 0 && (
-        <ul className="flex flex-col divide-y divide-border border-y border-border">
+        <SettingsList>
           {active.map((e) => {
             const what = e.kind === "unverified" ? "Imagem não verificada" : `${e.vulnId} em ${e.package}`
             return (
@@ -69,7 +98,7 @@ export function ExceptionsBlock() {
                 {manages && (
                   <ConfirmDeleteButton
                     label={`Encerrar a exceção: ${what}`}
-                    title="Encerrar a exceção agora?"
+                    title={`Encerrar a exceção de ${what}?`}
                     description="A imagem volta a seguir a regra. Se ela impedir, não abre sandboxes novas; as abertas continuam."
                     confirmLabel="Encerrar"
                     disabled={revoke.isPending}
@@ -79,33 +108,13 @@ export function ExceptionsBlock() {
               </li>
             )
           })}
-        </ul>
+        </SettingsList>
       )}
       {past > 0 && (
         <p className="text-xs text-muted-foreground">
           {past === 1 ? "1 já venceu ou foi encerrada" : `${past} já venceram ou foram encerradas`}. O histórico está na
           auditoria.
         </p>
-      )}
-      {manages && installed.length > 0 && !adding && (
-        <Button
-          ref={addButton}
-          variant="outline"
-          size="sm"
-          className="self-start pointer-coarse:h-11"
-          onClick={() => setAdding(true)}
-        >
-          Aceitar para um agente
-        </Button>
-      )}
-      {adding && (
-        <ExceptionForm
-          agents={installed.map((a) => ({ value: a.id, label: a.name }))}
-          onClose={() => {
-            flushSync(() => setAdding(false)) // o botão volta já, para receber o foco
-            addButton.current?.focus()
-          }}
-        />
       )}
     </SettingsGroupBlock>
   )

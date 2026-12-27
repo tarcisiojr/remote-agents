@@ -17,6 +17,7 @@ import { providerCopy } from "./duplicate/drafts"
 import { DuplicateForm } from "./duplicate/duplicate-form"
 import { RowMenu } from "./duplicate/row-menu"
 import { useDuplicate } from "./duplicate/use-duplicate"
+import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock } from "./settings-section"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
@@ -44,7 +45,7 @@ export function LoginProvidersBlock({ providers, callbackUrl }: { providers: Log
         !copy.copying && (
           <Button variant="outline" size="sm" className="pointer-coarse:h-11" onClick={() => setEditing("new")}>
             <PlusIcon data-icon="inline-start" />
-            Adicionar provedor
+            Novo provedor
           </Button>
         )
       }
@@ -68,7 +69,7 @@ export function LoginProvidersBlock({ providers, callbackUrl }: { providers: Log
         </p>
       )}
       {providers.length > 0 && (
-        <ul className="flex flex-col divide-y divide-border border-y border-border">
+        <SettingsList>
           {providers.map((p) => (
             <li key={p.id} className="py-2.5">
               {editing === p.id ? (
@@ -88,7 +89,7 @@ export function LoginProvidersBlock({ providers, callbackUrl }: { providers: Log
               )}
             </li>
           ))}
-        </ul>
+        </SettingsList>
       )}
     </SettingsGroupBlock>
   )
@@ -107,7 +108,10 @@ function ProviderRow({
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.access })
   const toggle = useMutation({
     mutationFn: ({ id, ...rest }: LoginProvider) => api.saveLoginProvider(id, rest),
-    onSuccess: refresh,
+    onSuccess: async (_, { name, enabled }) => {
+      await refresh()
+      toast.success(`Login com ${name} ${enabled ? "ligado" : "desligado"}`)
+    },
     onError: toastError(`Não foi possível mudar ${provider.name}`),
   })
   const remove = useMutation({
@@ -118,12 +122,6 @@ function ProviderRow({
   const who = provider.allowed.length ? provider.allowed.join(", ") : "todas as contas do provedor"
   return (
     <div className="flex items-center gap-3">
-      <Switch
-        aria-label={`Aceitar login com ${provider.name}`}
-        checked={toggle.isPending ? toggle.variables.enabled : provider.enabled}
-        disabled={toggle.isPending}
-        onCheckedChange={(enabled) => toggle.mutate({ ...provider, enabled })}
-      />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium">{provider.name}</span>
         <span className="truncate text-xs text-muted-foreground" title={who}>
@@ -131,6 +129,13 @@ function ProviderRow({
         </span>
       </div>
       <div className="flex shrink-0 items-center gap-1">
+        <Switch
+          className="mr-2"
+          aria-label={`Aceitar login com ${provider.name}`}
+          checked={toggle.isPending ? toggle.variables.enabled : provider.enabled}
+          disabled={toggle.isPending}
+          onCheckedChange={(enabled) => toggle.mutate({ ...provider, enabled })}
+        />
         <Button
           variant="ghost"
           size="icon-sm"
@@ -227,7 +232,7 @@ function ProviderForm({
   return (
     <form
       className="max-w-xl py-1"
-      aria-label={provider ? `Editar ${provider.name}` : copy ? "Duplicar provedor" : "Adicionar provedor"}
+      aria-label={provider ? `Editar ${provider.name}` : copy ? "Duplicar provedor" : "Novo provedor"}
       onSubmit={(e) => {
         e.preventDefault()
         if (ready) save.mutate()
@@ -349,7 +354,7 @@ function ProviderForm({
         <div className="flex gap-2">
           <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={!ready || save.isPending}>
             {save.isPending && <Spinner data-icon="inline-start" />}
-            Salvar
+            {provider ? "Salvar" : "Criar provedor"}
           </Button>
           <Button type="button" size="sm" variant="ghost" className="pointer-coarse:h-11" onClick={onClose}>
             Cancelar

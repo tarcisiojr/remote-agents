@@ -22,6 +22,7 @@ import { countsText, day } from "@/lib/image-check"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import { LoadError } from "../load-error"
+import { SettingsFacts } from "../settings-list"
 import { SettingsGroupBlock } from "../settings-section"
 
 /** De onde vem o resultado: a base de falhas, a imagem da plataforma e a chave. */
@@ -34,7 +35,7 @@ export function ImageStatus() {
         <LoadError what="a situação das imagens" error={security.error} onRetry={() => void security.refetch()} />
       )}
       {security.data && (
-        <dl className="flex flex-col divide-y divide-border border-y border-border text-sm">
+        <SettingsFacts>
           <Item term="Base de falhas">
             <Database {...security.data} />
           </Item>
@@ -72,7 +73,7 @@ export function ImageStatus() {
               </>
             )}
           </Item>
-        </dl>
+        </SettingsFacts>
       )}
     </SettingsGroupBlock>
   )

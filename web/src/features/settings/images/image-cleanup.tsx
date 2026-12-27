@@ -13,7 +13,7 @@ import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import { ConfirmDeleteButton, ConfirmDialog } from "../confirm-delete-button"
 import { LoadError } from "../load-error"
-import { RuleList, RuleRow } from "../security/rule-row"
+import { helpId, SettingRow, SettingsList } from "../settings-list"
 import { SettingsGroupBlock } from "../settings-section"
 
 /** Quantas imagens aparecem antes de "Mostrar todas". */
@@ -54,10 +54,10 @@ export function ImageCleanupBlock() {
       )}
       {data?.supported && (
         <>
-          <RuleList>
+          <SettingsList>
             <ModeRow data={data} saving={save.isPending} onSave={save.mutate} />
             {data.disk && <DiskRow data={data} disk={data.disk} saving={save.isPending} onSave={save.mutate} />}
-          </RuleList>
+          </SettingsList>
           {data.mode !== "off" && <Leftovers data={data} />}
         </>
       )}
@@ -84,7 +84,7 @@ function ModeRow({ data, saving, onSave }: RowProps) {
   const change = (mode: ImageCleanup["mode"]) => onSave({ ...settingsOf(data), mode })
   const n = data.leftovers.length
   return (
-    <RuleRow
+    <SettingRow
       label="O que fazer com elas"
       htmlFor={id}
       help="A lista é refeita uma vez por dia. Uma imagem que volta a ser usada sai dela, e a contagem recomeça."
@@ -92,6 +92,7 @@ function ModeRow({ data, saving, onSave }: RowProps) {
     >
       <OptionSelect
         id={id}
+        describedBy={helpId(id)}
         disabled={saving}
         options={[
           { value: "off", label: "Desligado" },
@@ -123,7 +124,7 @@ function ModeRow({ data, saving, onSave }: RowProps) {
         confirmLabel="Ligar a limpeza"
         onConfirm={() => change("delete")}
       />
-    </RuleRow>
+    </SettingRow>
   )
 }
 
@@ -140,7 +141,7 @@ function DiskRow({ data, disk, saving, onSave }: RowProps & { disk: DiskRecovery
   const zone = disk.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone
   const known = disk.pendingBytes > 0 ? `Cerca de ${sizeText(disk.pendingBytes)} a recuperar. ` : ""
   return (
-    <RuleRow
+    <SettingRow
       label="Recuperar o disco"
       htmlFor={disk.available ? id : undefined}
       help={
@@ -163,6 +164,7 @@ function DiskRow({ data, disk, saving, onSave }: RowProps & { disk: DiskRecovery
         <>
           <OptionSelect
             id={id}
+            describedBy={helpId(id)}
             disabled={saving}
             options={[
               { value: ON_REQUEST, label: "Só quando eu pedir" },
@@ -207,7 +209,7 @@ function DiskRow({ data, disk, saving, onSave }: RowProps & { disk: DiskRecovery
           chart.
         </p>
       )}
-    </RuleRow>
+    </SettingRow>
   )
 }
 
@@ -244,7 +246,7 @@ function Leftovers({ data }: { data: ImageCleanup }) {
         {n > 0 && `${imagesText(n)} sem uso, cerca de ${sizeText(data.totalBytes)}`}
       </p>
       {n > 0 && (
-        <ul aria-label="Imagens sem uso" className="flex flex-col divide-y divide-border border-y border-border">
+        <SettingsList aria-label="Imagens sem uso">
           {(all ? data.leftovers : data.leftovers.slice(0, SHORT_LIST)).map((l) => (
             <li key={l.ref} className="flex items-center gap-3 py-2">
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -256,7 +258,7 @@ function Leftovers({ data }: { data: ImageCleanup }) {
               {manages && (
                 <ConfirmDeleteButton
                   label={`Apagar agora ${shortRef(l.ref)}`}
-                  title="Apagar esta imagem agora?"
+                  title={`Apagar ${shortRef(l.ref)} agora?`}
                   description="O uso é conferido de novo antes. Para voltar a esta versão, será preciso construí-la de novo."
                   confirmLabel="Apagar"
                   disabled={remove.isPending}
@@ -265,7 +267,7 @@ function Leftovers({ data }: { data: ImageCleanup }) {
               )}
             </li>
           ))}
-        </ul>
+        </SettingsList>
       )}
       {n > SHORT_LIST && (
         <Button

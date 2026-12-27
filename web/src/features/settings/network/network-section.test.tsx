@@ -69,13 +69,14 @@ it("mostra destinos, origem e o aviso de envio", async () => {
 it("libera um domínio digitado e avisa quando ele aceita envio", async () => {
   const user = userEvent.setup()
   renderWithQuery(<NetworkSection />)
+  await user.click(screen.getByRole("button", { name: "Liberar destino" }))
   await user.type(screen.getByLabelText("Domínio ou URL"), "github.com")
   await user.click(screen.getByRole("button", { name: "Liberar" }))
   await waitFor(() => expect(api.allowNetworkHost).toHaveBeenCalledWith("github.com"))
   expect(toast.success).toHaveBeenCalledWith("github.com liberado", {
     description: expect.stringContaining("aceita envio"),
   })
-  expect((screen.getByLabelText("Domínio ou URL") as HTMLInputElement).value).toBe("")
+  await waitFor(() => expect(screen.getByRole("button", { name: "Liberar destino" })).toHaveFocus())
 })
 
 it("libera um recusado com um toque", async () => {
@@ -99,6 +100,7 @@ it("mostra o erro do servidor ao liberar", async () => {
   api.allowNetworkHost.mockRejectedValue(new Error("com.br é um sufixo público"))
   const user = userEvent.setup()
   renderWithQuery(<NetworkSection />)
+  await user.click(screen.getByRole("button", { name: "Liberar destino" }))
   await user.type(screen.getByLabelText("Domínio ou URL"), "com.br{Enter}")
   await waitFor(() => expect(toast.error).toHaveBeenCalled())
 })

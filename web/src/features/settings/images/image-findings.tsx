@@ -15,6 +15,7 @@ import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import { LoadError } from "../load-error"
 import { ExceptionForm } from "./exception-form"
+import { SettingsList } from "../settings-list"
 
 const GROUPS: { id: ImageFinding["group"]; title: string; help: string }[] = [
   { id: "own", title: "Desta versão", help: "Vieram do Dockerfile. Construir de novo costuma trazer as correções." },
@@ -154,11 +155,11 @@ function FindingGroup({
         </h5>
         <p className="max-w-[65ch] text-xs text-muted-foreground">{help}</p>
       </div>
-      <ul className="flex flex-col divide-y divide-border border-y border-border">
+      <SettingsList>
         {shown.map((f) => (
           <Finding key={f.key} finding={f} blueprintId={blueprintId} onAccepted={onAccepted} />
         ))}
-      </ul>
+      </SettingsList>
       {items.length > shown.length && (
         <Button
           variant="ghost"

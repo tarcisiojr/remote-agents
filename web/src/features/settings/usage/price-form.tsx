@@ -125,7 +125,7 @@ export function PriceForm({
         <div className="flex gap-2">
           <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={save.isPending}>
             {save.isPending && <Spinner data-icon="inline-start" />}
-            Salvar preço
+            Salvar
           </Button>
           <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" onClick={onClose}>
             Cancelar

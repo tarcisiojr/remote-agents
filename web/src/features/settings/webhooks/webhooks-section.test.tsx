@@ -248,11 +248,10 @@ it("mostra a regra da organização a todos, e só quem administra a muda", asyn
   renderWithQuery(<WebhooksSection />, ADMIN)
   expect(await screen.findByText("parado pela organização")).toBeTruthy()
   await userEvent.click(screen.getByRole("switch", { name: "Deixar criar e usar webhooks" }))
-  await waitFor(() => expect(api.setWebhookPolicy).toHaveBeenCalledWith({ enabled: true, hosts: [] }))
-  expect(screen.queryByRole("button", { name: "Salvar destinos" })).toBeNull()
   await userEvent.type(screen.getByLabelText("Destinos aceitos"), "ci.example.com")
-  await click("Salvar destinos")
-  await waitFor(() => expect(api.setWebhookPolicy).toHaveBeenCalledWith({ enabled: false, hosts: ["ci.example.com"] }))
+  expect(api.setWebhookPolicy).not.toHaveBeenCalled()
+  await click("Salvar")
+  await waitFor(() => expect(api.setWebhookPolicy).toHaveBeenCalledWith({ enabled: true, hosts: ["ci.example.com"] }))
 })
 
 it("mostra o código da linguagem escolhida", async () => {

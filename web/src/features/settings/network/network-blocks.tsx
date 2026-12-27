@@ -6,6 +6,7 @@ import { api } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import { formatRelative } from "@/lib/session-status"
 import { LoadError } from "../load-error"
+import { SettingsList } from "../settings-list"
 import { SettingsGroupBlock } from "../settings-section"
 import { useAllowHost } from "./use-network"
 
@@ -20,7 +21,7 @@ export function NetworkBlocks() {
   const now = new Date()
   return (
     <SettingsGroupBlock title="Recusados nos últimos 7 dias">
-      {list.isPending && <Skeleton className="h-10 w-full max-w-xl" />}
+      {list.isPending && <Skeleton className="h-10 w-full" />}
       {list.isError && (
         <LoadError what="os destinos recusados" error={list.error} onRetry={() => void list.refetch()} />
       )}
@@ -30,7 +31,7 @@ export function NetworkBlocks() {
         </p>
       )}
       {!!list.data?.length && (
-        <ul className="flex max-w-xl flex-col divide-y divide-border border-y border-border">
+        <SettingsList>
           {list.data.map((b) => (
             <li key={b.host} className="flex items-center gap-3 py-1.5">
               <div className="flex min-w-0 flex-col">
@@ -57,7 +58,7 @@ export function NetworkBlocks() {
               </Button>
             </li>
           ))}
-        </ul>
+        </SettingsList>
       )}
     </SettingsGroupBlock>
   )
