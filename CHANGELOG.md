@@ -4,14 +4,6 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
-## [0.13.2] - 2026-12-27
-
-Volume de login com tamanho configurável. Não há migração do banco, e nada muda para quem não o configura.
-
-### Adicionado
-
-- **Tamanho do volume de login no Kubernetes** (`sandboxes.loginSize` no chart, `CP_KUBE_LOGIN_SIZE` no control plane): para os discos que recusam volumes abaixo de um mínimo, em que nenhuma sandbox iniciava. O padrão continua `1Gi`, e a mudança vale só para os volumes criados depois ([detalhes](docs/architecture/08-implantacao.md#provider-kubernetes-implementado)).
-
 ### Mudado
 
 - **A Nova sessão não oferece mais um agente que a sandbox não tem.** Ele aparece desabilitado, com o motivo: a sandbox é anterior a ele, e basta criar uma nova, ou a instalação não o tem, e é preciso falar com quem administra. Se o padrão falta, o primeiro disponível já vem escolhido. As sandboxes criadas antes desta versão não informam os agentes: nelas a oferta continua como era.
@@ -21,6 +13,16 @@ Volume de login com tamanho configurável. Não há migração do banco, e nada 
 ### Corrigido
 
 - **O erro ao abrir uma sessão com um agente ausente** dizia para criar outra sandbox mesmo quando ela falharia igual. Agora a tela, a API (409 `agent_missing`), as tarefas e o `open_session` dão o motivo certo.
+- **Voltar a um agente em segundo plano já aberto** dava erro em vez de mostrar a sessão. Na API, criar uma sessão com um nome em uso responde 409 `session_exists`.
+- **Uma parte de tarefa dividida cuja sandbox não tem o agente** falha logo, com o motivo, em vez de esperar o prazo da sandbox.
+
+## [0.13.2] - 2026-12-27
+
+Volume de login com tamanho configurável. Não há migração do banco, e nada muda para quem não o configura.
+
+### Adicionado
+
+- **Tamanho do volume de login no Kubernetes** (`sandboxes.loginSize` no chart, `CP_KUBE_LOGIN_SIZE` no control plane): para os discos que recusam volumes abaixo de um mínimo, em que nenhuma sandbox iniciava. O padrão continua `1Gi`, e a mudança vale só para os volumes criados depois ([detalhes](docs/architecture/08-implantacao.md#provider-kubernetes-implementado)).
 
 ## [0.13.1] - 2026-12-27
 

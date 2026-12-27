@@ -140,7 +140,7 @@ func (s *Service) fail(ctx context.Context, sp cp.Split, p cp.SplitPart, reason 
 		failed = true
 	})
 	if err == nil && failed {
-		s.svc.NotifySplit(ctx, sp, "uma parte falhou e espera você", fmt.Sprintf(": %q, porque %s", p.Title, reason))
+		s.svc.NotifySplit(ctx, sp, "uma parte falhou e espera você", fmt.Sprintf(": %q. Motivo: %s", p.Title, reason))
 	}
 	return err
 }
@@ -263,7 +263,9 @@ func (s *Service) session(ctx context.Context, sp cp.Split, p cp.SplitPart, sb c
 	if f, err := fresh.Find(p.Key); err != nil || fresh.Held || !f.Live() || f.SandboxID != p.SandboxID {
 		return nil
 	}
-	if err := s.launch(ctx, fresh, p, sb); err != nil {
+	if err := s.launch(ctx, fresh, p, sb); errors.Is(err, cp.ErrAgentMissing) {
+		return s.fail(ctx, sp, p, err.Error()) // esperar não traz o agente
+	} else if err != nil {
 		if err := s.explain(ctx, sp, p, err.Error()); err != nil {
 			return err
 		}

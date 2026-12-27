@@ -212,6 +212,17 @@ func TestAmbienteQueNaoAbre(t *testing.T) {
 	}
 }
 
+// Tentar de novo não traz o agente: falha na primeira, com o motivo só para o dono.
+func TestRevisorSemOAgenteNaoTentaDeNovo(t *testing.T) {
+	e := setupReview(t, cp.TriggerReview{})
+	e.Sessions.CreateErr = cp.ErrAgentMissing
+	e.open("c1111111aaaa")
+	r := e.state(cp.ReviewFailed, "Este agente não está disponível nesta instalação")
+	if notes, _ := e.Commenter.Posted(); r.Tries != 0 || r.RetryAt != nil || len(notes) != 1 || len(e.reviewers()) != 0 {
+		t.Errorf("%+v %q", r, notes)
+	}
+}
+
 func TestLimitePorHoraSegura(t *testing.T) {
 	e, ctx := setupReview(t, cp.TriggerReview{}), context.Background()
 	limits, _ := e.Svc.Limits(ctx)

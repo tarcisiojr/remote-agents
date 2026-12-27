@@ -808,6 +808,16 @@ func TestFalhasDasSandboxes(t *testing.T) {
 	h.round()
 	h.want(id, "running p1=failed p2=failed")
 
+	// Sem o agente, não há o que esperar, e o motivo vai sozinho.
+	h = newScene(t)
+	h.sessions.CreateErr = cp.ErrAgentMissing
+	id = h.create(request("api", "tela"))
+	h.rounds(3)
+	h.want(id, "running p1=failed p2=failed")
+	if d := h.part(id, "p1").Detail; d != (&cp.AgentMissingError{}).Error() {
+		t.Errorf("o motivo: %q", d)
+	}
+
 	// O Relay fora do ar não é sessão que acabou.
 	h = newScene(t)
 	id = h.create(request("api", "tela"))
