@@ -13,6 +13,17 @@ func HiddenRune(r rune) bool {
 	return r != '\n' && r != '\t' && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r))
 }
 
+// StripHidden remove as runas invisíveis (zero-width e afins) de um texto de
+// fora, para que não cheguem escondidas a um prompt ou a um registro.
+func StripHidden(s string) string {
+	return strings.Map(func(r rune) rune {
+		if HiddenRune(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
 // JoinContext junta as instruções entregues ao agente, sem as vazias.
 func JoinContext(parts ...string) string {
 	var out []string

@@ -10,6 +10,10 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 - **Análise estática de segurança (gosec)** no CI, com cobertura total do control plane — a fronteira entre pessoas e times.
 - **HSTS** na interface web.
 
+### Mudado
+
+- **A limpeza de runas invisíveis** dos textos de fora passou a ter um só lugar no código. Nada muda para quem usa.
+
 ### Corrigido
 
 - **Runas invisíveis** no título e no corpo de um evento de automação sem playbook já não chegam escondidas ao prompt do agente, como já acontecia nos outros caminhos.

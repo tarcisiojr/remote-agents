@@ -185,12 +185,7 @@ func outsideData(t cp.Trigger, ev eventText, room int) string {
 // outside limpa um texto de fora e o corta em runes caracteres ou size bytes escapados, o
 // que vier antes.
 func outside(text string, runes, size int) string {
-	text = strings.NewReplacer("<", "‹", ">", "›").Replace(strings.Map(func(r rune) rune {
-		if cp.HiddenRune(r) {
-			return -1
-		}
-		return r
-	}, strings.TrimSpace(text)))
+	text = strings.NewReplacer("<", "‹", ">", "›").Replace(cp.StripHidden(strings.TrimSpace(text)))
 	if text == "" {
 		return emptyText
 	}

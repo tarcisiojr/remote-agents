@@ -54,8 +54,8 @@ func TestIssuePromptRemoveRunaInvisivel(t *testing.T) {
 }
 
 func TestStripHidden(t *testing.T) {
-	got := stripHidden("a\u200b\u200c\ufeffb")
+	got := cp.StripHidden("a\u200b\u200c\ufeffb")
 	if got != "ab" {
-		t.Fatalf("stripHidden não removeu as invisíveis: %q", got)
+		t.Fatalf("StripHidden não removeu as invisíveis: %q", got)
 	}
 }
