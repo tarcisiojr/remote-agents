@@ -14,11 +14,14 @@ import { queryKeys } from "@/lib/query-keys"
 import { versionName } from "./blueprint-runs"
 import { RecurrenceFields } from "./recurrence-fields"
 import { describeCron, formatNextRun, FREQUENCIES, fromCron, toCron } from "./schedule"
-import { PolicySwitch } from "./teams/policy-switch"
 import { useSaveUpkeep } from "./use-upkeep"
+import { SettingsList, SwitchRow } from "./settings-list"
 
 /** A plataforma não refaz a mesma imagem mais de uma vez por dia. */
 const REFRESH_FREQUENCIES = FREQUENCIES.filter((f) => f.value !== "hourly")
+
+/** O aviso de um interruptor, que salva na hora. */
+const saved = { onSuccess: () => toast.success("Manutenção salva") }
 
 /** Sem Dockerfile, o que há para atualizar é o código do workspace salvo. */
 export const onlyWorkspace = ({ saved, inForce }: BlueprintUpkeep) => saved && !inForce?.dockerfile
@@ -40,6 +43,7 @@ export function RefreshOptions({
   /** Abre a escolha da conta de quem assume; ausente, se já está aberta. */
   onAssume?: () => void
 }) {
+  const id = useId()
   const save = useSaveUpkeep(blueprintId, upkeep)
   const { refresh, onFix, workspace, refreshable, responsible, editable, cron = "", timeZone = "", nextRunAt } = upkeep
   const lentByOther = !!responsible && !responsible.me
@@ -60,13 +64,16 @@ export function RefreshOptions({
     workspaceLock = " Para ligar, escolha acima o repositório de onde ele veio."
   return (
     <div className="mt-2 flex flex-col gap-4">
-      <PolicySwitch
-        label="Atualizar automaticamente"
-        help={help}
-        checked={on}
-        disabled={!editable || locked || save.isPending}
-        onChange={(refresh) => save.mutate({ refresh, ...(only && { workspace: refresh }) })}
-      />
+      <SettingsList>
+        <SwitchRow
+          id={`${id}-refresh`}
+          label="Atualizar automaticamente"
+          help={help}
+          checked={on}
+          disabled={!editable || locked || save.isPending}
+          onChange={(refresh) => save.mutate({ refresh, ...(only && { workspace: refresh }) }, saved)}
+        />
+      </SettingsList>
       {editable && refreshable && !lentByOther && (
         <p className="max-w-[65ch] text-sm text-muted-foreground">
           As atualizações rodam com a sua conta e contam nos seus limites, mesmo quando outra pessoa edita este
@@ -98,24 +105,30 @@ export function RefreshOptions({
           )}
           {upkeep.saved && !only && (
             <>
-              <PolicySwitch
-                label="Atualizar também o workspace salvo"
-                help={`${WORKSPACE_HELP}${workspaceLock}`}
-                checked={save.isPending ? (save.variables.workspace ?? workspace) : workspace}
-                disabled={!editable || (!workspace && workspaceLock !== "") || save.isPending}
-                onChange={(workspace) => save.mutate({ workspace })}
-              />
+              <SettingsList>
+                <SwitchRow
+                  id={`${id}-workspace`}
+                  label="Atualizar também o workspace salvo"
+                  help={`${WORKSPACE_HELP}${workspaceLock}`}
+                  checked={save.isPending ? (save.variables.workspace ?? workspace) : workspace}
+                  disabled={!editable || (!workspace && workspaceLock !== "") || save.isPending}
+                  onChange={(workspace) => save.mutate({ workspace }, saved)}
+                />
+              </SettingsList>
               {editable && <WorkspaceNote blueprintId={blueprintId} />}
             </>
           )}
           {!only && (
-            <PolicySwitch
-              label="Atualizar também quando surgir uma correção para uma falha de segurança"
-              help="No máximo uma vez por semana, sem esperar a data."
-              checked={save.isPending ? (save.variables.onFix ?? onFix) : onFix}
-              disabled={!editable || save.isPending}
-              onChange={(onFix) => save.mutate({ onFix })}
-            />
+            <SettingsList>
+              <SwitchRow
+                id={`${id}-fix`}
+                label="Atualizar também quando surgir uma correção para uma falha de segurança"
+                help="No máximo uma vez por semana, sem esperar a data."
+                checked={save.isPending ? (save.variables.onFix ?? onFix) : onFix}
+                disabled={!editable || save.isPending}
+                onChange={(onFix) => save.mutate({ onFix }, saved)}
+              />
+            </SettingsList>
           )}
         </>
       )}
@@ -186,7 +199,7 @@ function WhenForm({ blueprintId, upkeep }: { blueprintId: string; upkeep: Bluepr
         <div className="flex flex-wrap gap-2 sm:col-span-2">
           <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={!valid || save.isPending}>
             {save.isPending && <Spinner data-icon="inline-start" />}
-            Salvar horário
+            Salvar
           </Button>
           <Button
             type="button"
@@ -196,7 +209,7 @@ function WhenForm({ blueprintId, upkeep }: { blueprintId: string; upkeep: Bluepr
             disabled={save.isPending}
             onClick={() => setRecurrence(fromCron(before))}
           >
-            Cancelar
+            Descartar mudanças
           </Button>
         </div>
       )}

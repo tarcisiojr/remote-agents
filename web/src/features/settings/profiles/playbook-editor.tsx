@@ -19,6 +19,7 @@ import { ConfirmDeleteButton } from "../confirm-delete-button"
 import { focusField, onEscape } from "../duplicate/use-duplicate"
 import { NewerVersion } from "./newer-version"
 import { useRefreshProfiles } from "./use-refresh-profiles"
+import { SettingsList } from "../settings-list"
 
 /** O que se abre no editor: um playbook novo, um exemplo, uma cópia ou o que já existe. */
 export interface PlaybookDraft {
@@ -191,11 +192,11 @@ export function PlaybookEditor({
               <h3 id="playbook-fields" className="text-sm font-semibold">
                 Campos a preencher
               </h3>
-              <ul className="flex flex-col divide-y divide-border border-y border-border">
+              <SettingsList>
                 {fields.map((f) => (
                   <FieldRow key={f.key} field={f} onChange={setField} />
                 ))}
-              </ul>
+              </SettingsList>
             </div>
           )}
           <Suggestions playbook={p} repoError={repoError} onChange={set} />
@@ -208,7 +209,7 @@ export function PlaybookEditor({
               disabled={!complete || save.isPending || outdated || (!!item && !changed)}
             >
               {save.isPending && <Spinner data-icon="inline-start" />}
-              Salvar playbook
+              {item ? "Salvar" : "Criar playbook"}
             </Button>
             {outdated && <NewerVersion onLoad={onClose} />}
           </div>

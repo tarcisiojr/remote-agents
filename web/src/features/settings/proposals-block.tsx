@@ -7,6 +7,7 @@ import { api, type BlueprintProposal } from "@/lib/api"
 import { diffLines, type DiffLine } from "@/lib/blueprint-files"
 import { TestRepoNote } from "./blueprint-upkeep"
 import { LoadError } from "./load-error"
+import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock } from "./settings-section"
 import { useProposals } from "./use-proposals"
 import { queryKeys } from "@/lib/query-keys"
@@ -23,11 +24,11 @@ export function ProposalsBlock() {
   }
   return (
     <SettingsGroupBlock title="Aguardando sua aprovação">
-      <ul className="flex flex-col divide-y divide-border border-y border-border">
+      <SettingsList>
         {list.data.map((p) => (
           <ProposalItem key={p.id} proposal={p} />
         ))}
-      </ul>
+      </SettingsList>
     </SettingsGroupBlock>
   )
 }

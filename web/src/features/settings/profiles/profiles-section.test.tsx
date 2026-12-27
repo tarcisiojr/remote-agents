@@ -202,7 +202,7 @@ it("cria uma skill com mais de um arquivo", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Tirar este arquivo" }))
   expect(screen.queryByRole("button", { name: "b.md" })).toBeNull()
   holdFrames()
-  await userEvent.click(screen.getByRole("button", { name: "Salvar skill" }))
+  await userEvent.click(screen.getByRole("button", { name: /^(Salvar|Criar skill)$/ }))
   await waitFor(() =>
     expect(api.createSkill).toHaveBeenCalledWith("me", {
       "SKILL.md": expect.stringContaining("name: revisar-migracao"),
@@ -241,7 +241,7 @@ it("confere a skill importada antes de gravar, como versão nova da que já exis
   expect(await screen.findByRole("heading", { name: "Conferir a skill importada" })).toBeTruthy()
   expect(screen.getByRole("status").textContent).toContain("cria a versão 3")
   expect(api.updateSkill).not.toHaveBeenCalled()
-  await userEvent.click(screen.getByRole("button", { name: "Salvar skill" }))
+  await userEvent.click(screen.getByRole("button", { name: /^(Salvar|Criar skill)$/ }))
   await waitFor(() => expect(api.updateSkill).toHaveBeenCalledWith("p1", { "SKILL.md": SKILL_MD }, 2))
 })
 
@@ -262,14 +262,14 @@ it("lê, edita, liga e exclui uma skill", async () => {
   await waitFor(() => expect(api.deleteProfileItem).toHaveBeenCalledWith("p1"))
 
   await userEvent.click(screen.getByRole("button", { name: "Editar" }))
-  expect(screen.getByRole("button", { name: "Salvar skill" })).toHaveProperty("disabled", true)
+  expect(screen.getByRole("button", { name: /^(Salvar|Criar skill)$/ })).toHaveProperty("disabled", true)
   await userEvent.click(screen.getByRole("button", { name: "Perfis e skills" }))
   await openSkill()
   await userEvent.click(await screen.findByRole("button", { name: "Editar" }))
   await userEvent.type(screen.getByRole("textbox", { name: "Conteúdo de SKILL.md" }), "!")
   api.updateSkill.mockRejectedValue(new Error("alguém salvou"))
   api.getProfile.mockResolvedValue(profile({ skills: [item({ version: 3 })] }))
-  await userEvent.click(screen.getByRole("button", { name: "Salvar skill" }))
+  await userEvent.click(screen.getByRole("button", { name: /^(Salvar|Criar skill)$/ }))
   expect((await screen.findByRole("alert")).textContent).toContain("Alguém salvou outra versão")
   await userEvent.click(screen.getByRole("button", { name: "Voltar para Perfis e skills" }))
   await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Descartar" }))
@@ -337,7 +337,7 @@ it("a organização define as regras e torna skills obrigatórias", async () => 
     await userEvent.clear(within(form).getByLabelText(label))
     await userEvent.type(within(form).getByLabelText(label), value)
   }
-  await userEvent.click(within(form).getByRole("button", { name: "Salvar regras" }))
+  await userEvent.click(within(form).getByRole("button", { name: "Salvar" }))
   await waitFor(() =>
     expect(api.setProfilePolicy).toHaveBeenCalledWith({
       personalSkills: true,
@@ -370,6 +370,8 @@ it("o time só restringe o que a organização deixa", async () => {
   await pick("Perfil", "Time Web")
   expect(await screen.findByText(/Desligado para toda a organização/)).toBeTruthy()
   await userEvent.click(screen.getByRole("switch", { name: "Skills pessoais" }))
+  expect(api.setTeamProfilePolicy).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   await waitFor(() =>
     expect(api.setTeamProfilePolicy).toHaveBeenCalledWith("team-web", {
       personalSkills: false,
@@ -436,7 +438,7 @@ it("duplica uma skill com outro nome no SKILL.md", async () => {
   await userEvent.keyboard("publicar{Escape}")
   await userEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancelar" }))
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
-  await userEvent.click(screen.getByRole("button", { name: "Salvar skill" }))
+  await userEvent.click(screen.getByRole("button", { name: /^(Salvar|Criar skill)$/ }))
   await waitFor(() =>
     expect(api.createSkill).toHaveBeenCalledWith("me", {
       "SKILL.md": SKILL_MD.replace("name: deploy", "name: publicar"),

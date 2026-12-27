@@ -102,7 +102,7 @@ beforeEach(() => {
 
 const openRow = async () =>
   userEvent.click(await screen.findByRole("button", { name: /^Corrigir um defeito.*usado 3 vezes/ }))
-const save = () => userEvent.click(screen.getByRole("button", { name: "Salvar playbook" }))
+const save = () => userEvent.click(screen.getByRole("button", { name: /^(Salvar|Criar playbook)$/ }))
 
 it("explica a diferença e cria um playbook com os campos que o texto cita", async () => {
   api.getProfile.mockResolvedValue(profile({ playbooks: [] }))
@@ -114,7 +114,7 @@ it("explica a diferença e cria um playbook com os campos que o texto cita", asy
   const text = screen.getByLabelText("Pedido")
   await userEvent.type(text, "Porte {{{{alvo}} em {{{{Modo}}")
   expect(screen.getByText(/Mude o nome {{Modo}}/)).toBeVisible()
-  expect(screen.getByRole("button", { name: "Salvar playbook" })).toBeDisabled()
+  expect(screen.getByRole("button", { name: /^(Salvar|Criar playbook)$/ })).toBeDisabled()
   await userEvent.clear(text)
   await userEvent.type(text, "Porte {{{{alvo}} em {{{{modo}}")
   const [first, second] = within(screen.getByRole("group", { name: "Campos a preencher" })).getAllByRole("listitem")
@@ -171,12 +171,12 @@ it("lê e edita, com a versão que abriu, e pergunta antes de descartar", async 
   await openRow()
   expect(await screen.findByLabelText(`Conteúdo de ${DEFECT.name}`)).toHaveTextContent("Corrija {{sintoma}}")
   await userEvent.click(screen.getByRole("button", { name: "Editar" }))
-  expect(screen.getByRole("button", { name: "Salvar playbook" })).toBeDisabled()
+  expect(screen.getByRole("button", { name: /^(Salvar|Criar playbook)$/ })).toBeDisabled()
   // O blueprint sugerido que não existe mais não some sem a pessoa ver.
   expect(screen.getByLabelText("Blueprint")).toHaveTextContent("antigo")
   await userEvent.type(screen.getByLabelText("Descrição (opcional)"), "!")
   await userEvent.type(screen.getByLabelText("Repositório"), "nada")
-  expect(screen.getByRole("button", { name: "Salvar playbook" })).toBeDisabled()
+  expect(screen.getByRole("button", { name: /^(Salvar|Criar playbook)$/ })).toBeDisabled()
   await userEvent.clear(screen.getByLabelText("Repositório"))
   await userEvent.click(screen.getByRole("button", { name: "Voltar para Perfis e skills" }))
   await userEvent.click(await screen.findByRole("button", { name: "Cancelar" }))
@@ -197,7 +197,7 @@ it("não passa por cima de quem salvou no meio da edição", async () => {
   api.getProfile.mockResolvedValue(profile({ playbooks: [item({ version: 3 })] }))
   await save()
   expect(await screen.findByRole("button", { name: "Descartar a minha e ver a nova" })).toBeVisible()
-  expect(screen.getByRole("button", { name: "Salvar playbook" })).toBeDisabled()
+  expect(screen.getByRole("button", { name: /^(Salvar|Criar playbook)$/ })).toBeDisabled()
 })
 
 it("duplica com outro nome, sem levar a contagem", async () => {

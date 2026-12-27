@@ -7,6 +7,7 @@ import { issuerHost } from "@/lib/mcp-servers"
 import { allows } from "@/lib/permissions"
 import { queryKeys } from "@/lib/query-keys"
 import { LoadError } from "../load-error"
+import { SettingsList } from "../settings-list"
 import { SettingsGroupBlock } from "../settings-section"
 import { McpConnection } from "./mcp-connection"
 
@@ -25,7 +26,7 @@ export function OwnMcpLogins() {
       <p className="max-w-[65ch] text-sm text-pretty text-muted-foreground">
         Os servidores em que você entrou com a sua conta, de qualquer perfil. O token fica na plataforma.
       </p>
-      <ul aria-label="Suas conexões" className="flex flex-col divide-y divide-border border-y border-border">
+      <SettingsList aria-label="Suas conexões">
         {list.data.map((l) => (
           <li key={l.serverId} className="flex flex-col gap-2 py-3">
             <div className="flex flex-col gap-0.5">
@@ -47,7 +48,7 @@ export function OwnMcpLogins() {
             />
           </li>
         ))}
-      </ul>
+      </SettingsList>
     </SettingsGroupBlock>
   )
 }

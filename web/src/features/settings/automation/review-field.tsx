@@ -16,6 +16,7 @@ import { DEFAULT_MENTION } from "../listen"
 import { LoadError } from "../load-error"
 import { REVIEW_OPTIONS, REVIEW_STATES, reviewChoice, reviewOf, reviewSummary, type ReviewChoice } from "./review"
 import { triggerTitle } from "./trigger-title"
+import { SettingsList } from "../settings-list"
 
 /** Liga o revisor: um agente que lê os MRs e PRs e comenta, sem publicar código. */
 export function ReviewField({
@@ -128,11 +129,11 @@ function LatestReviews({ triggerId }: { triggerId: string }) {
       {list.isError && <LoadError what="as revisões" error={list.error} onRetry={() => void list.refetch()} />}
       {list.data?.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma revisão ainda.</p>}
       {!!list.data?.length && (
-        <ul className="flex flex-col divide-y">
+        <SettingsList>
           {list.data.map((r) => (
             <ReviewRow key={r.id} review={r} now={now} />
           ))}
-        </ul>
+        </SettingsList>
       )}
     </section>
   )

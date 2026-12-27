@@ -10,6 +10,7 @@ import { api, type ProfilePreview } from "@/lib/api"
 import { levelLabel, skillStateLabel } from "@/lib/profiles"
 import { queryKeys } from "@/lib/query-keys"
 import { LoadError } from "../load-error"
+import { SettingsList } from "../settings-list"
 import { SettingsGroupBlock } from "../settings-section"
 
 /** O Select mostra o valor vazio como campo por preencher. */
@@ -75,7 +76,7 @@ function Composed({ preview, team }: { preview: ProfilePreview; team?: string })
           Nenhum perfil vale aqui: o agente recebe só o texto da plataforma e do blueprint.
         </p>
       ) : (
-        <ul className="flex flex-col divide-y divide-border border-y border-border" aria-label="Partes do perfil">
+        <SettingsList aria-label="Partes do perfil">
           {instructions.map((i) => (
             <Part key={i.id} name="Instruções" origin={levelLabel(i.level, team)} />
           ))}
@@ -98,7 +99,7 @@ function Composed({ preview, team }: { preview: ProfilePreview; team?: string })
               origin={levelLabel(s.level, team)}
             />
           ))}
-        </ul>
+        </SettingsList>
       )}
       <pre
         tabIndex={0}

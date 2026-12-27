@@ -20,8 +20,8 @@ import { leaveTo } from "@/lib/leave-to"
 import { issuerHost, mcpLoginStopped } from "@/lib/mcp-servers"
 import { toastError } from "@/lib/toast-error"
 import { ConfirmDeleteButton } from "../confirm-delete-button"
-import { HelpSwitch } from "./help-switch"
 import { useRefreshProfiles } from "./use-refresh-profiles"
+import { SettingsList, SwitchRow } from "../settings-list"
 
 interface McpConnectionProps {
   serverId: string
@@ -39,6 +39,7 @@ export function McpConnection({ serverId, name, login, available, tasks }: McpCo
   const connected = login.state === "connected"
   const setTasks = useMutation({
     mutationFn: (on: boolean) => api.setMcpLoginTasks(serverId, on),
+    onSuccess: () => toast.success(`Conexão a ${name} salva`),
     onSettled: refresh,
     onError: toastError("Não foi possível mudar a sua conexão"),
   })
@@ -76,14 +77,16 @@ export function McpConnection({ serverId, name, login, available, tasks }: McpCo
         </div>
       </div>
       {login.state !== "none" && (tasks || login.unattended) && (
-        <HelpSwitch
-          id={`mcp-login-tasks-${serverId}`}
-          label="Usar a sua conta sem ninguém por perto"
-          help="Vale nas suas tarefas que começam por issue, comentário ou agendamento. Elas agem no servidor em seu nome, sem você ver."
-          checked={login.unattended}
-          disabled={setTasks.isPending}
-          onChange={(on) => setTasks.mutate(on)}
-        />
+        <SettingsList>
+          <SwitchRow
+            id={`mcp-login-tasks-${serverId}`}
+            label="Usar a sua conta sem ninguém por perto"
+            help="Vale nas suas tarefas que começam por issue, comentário ou agendamento. Elas agem no servidor em seu nome, sem você ver."
+            checked={setTasks.isPending ? setTasks.variables : login.unattended}
+            disabled={setTasks.isPending}
+            onChange={(on) => setTasks.mutate(on)}
+          />
+        </SettingsList>
       )}
       <div className="flex flex-wrap items-center gap-1 empty:hidden">
         {available && (!connected || missing) && (

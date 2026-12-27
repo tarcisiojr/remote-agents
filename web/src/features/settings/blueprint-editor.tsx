@@ -28,6 +28,7 @@ import { BlueprintUpkeepBlock, TestRepoNote } from "./blueprint-upkeep"
 import { CheckLine } from "./images/check-line"
 import { ImageFindings } from "./images/image-findings"
 import { LoadError } from "./load-error"
+import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock } from "./settings-section"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
@@ -274,7 +275,7 @@ function EditorForm({
       )}
 
       {detail.editable && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div role="group" aria-label="Versão" className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
             className="pointer-coarse:h-11"
@@ -282,7 +283,7 @@ function EditorForm({
             onClick={() => save.mutate()}
           >
             {save.isPending && <Spinner data-icon="inline-start" />}
-            {retry ? "Testar de novo" : !dirty && dockerfile !== "" ? "Construir de novo" : "Salvar versão"}
+            {retry ? "Testar de novo" : !dirty && dockerfile !== "" ? "Construir de novo" : "Salvar"}
           </Button>
           {dirty && (
             <Button
@@ -292,7 +293,7 @@ function EditorForm({
               disabled={busy}
               onClick={() => load(saved, saved.version)}
             >
-              Descartar alterações
+              Descartar mudanças
             </Button>
           )}
           <TestRepoNote upkeep={upkeep} when="Ao salvar" />
@@ -329,7 +330,7 @@ function EditorForm({
             )
           }
         >
-          <ul className="flex flex-col divide-y divide-border border-y border-border">
+          <SettingsList>
             {detail.versions.map((v) => (
               <li key={v.version} className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
                 <span>Versão {v.version}</span>
@@ -363,7 +364,7 @@ function EditorForm({
                 )}
               </li>
             ))}
-          </ul>
+          </SettingsList>
         </SettingsGroupBlock>
       )}
       <BlueprintUpkeepBlock detail={detail} />
@@ -533,7 +534,7 @@ function BackButton({ dirty, onClose }: { dirty: boolean; onClose: () => void })
     return (
       <ConfirmButton
         label={content}
-        title="Descartar as alterações?"
+        title="Descartar as mudanças?"
         description="O que você mudou e não salvou será perdido."
         confirmLabel="Descartar"
         className="self-start"

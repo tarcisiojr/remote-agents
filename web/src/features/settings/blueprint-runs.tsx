@@ -11,6 +11,7 @@ import { queryKeys } from "@/lib/query-keys"
 import { formatRelative } from "@/lib/session-status"
 import { toastError } from "@/lib/toast-error"
 import { LoadError } from "./load-error"
+import { SettingsList } from "./settings-list"
 
 const RUN_REFRESH_MS = 3000
 
@@ -239,7 +240,7 @@ export function RunHistory({ detail, runs }: { detail: BlueprintDetail; runs: Bl
   return (
     <div className="mt-3 flex flex-col gap-2">
       <h4 className="text-sm font-medium">Últimas rodadas</h4>
-      <ul className="flex flex-col divide-y divide-border border-y border-border">
+      <SettingsList>
         {ended.map((run) => {
           const Icon = RUN_ICON[run.state] ?? ClockIcon
           const at = new Date(run.finishedAt!)
@@ -276,7 +277,7 @@ export function RunHistory({ detail, runs }: { detail: BlueprintDetail; runs: Bl
             </li>
           )
         })}
-      </ul>
+      </SettingsList>
     </div>
   )
 }

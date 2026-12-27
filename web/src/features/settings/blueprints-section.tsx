@@ -12,6 +12,7 @@ import { ConfirmDialog } from "./confirm-delete-button"
 import { RowMenu } from "./duplicate/row-menu"
 import { LoadError } from "./load-error"
 import { ProposalsBlock } from "./proposals-block"
+import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock, SettingsSection } from "./settings-section"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
@@ -167,7 +168,7 @@ function BlueprintList({
   rowActions: (b: Blueprint, removeHelp?: string) => ReactNode
 }) {
   return (
-    <ul className="flex flex-col divide-y divide-border border-y border-border">
+    <SettingsList>
       {items.map((b) => (
         <li key={b.id} className="flex min-h-11 items-center gap-3 py-2">
           <div className="flex min-w-0 flex-1 flex-col">
@@ -201,6 +202,6 @@ function BlueprintList({
           {rowActions(b, removeHelp)}
         </li>
       ))}
-    </ul>
+    </SettingsList>
   )
 }

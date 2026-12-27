@@ -87,6 +87,9 @@ const run = (p: Partial<BlueprintRun> = {}): BlueprintRun => ({
   ...p,
 })
 const rejected = () => detail({ latestVersion: 8, versions: [version({ version: 8, status: "rejected" }), version()] })
+/** O Dockerfile, o repositório e o horário têm cada um o seu Salvar. */
+const saveOf = (form: string) =>
+  within(screen.getByRole("form", { name: form })).getByRole("button", { name: "Salvar" })
 const mount = () => renderWithQuery(<BlueprintEditor id="bp-api" onClose={vi.fn()} onOpen={vi.fn()} />)
 
 beforeEach(() => {
@@ -148,7 +151,7 @@ it("escolhe o repositório com a conta da pessoa, nunca com a do time", async ()
   })
   mount()
   await userEvent.type(await screen.findByLabelText("Repositório do teste (opcional)"), REPO)
-  const save = screen.getByRole("button", { name: "Salvar repositório" })
+  const save = saveOf("Repositório do teste")
   const choice = await screen.findByLabelText("Conta de código")
   expect(save).toBeDisabled()
   await userEvent.click(choice)
@@ -173,8 +176,8 @@ it("não salva um endereço inválido ou impedido, e avisa quem não tem conta",
   const repo = await screen.findByLabelText("Repositório do teste (opcional)")
   await userEvent.type(repo, "nada")
   expect(screen.getByText("URL inválida.")).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Salvar repositório" })).toBeDisabled()
-  await userEvent.click(screen.getByRole("button", { name: "Cancelar" }))
+  expect(saveOf("Repositório do teste")).toBeDisabled()
+  await userEvent.click(screen.getByRole("button", { name: "Descartar mudanças" }))
   expect(repo).toHaveValue("")
 
   api.matchConnection.mockResolvedValue({
@@ -186,7 +189,7 @@ it("não salva um endereço inválido ou impedido, e avisa quem não tem conta",
   await userEvent.type(repo, REPO)
   expect(await screen.findByText("o time não libera.")).toBeTruthy()
   expect(screen.getByText(/só consegue ler um repositório público/)).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Salvar repositório" })).toBeDisabled()
+  expect(saveOf("Repositório do teste")).toBeDisabled()
 })
 
 it("diz quem empresta a conta e deixa outra pessoa assumir", async () => {
@@ -230,7 +233,7 @@ it("acompanha o teste em curso e o cancela", async () => {
   mount()
   expect(await screen.findByText(/aguarda uma vaga/)).toHaveTextContent("A versão 7 continua valendo.")
   expect(screen.getByText("em teste")).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Salvar versão" })).toBeDisabled()
+  expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled()
   expect(screen.getByRole("button", { name: "Testar agora" })).toBeDisabled()
   api.listRuns.mockResolvedValue([run({ state: "testing", error: undefined, finishedAt: undefined })])
   await userEvent.click(screen.getByRole("button", { name: "Cancelar a rodada da versão 8" }))
@@ -347,9 +350,9 @@ it("liga a atualização, com o que ela usa à vista, e escolhe quando", async (
   await userEvent.click(screen.getByLabelText("Quando"))
   expect(screen.queryByRole("option", { name: "A cada hora" })).toBeNull()
   await userEvent.click(await screen.findByRole("option", { name: "Todo dia" }))
-  await userEvent.click(screen.getByRole("button", { name: "Salvar horário" }))
+  await userEvent.click(saveOf("Quando atualizar"))
   await saved({ cron: "0 3 * * *" })
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Salvar horário" })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull())
 })
 
 it("desligar o teste desliga também a atualização, e desistir do horário o devolve", async () => {
@@ -358,8 +361,8 @@ it("desligar o teste desliga também a atualização, e desistir do horário o d
   mount()
   const time = await screen.findByLabelText("Horário")
   await userEvent.clear(time)
-  expect(screen.getByRole("button", { name: "Salvar horário" })).toBeDisabled()
-  await userEvent.click(screen.getByRole("button", { name: "Cancelar" }))
+  expect(saveOf("Quando atualizar")).toBeDisabled()
+  await userEvent.click(screen.getByRole("button", { name: "Descartar mudanças" }))
   expect(time).toHaveValue("03:00")
   await userEvent.click(screen.getByRole("switch", { name: "Testar antes de publicar" }))
   await saved({ test: false, refresh: false })
@@ -486,7 +489,7 @@ it("relê a manutenção quando outra versão passa a valer", async () => {
   )
   api.getUpkeep.mockResolvedValue(upkeep({ refreshable: true }))
   await userEvent.type(screen.getByLabelText("devcontainer.json"), " ")
-  await userEvent.click(screen.getByRole("button", { name: "Salvar versão" }))
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   await waitFor(() => expect(screen.getByRole("switch", { name: AUTO })).not.toHaveAttribute("aria-disabled", "true"))
 })
 

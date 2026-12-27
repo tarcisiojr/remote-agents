@@ -15,6 +15,7 @@ import { toastError } from "@/lib/toast-error"
 import { LoadError } from "../load-error"
 import { FileViewer } from "./file-viewer"
 import { useRefreshProfiles } from "./use-refresh-profiles"
+import { SettingsList } from "../settings-list"
 
 /** As versões guardadas de um item: ver o conteúdo de cada uma e voltar a ela. */
 export function ItemHistory({ item, canEdit }: { item: ProfileItem; canEdit: boolean }) {
@@ -32,11 +33,11 @@ export function ItemHistory({ item, canEdit }: { item: ProfileItem; canEdit: boo
         {versions.isError && (
           <LoadError what="o histórico" error={versions.error} onRetry={() => void versions.refetch()} />
         )}
-        <ul className="flex flex-col divide-y divide-border border-y border-border empty:hidden">
+        <SettingsList className="empty:hidden">
           {versions.data?.map((v) => (
             <VersionRow key={v.version} item={item} version={v} canEdit={canEdit} />
           ))}
-        </ul>
+        </SettingsList>
       </CollapsibleContent>
     </Collapsible>
   )

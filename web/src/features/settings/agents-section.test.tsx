@@ -145,8 +145,8 @@ it("avisa quando não salva e quando não carrega", async () => {
 
 it("cadastra um launcher", async () => {
   renderWithQuery(<AgentsSection />)
-  await userEvent.click(await screen.findByRole("button", { name: "Cadastrar agente" }))
-  const save = screen.getByRole("button", { name: "Cadastrar agente" })
+  await userEvent.click(await screen.findByRole("button", { name: "Novo agente" }))
+  const save = screen.getByRole("button", { name: "Criar agente" })
   expect(save.hasAttribute("disabled")).toBe(true)
   await userEvent.type(screen.getByLabelText("Nome"), "Acme Launcher")
   expect((screen.getByLabelText("Identificador") as HTMLInputElement).value).toBe("acme-launcher")
@@ -187,7 +187,7 @@ it("cadastra um launcher", async () => {
     })
   )
   expect(toast.success).toHaveBeenCalledWith("Agente cadastrado", expect.anything())
-  expect(await screen.findByRole("button", { name: "Cadastrar agente" })).toBeTruthy()
+  expect(await screen.findByRole("button", { name: "Novo agente" })).toBeTruthy()
 })
 
 it("edita, apaga e volta sem salvar", async () => {
@@ -284,7 +284,7 @@ it("duplica um cadastrado e volta com o foco no menu dele", async () => {
   await userEvent.keyboard("Acme homologação")
   await userEvent.clear(screen.getByLabelText("Instalação"))
   await userEvent.type(screen.getByLabelText("Instalação"), "RUN false")
-  await userEvent.click(screen.getByRole("button", { name: "Cadastrar agente" }))
+  await userEvent.click(screen.getByRole("button", { name: "Criar agente" }))
   await waitFor(() =>
     expect(api.createAgent).toHaveBeenCalledWith(
       expect.objectContaining({ id: "acme-homologacao", args: acme.args, install: "RUN false", hosts: acme.hosts })
@@ -297,7 +297,7 @@ it("duplica um cadastrado e volta com o foco no menu dele", async () => {
 it("o agente da plataforma também se duplica, como base da cópia", async () => {
   renderWithQuery(<AgentsSection />)
   await userEvent.click(await screen.findByRole("button", { name: "Duplicar OpenCode" }))
-  await userEvent.click(screen.getByRole("button", { name: "Cadastrar agente" }))
+  await userEvent.click(screen.getByRole("button", { name: "Criar agente" }))
   await waitFor(() =>
     expect(api.createAgent).toHaveBeenCalledWith(expect.objectContaining({ id: "opencode-copia", base: "opencode" }))
   )

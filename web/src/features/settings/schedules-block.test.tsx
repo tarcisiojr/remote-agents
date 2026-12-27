@@ -96,8 +96,8 @@ it("agenda uma tarefa semanal e uma com cron", async () => {
   api.listSchedules.mockResolvedValue([])
   renderWithQuery(<SchedulesBlock />)
   expect(await screen.findByText(/Nenhuma tarefa agendada/)).toBeTruthy()
-  await userEvent.click(screen.getByRole("button", { name: "Agendar tarefa" }))
-  const form = screen.getByRole("form", { name: "Agendar tarefa" })
+  await userEvent.click(screen.getByRole("button", { name: "Nova tarefa agendada" }))
+  const form = screen.getByRole("form", { name: "Nova tarefa agendada" })
   await userEvent.type(within(form).getByLabelText("Nome"), "Revisar issues")
   await userEvent.type(within(form).getByLabelText("O que o agente deve fazer"), "Feche as paradas")
   await userEvent.type(within(form).getByLabelText("Repositório (opcional)"), "x")
@@ -107,7 +107,7 @@ it("agenda uma tarefa semanal e uma com cron", async () => {
   await choose("Dia", "Sexta-feira")
   await choose("Blueprint", "API")
   await choose("Permissões do agente", "Aceita edições, pede para comandos")
-  await userEvent.click(within(form).getByRole("button", { name: "Agendar" }))
+  await userEvent.click(within(form).getByRole("button", { name: "Criar tarefa" }))
   await waitFor(() =>
     expect(api.saveSchedule).toHaveBeenCalledWith(
       null,
@@ -121,14 +121,14 @@ it("agenda uma tarefa semanal e uma com cron", async () => {
   )
   expect(toast.success).toHaveBeenCalledWith("Tarefa agendada")
 
-  await userEvent.click(await screen.findByRole("button", { name: "Agendar tarefa" }))
+  await userEvent.click(await screen.findByRole("button", { name: "Nova tarefa agendada" }))
   await choose("Quando", "Personalizada (cron)")
   const cron = screen.getByLabelText("Expressão cron")
   await userEvent.clear(cron)
   await userEvent.type(cron, "30 2 1 * *")
   await userEvent.type(screen.getByLabelText("Nome"), "Mensal")
   await userEvent.type(screen.getByLabelText("O que o agente deve fazer"), "Relatório")
-  await userEvent.click(screen.getByRole("button", { name: "Agendar" }))
+  await userEvent.click(screen.getByRole("button", { name: "Criar tarefa" }))
   await waitFor(() =>
     expect(api.saveSchedule).toHaveBeenLastCalledWith(null, expect.objectContaining({ cron: "30 2 1 * *" }))
   )
@@ -183,11 +183,11 @@ it("agenda para o time, e a de um colega só mostra", async () => {
   for (const name of [/Executar/, /Editar/, /Remover/]) {
     expect(screen.queryByRole("button", { name })).toBeNull()
   }
-  await userEvent.click(screen.getByRole("button", { name: "Agendar tarefa" }))
+  await userEvent.click(screen.getByRole("button", { name: "Nova tarefa agendada" }))
   await userEvent.type(screen.getByLabelText("Nome"), "Revisar")
   await userEvent.type(screen.getByLabelText("O que o agente deve fazer"), "Revise")
   await choose("Quem vê", "Time Web")
-  await userEvent.click(screen.getByRole("button", { name: "Agendar" }))
+  await userEvent.click(screen.getByRole("button", { name: "Criar tarefa" }))
   await waitFor(() =>
     expect(api.saveSchedule).toHaveBeenCalledWith(null, expect.objectContaining({ teamId: "team-web" }))
   )

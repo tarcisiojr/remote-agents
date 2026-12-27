@@ -95,7 +95,7 @@ it("cadastra com a credencial num campo escondido e abre o servidor novo", async
   await userEvent.type(field("Só estas ferramentas (opcional)"), "buscar{enter}ler, listar")
   api.createMcpServer.mockResolvedValue(server())
   list([server()])
-  await userEvent.click(button("Cadastrar servidor"))
+  await userEvent.click(button("Criar servidor"))
   await waitFor(() =>
     expect(api.createMcpServer).toHaveBeenCalledWith("team-web", {
       name: "docs",
@@ -298,7 +298,7 @@ it("cadastra com o login de cada pessoa e um client informado à mão", async ()
   await userEvent.type(field("Client ID"), "acme")
   await userEvent.type(field("Client secret"), "s3")
   expect(field("Client secret").type).toBe("password")
-  await userEvent.click(button("Cadastrar servidor"))
+  await userEvent.click(button("Criar servidor"))
   await waitFor(() =>
     expect(api.createMcpServer).toHaveBeenCalledWith(
       "team-web",

@@ -3,12 +3,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ClockIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { api, type Trigger } from "@/lib/api"
 import { allows } from "@/lib/permissions"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
-import { CountField } from "../count-field"
+import { CountInput } from "../count-field"
 import { DEFAULT_WAIT_DAYS, MAX_WAIT_DAYS, waitSummary } from "./queue"
 import { triggerTitle } from "./trigger-title"
 
@@ -28,6 +29,7 @@ export function WaitEditor({ trigger }: { trigger: Trigger }) {
     },
     onError: toastError("Não foi possível mudar o prazo da fila"),
   })
+  const id = `wait-${trigger.id}`
   const saved = trigger.waitDays ?? DEFAULT_WAIT_DAYS
   const summary = waitSummary(saved)
   if (!allows(trigger, "trigger:edit")) {
@@ -62,16 +64,14 @@ export function WaitEditor({ trigger }: { trigger: Trigger }) {
             save.mutate()
           }}
         >
-          <CountField
-            id={`wait-${trigger.id}`}
-            label="Dias na fila"
-            value={days}
-            onChange={setDays}
-            max={MAX_WAIT_DAYS}
-          >
-            De 1 a {MAX_WAIT_DAYS}. Sem vaga ou sem verba no time, a tarefa espera; no fim do prazo ela sai da fila, e o
-            dono recebe um aviso. Vale também para as que já esperam.
-          </CountField>
+          <Field>
+            <FieldLabel htmlFor={id}>Dias na fila</FieldLabel>
+            <CountInput id={id} value={days} onChange={setDays} max={MAX_WAIT_DAYS} describedBy={`${id}-help`} />
+            <FieldDescription id={`${id}-help`}>
+              De 1 a {MAX_WAIT_DAYS}. Sem vaga ou sem verba no time, a tarefa espera; no fim do prazo ela sai da fila, e
+              o dono recebe um aviso. Vale também para as que já esperam.
+            </FieldDescription>
+          </Field>
           <Button type="submit" size="sm" className="self-start pointer-coarse:h-11" disabled={save.isPending}>
             Salvar
           </Button>

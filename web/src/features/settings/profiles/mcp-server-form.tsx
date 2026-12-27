@@ -354,7 +354,7 @@ export function McpServerForm({ level, server, offered, logins, onCancel, onSave
         <div className="flex gap-2">
           <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={save.isPending || outdated}>
             {save.isPending && <Spinner data-icon="inline-start" />}
-            {server ? "Salvar" : "Cadastrar servidor"}
+            {server ? "Salvar" : "Criar servidor"}
           </Button>
           <Button type="button" size="sm" variant="ghost" className="pointer-coarse:h-11" onClick={onCancel}>
             Cancelar

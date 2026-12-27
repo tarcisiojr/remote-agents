@@ -18,6 +18,7 @@ import { agentCopy } from "./duplicate/drafts"
 import { RowMenu } from "./duplicate/row-menu"
 import { useDuplicate } from "./duplicate/use-duplicate"
 import { LoadError } from "./load-error"
+import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock, SettingsSection } from "./settings-section"
 
 const INSTALL_REFRESH_MS = 5_000
@@ -49,28 +50,26 @@ export function AgentsSection() {
           title="Agentes homologados"
           description="Quais agentes as pessoas podem escolher ao abrir uma sessão. O blueprint define o ambiente; o agente vem daqui. Os destinos de cada um são liberados na rede enquanto ele estiver homologado."
         >
-          {query.isPending && <Skeleton className="h-32 w-full max-w-xl" />}
+          {query.isPending && <Skeleton className="h-32 w-full" />}
           {query.isError && <LoadError what="os agentes" error={query.error} onRetry={() => void query.refetch()} />}
           {query.data && (
-            <div className="max-w-xl">
-              <SettingsGroupBlock
-                title="Agentes"
-                action={
-                  <Button variant="outline" size="sm" className="pointer-coarse:h-11" onClick={() => setEditing("new")}>
-                    <PlusIcon data-icon="inline-start" />
-                    Cadastrar agente
-                  </Button>
+            <SettingsGroupBlock
+              title="Agentes"
+              action={
+                <Button variant="outline" size="sm" className="pointer-coarse:h-11" onClick={() => setEditing("new")}>
+                  <PlusIcon data-icon="inline-start" />
+                  Novo agente
+                </Button>
+              }
+            >
+              <AgentList
+                agents={query.data}
+                onEdit={setEditing}
+                onDuplicate={(agent, from) =>
+                  copy.start({ from: agent.name, draft: agentCopy(agent, query.data) }, from)
                 }
-              >
-                <AgentList
-                  agents={query.data}
-                  onEdit={setEditing}
-                  onDuplicate={(agent, from) =>
-                    copy.start({ from: agent.name, draft: agentCopy(agent, query.data) }, from)
-                  }
-                />
-              </SettingsGroupBlock>
-            </div>
+              />
+            </SettingsGroupBlock>
           )}
         </SettingsSection>
       </div>
@@ -125,7 +124,7 @@ function AgentList({
     onError: toastError("Não foi possível apagar o agente"),
   })
   return (
-    <ul className="flex flex-col divide-y divide-border border-y border-border">
+    <SettingsList>
       {agents
         .filter((agent) => !agent.loginOf)
         .map((agent) => (
@@ -140,7 +139,7 @@ function AgentList({
             onDefault={() => save.mutate(settingsWith(agents, { default: agent.id }))}
           />
         ))}
-    </ul>
+    </SettingsList>
   )
 }
 
@@ -199,8 +198,16 @@ function AgentRow({
         )}
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-1">
+        <Switch
+          className="mr-2"
+          aria-label={`Homologar ${agent.name}`}
+          title={switchHint(agent)}
+          checked={agent.enabled}
+          disabled={pending || agent.default || (installing && !agent.enabled)}
+          onCheckedChange={onToggle}
+        />
         {agent.enabled && !agent.default && (
-          <Button variant="ghost" size="sm" disabled={pending} onClick={onDefault}>
+          <Button variant="ghost" size="sm" className="pointer-coarse:h-11" disabled={pending} onClick={onDefault}>
             Tornar padrão
           </Button>
         )}
@@ -235,13 +242,6 @@ function AgentRow({
                 )
               : undefined
           }
-        />
-        <Switch
-          aria-label={`Homologar ${agent.name}`}
-          title={switchHint(agent)}
-          checked={agent.enabled}
-          disabled={pending || agent.default || (installing && !agent.enabled)}
-          onCheckedChange={onToggle}
         />
       </div>
     </li>

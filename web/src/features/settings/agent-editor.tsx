@@ -250,7 +250,7 @@ function Editor({ agent, copy, onClose }: AgentEditorProps) {
           disabled={!ready || save.isPending || agent?.build === "building"}
         >
           {save.isPending && <Spinner data-icon="inline-start" />}
-          {agent ? "Salvar" : "Cadastrar agente"}
+          {agent ? "Salvar" : "Criar agente"}
         </Button>
       </form>
     </section>

@@ -55,7 +55,7 @@ export function Triggers() {
         !creating &&
         !copy.copying &&
         !created && (
-          <Button size="sm" className="pointer-coarse:h-11" onClick={() => setCreating(true)}>
+          <Button variant="outline" size="sm" className="pointer-coarse:h-11" onClick={() => setCreating(true)}>
             <PlusIcon data-icon="inline-start" />
             Novo gatilho
           </Button>
@@ -238,7 +238,7 @@ function TriggerList({
                         <ConfirmDialog
                           open={open}
                           onOpenChange={setOpen}
-                          title="Remover este gatilho?"
+                          title={`Remover o gatilho de ${triggerTitle(t)}?`}
                           description="Novos eventos desta origem deixam de acionar o agente. Recriar o gatilho gera outra URL e outro token."
                           confirmLabel="Remover"
                           onConfirm={() => remove.mutate(t.id)}

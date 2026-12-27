@@ -24,6 +24,7 @@ import { queryKeys } from "@/lib/query-keys"
 import { ConfirmDialog } from "./confirm-delete-button"
 import { LoadError } from "./load-error"
 import { RequestHost } from "@/features/network/request-host"
+import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock } from "./settings-section"
 
 /** O que a pessoa mudou e ainda não salvou, com a revisão que ela viu. */
@@ -50,7 +51,7 @@ export function BlueprintNetwork({
         Vale para todas as sandboxes deste blueprint, inclusive as abertas, em até 20 segundos. A API do agente e o git
         da plataforma continuam funcionando.
       </p>
-      {network.isPending && <Skeleton className="h-20 w-full max-w-xl" />}
+      {network.isPending && <Skeleton className="h-20 w-full" />}
       {network.isError && !network.data && (
         <LoadError what="a rede do blueprint" error={network.error} onRetry={() => void network.refetch()} />
       )}
@@ -138,6 +139,7 @@ function NetworkForm({
   return (
     <form
       className="flex max-w-xl flex-col gap-3"
+      aria-label="Rede do blueprint"
       onSubmit={(e) => {
         e.preventDefault()
         if (saved.restricted && !now.restricted) setConfirming(true)
@@ -214,7 +216,7 @@ function NetworkForm({
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={save.isPending || outdated}>
             {save.isPending && <Spinner data-icon="inline-start" />}
-            Salvar rede
+            Salvar
           </Button>
           <Button
             variant="ghost"
@@ -226,7 +228,7 @@ function NetworkForm({
               save.reset()
             }}
           >
-            Descartar alterações
+            Descartar mudanças
           </Button>
         </div>
       )}
@@ -370,12 +372,7 @@ function HostList({
     )
   }
   return (
-    <ul
-      ref={list}
-      tabIndex={-1}
-      aria-label="Destinos da lista"
-      className="flex max-w-xl flex-col divide-y divide-border border-y border-border outline-none"
-    >
+    <SettingsList ref={list} tabIndex={-1} aria-label="Destinos da lista" className="outline-none">
       {hosts.map((host) => (
         <li key={host} className="flex min-h-8 items-center gap-3 py-1.5 text-sm">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -421,7 +418,7 @@ function HostList({
           )}
         </li>
       ))}
-    </ul>
+    </SettingsList>
   )
 }
 

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { ChevronRightIcon, FileUpIcon, PlusIcon } from "lucide-react"
+import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -15,10 +16,10 @@ import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import { ConfirmDeleteButton } from "../confirm-delete-button"
 import { LoadError } from "../load-error"
+import { SettingsList, SwitchRow } from "../settings-list"
 import { SettingsGroupBlock } from "../settings-section"
 import { DuplicateButton } from "../duplicate/row-menu"
 import { FileViewer } from "./file-viewer"
-import { HelpSwitch } from "./help-switch"
 import { ItemHistory } from "./item-history"
 import type { SkillDraft } from "./skill-editor"
 import { useRefreshProfiles } from "./use-refresh-profiles"
@@ -51,6 +52,7 @@ export function SkillsBlock({ level, profile, onEdit, onDuplicate }: SkillsBlock
           <div className="flex gap-2">
             <ImportButton level={level} onEdit={onEdit} />
             <Button
+              variant="outline"
               size="sm"
               className="pointer-coarse:h-11"
               onClick={() => onEdit({ files: { [SKILL_FILE]: SKILL_EXAMPLE } })}
@@ -75,7 +77,7 @@ export function SkillsBlock({ level, profile, onEdit, onDuplicate }: SkillsBlock
         </p>
       )}
       {skills.length > 0 && (
-        <ul className="flex flex-col divide-y divide-border border-y border-border">
+        <SettingsList>
           {skills.map((s) => (
             <SkillRow
               key={s.id}
@@ -89,7 +91,7 @@ export function SkillsBlock({ level, profile, onEdit, onDuplicate }: SkillsBlock
               onDuplicate={onDuplicate}
             />
           ))}
-        </ul>
+        </SettingsList>
       )}
     </SettingsGroupBlock>
   )
@@ -184,11 +186,13 @@ function SkillDetail({ skill, canEdit, canDismiss, dismissed, onEdit, onDuplicat
   const setState = useMutation({
     mutationFn: (to: Partial<Pick<ProfileItem, "enabled" | "required">>) =>
       api.setSkillState(skill.id, { enabled: skill.enabled, required: skill.required, ...to }),
+    onSuccess: () => toast.success(`Skill ${skill.name} salva`),
     onSettled: refresh,
     onError: toastError("Não foi possível mudar a skill"),
   })
   const dismiss = useMutation({
     mutationFn: (off: boolean) => api.dismissSkill(skill.id, off),
+    onSuccess: () => toast.success(`Skill ${skill.name} salva`),
     onSettled: refresh,
     onError: toastError("Não foi possível mudar a skill"),
   })
@@ -207,39 +211,43 @@ function SkillDetail({ skill, canEdit, canDismiss, dismissed, onEdit, onDuplicat
       {detail.data && <FileViewer files={detail.data.files ?? {}} />}
       <ItemHistory item={skill} canEdit={canEdit} />
       {canDismiss && (
-        <HelpSwitch
-          id={`dismiss-${skill.id}`}
-          label="Usar nos meus agentes"
-          help="Desligar vale só para você."
-          checked={!dismissed}
-          disabled={dismiss.isPending}
-          onChange={(on) => dismiss.mutate(!on)}
-        />
+        <SettingsList>
+          <SwitchRow
+            id={`dismiss-${skill.id}`}
+            label="Usar nos meus agentes"
+            help="Desligar vale só para você."
+            checked={dismiss.isPending ? !dismiss.variables : !dismissed}
+            disabled={dismiss.isPending}
+            onChange={(on) => dismiss.mutate(!on)}
+          />
+        </SettingsList>
       )}
       {canEdit && (
         <>
-          <HelpSwitch
-            id={`enabled-${skill.id}`}
-            label="Ligada"
-            help={
-              skill.level === "person"
-                ? "Desligada, fica guardada e não vai para as suas sandboxes."
-                : "Desligada, fica guardada e não vai para as sandboxes de ninguém."
-            }
-            checked={skill.enabled}
-            disabled={setState.isPending}
-            onChange={(enabled) => setState.mutate({ enabled })}
-          />
-          {skill.level !== "person" && (
-            <HelpSwitch
-              id={`required-${skill.id}`}
-              label="Obrigatória"
-              help="As pessoas não podem dispensá-la. O agente continua decidindo quando usar."
-              checked={skill.required}
+          <SettingsList>
+            <SwitchRow
+              id={`enabled-${skill.id}`}
+              label="Ligada"
+              help={
+                skill.level === "person"
+                  ? "Desligada, fica guardada e não vai para as suas sandboxes."
+                  : "Desligada, fica guardada e não vai para as sandboxes de ninguém."
+              }
+              checked={setState.isPending ? (setState.variables.enabled ?? skill.enabled) : skill.enabled}
               disabled={setState.isPending}
-              onChange={(required) => setState.mutate({ required })}
+              onChange={(enabled) => setState.mutate({ enabled })}
             />
-          )}
+            {skill.level !== "person" && (
+              <SwitchRow
+                id={`required-${skill.id}`}
+                label="Obrigatória"
+                help="As pessoas não podem dispensá-la. O agente continua decidindo quando usar."
+                checked={setState.isPending ? (setState.variables.required ?? skill.required) : skill.required}
+                disabled={setState.isPending}
+                onChange={(required) => setState.mutate({ required })}
+              />
+            )}
+          </SettingsList>
           <div className="flex items-center gap-1">
             <Button
               variant="outline"

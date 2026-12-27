@@ -184,7 +184,7 @@ export function SkillEditor({ level, draft, skills, policy, onClose }: SkillEdit
             disabled={save.isPending || outdated || (!!draft.item && !dirty)}
           >
             {save.isPending && <Spinner data-icon="inline-start" />}
-            Salvar skill
+            {target ? "Salvar" : "Criar skill"}
           </Button>
           {outdated && <NewerVersion onLoad={onClose} />}
         </div>

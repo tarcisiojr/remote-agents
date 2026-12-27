@@ -37,6 +37,7 @@ import { describeCron, formatNextRun, fromCron, toCron } from "./schedule"
 import { SettingsGroupBlock } from "./settings-section"
 import { Stopped } from "./stopped"
 import { TaskAgentField, taskAgentName, taskAgentOf, usesPermissionMode, useTaskAgents } from "./task-agent-field"
+import { SettingsList } from "./settings-list"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 
@@ -80,7 +81,7 @@ export function SchedulesBlock() {
         !copy.copying && (
           <Button variant="outline" size="sm" className="pointer-coarse:h-11" onClick={() => setEditing("new")}>
             <PlusIcon data-icon="inline-start" />
-            Agendar tarefa
+            Nova tarefa agendada
           </Button>
         )
       }
@@ -111,7 +112,7 @@ export function SchedulesBlock() {
         </p>
       )}
       {!!list.data?.length && (
-        <ul className="divide-y border-y">
+        <SettingsList>
           {list.data.map((s) => (
             <ScheduleRow
               key={s.id}
@@ -140,7 +141,7 @@ export function SchedulesBlock() {
               }}
             />
           ))}
-        </ul>
+        </SettingsList>
       )}
     </SettingsGroupBlock>
   )
@@ -167,7 +168,10 @@ function ScheduleRow({
   })
   const toggle = useMutation({
     mutationFn: (paused: boolean) => api.saveSchedule(s.id, { ...toInput(s), paused }),
-    onSuccess: refresh,
+    onSuccess: async (_, paused) => {
+      await refresh()
+      toast.success(`Tarefa ${s.name} ${paused ? "pausada" : "ligada"}`)
+    },
     onError: toastError("Não foi possível mudar a tarefa"),
   })
   const remove = useMutation({
@@ -226,7 +230,7 @@ function ScheduleRow({
         <Switch
           className="mr-2"
           aria-label={`Tarefa ${s.name} ativa`}
-          checked={!s.paused}
+          checked={toggle.isPending ? !toggle.variables : !s.paused}
           disabled={!edits || toggle.isPending}
           onCheckedChange={(active) => toggle.mutate(!active)}
         />
@@ -266,7 +270,7 @@ function ScheduleRow({
                   <ConfirmDialog
                     open={open}
                     onOpenChange={setOpen}
-                    title="Remover a tarefa agendada?"
+                    title={`Remover a tarefa ${s.name}?`}
                     description="Ela deixa de ser executada e sai da lista de tarefas. A sandbox que ela usa continua aberta, com os arquivos."
                     confirmLabel="Remover"
                     onConfirm={() => remove.mutate()}
@@ -373,7 +377,7 @@ function ScheduleForm({
   return (
     <form
       className="max-w-xl"
-      aria-label={schedule ? `Editar ${schedule.name}` : copy ? `Duplicar ${copy.from}` : "Agendar tarefa"}
+      aria-label={schedule ? `Editar ${schedule.name}` : copy ? `Duplicar ${copy.from}` : "Nova tarefa agendada"}
       onSubmit={(e) => {
         e.preventDefault()
         if (valid) save.mutate()
@@ -510,7 +514,7 @@ function ScheduleForm({
         )}
         <div className="flex gap-2">
           <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={!valid || save.isPending}>
-            {schedule ? "Salvar" : copy ? "Criar pausada" : "Agendar"}
+            {schedule ? "Salvar" : copy ? "Criar pausada" : "Criar tarefa"}
           </Button>
           <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" onClick={onClose}>
             Cancelar

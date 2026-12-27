@@ -43,7 +43,7 @@ const show = () => {
   renderWithQuery(<BlueprintNetwork id="bp-1" name="API" onDirty={onDirty} />)
   return { user: userEvent.setup(), onDirty }
 }
-const save = () => screen.getByRole("button", { name: "Salvar rede" })
+const save = () => screen.getByRole("button", { name: "Salvar" })
 const include = async (user: ReturnType<typeof userEvent.setup>, host: string) =>
   user.type(screen.getByLabelText("Incluir destino"), `${host}{Enter}`)
 
@@ -73,7 +73,7 @@ it("restringe aos destinos incluídos e mostra os avisos ao salvar", async () =>
   await user.click(save())
   expect(api.setBlueprintNetwork).toHaveBeenCalledWith("bp-1", { hosts: ["pypi.org", "repo.example.com"], revision: 0 })
   expect(await screen.findByText(/sum.golang.org/)).toBeTruthy()
-  expect(screen.queryByRole("button", { name: "Salvar rede" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull()
   expect(onDirty).toHaveBeenLastCalledWith(false)
 })
 
@@ -131,7 +131,7 @@ it("mostra a recusa do servidor sem perder a mudança, e descarta quando a pesso
   await user.click(await screen.findByRole("radio", { name: "Só estes destinos" }))
   await user.click(save())
   expect((await screen.findByRole("alert")).textContent).toContain("ainda não reconhece")
-  await user.click(screen.getByRole("button", { name: "Descartar alterações" }))
+  await user.click(screen.getByRole("button", { name: "Descartar mudanças" }))
   expect(screen.getByRole("radio", { name: "Os destinos da organização" })).toHaveProperty("checked", true)
   expect(screen.queryByRole("alert")).toBeNull()
 })

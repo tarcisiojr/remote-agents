@@ -73,7 +73,7 @@ export function TaskList({ onOpenSession }: { onOpenSession: (sandboxId: string,
   const now = new Date()
   return (
     <SettingsGroupBlock title="Tarefas">
-      {list.isPending && <Skeleton className="h-8 w-full max-w-xl" />}
+      {list.isPending && <Skeleton className="h-8 w-full" />}
       {list.isError && !list.items && (
         <LoadError what="as tarefas" error={list.error} onRetry={() => void list.refetch()} />
       )}

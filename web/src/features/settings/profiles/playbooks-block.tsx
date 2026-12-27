@@ -14,6 +14,7 @@ import { toastError } from "@/lib/toast-error"
 import { ConfirmDeleteButton } from "../confirm-delete-button"
 import { DuplicateButton } from "../duplicate/row-menu"
 import { LoadError } from "../load-error"
+import { SettingsList } from "../settings-list"
 import { SettingsGroupBlock } from "../settings-section"
 import { FileViewer } from "./file-viewer"
 import { ItemHistory } from "./item-history"
@@ -38,7 +39,12 @@ export function PlaybooksBlock({ profile, onEdit, onDuplicate }: PlaybooksBlockP
         !off && (
           <div className="flex gap-2">
             <ExamplesMenu onPick={(playbook) => onEdit({ playbook, example: true })} />
-            <Button size="sm" className="pointer-coarse:h-11" onClick={() => onEdit({ playbook: BLANK_PLAYBOOK })}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="pointer-coarse:h-11"
+              onClick={() => onEdit({ playbook: BLANK_PLAYBOOK })}
+            >
               <PlusIcon data-icon="inline-start" />
               Novo playbook
             </Button>
@@ -57,11 +63,11 @@ export function PlaybooksBlock({ profile, onEdit, onDuplicate }: PlaybooksBlockP
       )}
       {playbooks.length === 0 && <p className="text-sm text-muted-foreground">Nenhum playbook neste perfil.</p>}
       {playbooks.length > 0 && (
-        <ul className="flex flex-col divide-y divide-border border-y border-border">
+        <SettingsList>
           {playbooks.map((p) => (
             <PlaybookRow key={p.id} item={p} canEdit={canEdit} off={off} onEdit={onEdit} onDuplicate={onDuplicate} />
           ))}
-        </ul>
+        </SettingsList>
       )}
     </SettingsGroupBlock>
   )

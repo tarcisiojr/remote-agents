@@ -20,8 +20,8 @@ import { activeRun, RunHistory, useRuns } from "./blueprint-runs"
 import { InForceFiles, onlyWorkspace, RefreshOptions } from "./blueprint-refresh"
 import { LoadError } from "./load-error"
 import { SettingsGroupBlock } from "./settings-section"
-import { PolicySwitch } from "./teams/policy-switch"
 import { useSaveUpkeep } from "./use-upkeep"
+import { SettingsList, SwitchRow } from "./settings-list"
 
 /** Como o blueprint é mantido: o teste antes de publicar e o que já rodou. */
 export function BlueprintUpkeepBlock({ detail }: { detail: BlueprintDetail }) {
@@ -117,18 +117,26 @@ function RunNow({ blueprintId, upkeep, busy }: { blueprintId: string; upkeep: Bl
 
 function UpkeepOptions({ detail, upkeep }: { detail: BlueprintDetail; upkeep: BlueprintUpkeep }) {
   const save = useSaveUpkeep(detail.id, upkeep)
+  const id = useId()
   const [assuming, setAssuming] = useState(false)
   const { test, refresh, checks, repoUrl = "", branch = "", connectionId, responsible, editable } = upkeep
   const lentByOther = !!responsible && !responsible.me
   return (
     <div className="flex flex-col gap-4">
-      <PolicySwitch
-        label="Testar antes de publicar"
-        help={`Cada versão abre uma sandbox de teste. Se algo falhar, a versão atual continua valendo.${refresh ? " Desligar o teste desliga também a atualização automática." : ""}`}
-        checked={save.isPending ? (save.variables.test ?? test) : test}
-        disabled={!editable || save.isPending}
-        onChange={(on) => save.mutate(on ? { test: on } : { test: on, refresh: false })}
-      />
+      <SettingsList>
+        <SwitchRow
+          id={id}
+          label="Testar antes de publicar"
+          help={`Cada versão abre uma sandbox de teste. Se algo falhar, a versão atual continua valendo.${refresh ? " Desligar o teste desliga também a atualização automática." : ""}`}
+          checked={save.isPending ? (save.variables.test ?? test) : test}
+          disabled={!editable || save.isPending}
+          onChange={(on) =>
+            save.mutate(on ? { test: on } : { test: on, refresh: false }, {
+              onSuccess: () => toast.success("Manutenção salva"),
+            })
+          }
+        />
+      </SettingsList>
       {test && upkeep.noRoom && <NoRoomNote whose={upkeep.noRoom} />}
       {test && (
         <>
@@ -333,7 +341,7 @@ function RepoForm({
           <div className="flex flex-wrap gap-2">
             <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={!valid || save.isPending}>
               {save.isPending && <Spinner data-icon="inline-start" />}
-              {assume ? "Assumir a manutenção" : "Salvar repositório"}
+              {assume ? "Assumir a manutenção" : "Salvar"}
             </Button>
             <Button
               type="button"
@@ -348,7 +356,7 @@ function RepoForm({
                 onClose()
               }}
             >
-              Cancelar
+              {assume ? "Cancelar" : "Descartar mudanças"}
             </Button>
           </div>
         )}

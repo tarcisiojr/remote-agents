@@ -1,6 +1,7 @@
 import { useRef, useState } from "react"
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { ChevronRightIcon, CircleAlertIcon, CircleCheckIcon, CircleSlashIcon, PlusIcon } from "lucide-react"
+import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -15,9 +16,9 @@ import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import { ConfirmDeleteButton } from "../confirm-delete-button"
 import { LoadError } from "../load-error"
+import { SettingsList, SwitchRow } from "../settings-list"
 import { SettingsGroupBlock } from "../settings-section"
 import { Fact } from "./fact"
-import { HelpSwitch } from "./help-switch"
 import { McpConnection } from "./mcp-connection"
 import { McpLoginAddress } from "./mcp-login-address"
 import { McpServerForm } from "./mcp-server-form"
@@ -47,6 +48,7 @@ export function McpServersBlock({ level }: { level: string }) {
         allowed && (
           <Button
             ref={add}
+            variant="outline"
             size="sm"
             className="pointer-coarse:h-11"
             disabled={full}
@@ -79,7 +81,7 @@ export function McpServersBlock({ level }: { level: string }) {
       {list.isError && <LoadError what="os servidores MCP" error={list.error} onRetry={() => void list.refetch()} />}
       {canEdit && allowed && full && (
         <p className="text-sm text-muted-foreground">
-          Este perfil chegou ao limite de {limit}. Apague um para cadastrar outro.
+          Este perfil chegou ao limite de {limit}. Apague um para criar outro.
         </p>
       )}
       {creating && (
@@ -97,7 +99,7 @@ export function McpServersBlock({ level }: { level: string }) {
         <p className="text-sm text-muted-foreground">Nenhum servidor neste perfil.</p>
       )}
       {items.length > 0 && (
-        <ul aria-label="Servidores MCP" className="flex flex-col divide-y divide-border border-y border-border">
+        <SettingsList aria-label="Servidores MCP">
           {items.map((s) => (
             <ServerRow
               key={s.id}
@@ -109,7 +111,7 @@ export function McpServersBlock({ level }: { level: string }) {
               initiallyOpen={s.id === created}
             />
           ))}
-        </ul>
+        </SettingsList>
       )}
     </SettingsGroupBlock>
   )
@@ -181,6 +183,7 @@ function ServerDetail({ level, server, canEdit, canDelete, logins }: ServerRowPr
   const set = useMutation({
     mutationFn: (to: Partial<Pick<McpServer, "enabled" | "unattended">>) =>
       api.updateMcpServer(server.id, { ...mcpRequest(server), ...to }),
+    onSuccess: () => toast.success(`Servidor ${server.name} salvo`),
     onSettled: refresh,
     onError: toastError("Não foi possível mudar o servidor"),
   })
@@ -306,22 +309,24 @@ function ServerDetail({ level, server, canEdit, canDelete, logins }: ServerRowPr
       {!canEdit && canDelete && <div className="-ml-2">{erase}</div>}
       {canEdit && (
         <>
-          <HelpSwitch
-            id={`mcp-enabled-${server.id}`}
-            label="Ligado"
-            help="Desligar vale na hora, também para as sandboxes que já o receberam."
-            checked={server.enabled}
-            disabled={set.isPending}
-            onChange={(enabled) => set.mutate({ enabled })}
-          />
-          <HelpSwitch
-            id={`mcp-unattended-${server.id}`}
-            label="Usar sem ninguém por perto"
-            help="Vale nas tarefas que começam por issue, comentário ou agendamento. O que o servidor devolve é escrito por terceiros, e ali ninguém confere antes de o agente seguir."
-            checked={server.unattended}
-            disabled={set.isPending}
-            onChange={(unattended) => set.mutate({ unattended })}
-          />
+          <SettingsList>
+            <SwitchRow
+              id={`mcp-enabled-${server.id}`}
+              label="Ligado"
+              help="Desligar vale na hora, também para as sandboxes que já o receberam."
+              checked={set.isPending ? (set.variables.enabled ?? server.enabled) : server.enabled}
+              disabled={set.isPending}
+              onChange={(enabled) => set.mutate({ enabled })}
+            />
+            <SwitchRow
+              id={`mcp-unattended-${server.id}`}
+              label="Usar sem ninguém por perto"
+              help="Vale nas tarefas que começam por issue, comentário ou agendamento. O que o servidor devolve é escrito por terceiros, e ali ninguém confere antes de o agente seguir."
+              checked={set.isPending ? (set.variables.unattended ?? server.unattended) : server.unattended}
+              disabled={set.isPending}
+              onChange={(unattended) => set.mutate({ unattended })}
+            />
+          </SettingsList>
           <div className="flex flex-wrap items-center gap-1">
             <Button
               variant="outline"

@@ -12,6 +12,7 @@ import { ConfirmDeleteButton } from "../confirm-delete-button"
 import { LoadError } from "../load-error"
 import { SettingsGroupBlock } from "../settings-section"
 import { lineName, queueDeadline, queueKind, queueLines, type QueueLine } from "./queue"
+import { SettingsList } from "../settings-list"
 
 /** Muda a fila e relê o que a mostra, mesmo se falhar: a tarefa pode ter acabado de começar. */
 function useQueueChange<T>(change: (id: string) => Promise<T>, failed: string) {
@@ -95,11 +96,11 @@ function Line({ line: { triggerId, name, items } }: { line: QueueLine }) {
           )}
         </div>
       </div>
-      <ul className="divide-y divide-border border-y border-border">
+      <SettingsList>
         {items.map((item) => (
           <Row key={item.id} item={item} />
         ))}
-      </ul>
+      </SettingsList>
     </section>
   )
 }
@@ -154,7 +155,7 @@ function Row({ item }: { item: QueueItem }) {
             icon={<XIcon />}
             className=""
             disabled={cancel.isPending}
-            title="Tirar esta tarefa da fila?"
+            title={`Tirar ${name} da fila?`}
             description={leaving("Ela não começa.", [item])}
             confirmLabel="Tirar da fila"
             onConfirm={() => cancel.mutate(item.id)}

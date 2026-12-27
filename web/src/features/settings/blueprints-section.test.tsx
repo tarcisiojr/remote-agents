@@ -146,7 +146,7 @@ it("edita, salva e volta para a lista", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Adicionar Dockerfile" }))
   expect((screen.getByLabelText("Dockerfile") as HTMLTextAreaElement).value).toContain("FROM ra/base")
   expect((dev as HTMLTextAreaElement).value).toContain('"dockerfile": "Dockerfile"')
-  await userEvent.click(screen.getByRole("button", { name: "Descartar alterações" }))
+  await userEvent.click(screen.getByRole("button", { name: "Descartar mudanças" }))
   expect(screen.queryByLabelText("Dockerfile")).toBeNull()
 
   await userEvent.click(screen.getByRole("button", { name: "Trazer a versão 1 para o editor" }))
@@ -154,7 +154,7 @@ it("edita, salva e volta para a lista", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Remover Dockerfile" }))
   expect(toast.info).toHaveBeenCalledWith("Falta desligar o Dockerfile", expect.anything())
 
-  await userEvent.click(screen.getByRole("button", { name: "Salvar versão" }))
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   await waitFor(() =>
     expect(api.updateBlueprint).toHaveBeenCalledWith("bp-api", {
       devcontainer: "// sem imagem\n{}",
@@ -179,11 +179,11 @@ it("avisa quando a versão salva tem avisos ou falha", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Abrir blueprint API" }))
   const dev = await screen.findByLabelText("devcontainer.json")
   await userEvent.type(dev, " ")
-  await userEvent.click(screen.getByRole("button", { name: "Salvar versão" }))
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   await waitFor(() =>
     expect(toast.error).toHaveBeenCalledWith("Não foi possível salvar", { description: "JSON inválido" })
   )
-  await userEvent.click(screen.getByRole("button", { name: "Salvar versão" }))
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   await waitFor(() =>
     expect(toast.warning).toHaveBeenCalledWith("Versão 3 salva, com avisos", { description: "porta 22 ignorada" })
   )
@@ -409,7 +409,7 @@ it("espera a verificação para salvar de novo", async () => {
   expect(await screen.findByText(/Verificando a imagem da versão 2/)).toBeTruthy()
   expect(screen.getByText("verificando")).toBeTruthy()
   await userEvent.type(screen.getByLabelText("devcontainer.json"), " ")
-  expect(screen.getByRole("button", { name: "Salvar versão" })).toBeDisabled()
+  expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled()
 })
 
 it("mostra a verificação do original, impedido depois de estar em uso", async () => {
@@ -433,5 +433,5 @@ it("pede confirmação ao sair com a rede mudada e não salva", async () => {
   await user.click(await screen.findByRole("button", { name: "Abrir blueprint API" }))
   await user.click(await screen.findByRole("radio", { name: "Só estes destinos" }))
   await user.click(screen.getByRole("button", { name: "Blueprints" }))
-  expect(await screen.findByText("Descartar as alterações?")).toBeTruthy()
+  expect(await screen.findByText("Descartar as mudanças?")).toBeTruthy()
 })
