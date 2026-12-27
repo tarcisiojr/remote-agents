@@ -7,7 +7,8 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 ### Mudado
 
 - **Configurações com um padrão só.** Em todas as seções, cada opção é uma linha com o controle à direita, as ações de um item ficam à direita e o botão de criar fica no cabeçalho do bloco. "Salvar" muda o que existe, e "Criar" faz o novo: **Cadastrar aplicação**, em Acesso, virou **Nova aplicação**, por exemplo.
-- **As regras da organização e dos times, as de um perfil de time, as dos tokens de API e as dos webhooks agora são um rascunho.** Antes, algumas valiam no clique. Uma barra com **Salvar** e **Descartar mudanças** aparece quando algo muda e acompanha a rolagem. Um interruptor sozinho continua valendo na hora, agora com aviso.
+- **As regras em Configurações → Times, as de um perfil de time, as dos tokens de API e as dos webhooks agora são um rascunho.** Antes, algumas valiam no clique. Uma barra com **Salvar** e **Descartar mudanças** aparece quando algo muda e acompanha a rolagem. Continuam valendo na hora, agora com aviso, um interruptor sozinho e três telas: Segurança, a limpeza de imagens e a manutenção do blueprint.
+- **Sair das Configurações com algo não salvo pergunta antes**, também ao trocar de seção ou de perfil, recolher um time ou fechar a aba. Se outra pessoa salvar as mesmas regras enquanto você as muda, a tela mostra as novas e avisa que as suas não foram salvas.
 - **Desligar os avisos fora da plataforma pede confirmação**, porque o endereço do webhook é apagado.
 
 ## [0.14.0] - 2026-12-27

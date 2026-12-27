@@ -166,6 +166,12 @@ Toda seção usa as mesmas peças, em `web/src/features/settings`: `SettingsList
 - **Item de lista:** nome e metadados à esquerda; à direita, estado ou interruptor, ação principal e, por último, menu ou apagar.
 - **Criar:** botão Outline com `+` no cabeçalho do bloco, à direita. O formulário abre no mesmo bloco, com os campos empilhados; conteúdo longo (agente, blueprint, skill, playbook) abre em tela própria.
 - **Salvar:** o interruptor sozinho, que liga ou desliga uma coisa inteira, salva na hora, avisa e, se falhar, volta. Opções em grupo são um rascunho: a barra com **Salvar** e **Descartar mudanças** aparece quando algo muda e acompanha a rolagem. Um bloco não mistura os dois modos.
+  - **Onde é rascunho:** as regras da organização e de cada time, com a lista de repositórios (Times), as regras dos perfis da organização e dos times (Perfis e skills), as dos tokens de API (Acesso), as dos webhooks, Tempos e limites e Retenção de dados.
+  - **Exceções, que valem na hora:** cada opção de Segurança, a limpeza de imagens e os interruptores de manutenção do blueprint. Cada uma é gravada sozinha. Não crie outras.
+- **Sair de um rascunho:** trocar de seção ou de perfil, recolher o time, sair das Configurações ou fechar a aba pergunta "Descartar as mudanças?" e deixa ficar. Quem tira um rascunho da tela chama `leaveDrafts`; quem tem um fora do `DraftForm` põe um `DraftGuard`.
+- **Outra pessoa salvou no meio:** o rascunho recomeça do que vale agora, e a barra diz isso até a pessoa responder "Entendi". `useDraft` cuida disso, sem remontar o formulário por `key`.
+- **Enquanto salva:** os campos ficam desabilitados. Depois de salvar ou descartar, o foco volta ao último campo mudado.
+- **Número:** vazio fica vazio e não salva; só o zero digitado é zero.
 - **Botões:** "Salvar" muda o que existe, "Criar <coisa>" cria, "Cancelar" fecha um formulário. Primário primeiro, à esquerda, sob o conteúdo.
 - **Apagar:** `ConfirmDeleteButton`, com o nome do item no título.
 
