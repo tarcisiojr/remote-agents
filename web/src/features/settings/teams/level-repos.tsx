@@ -53,7 +53,7 @@ function LevelRepos({
     return <LoadError what="os repositórios" error={rule.error} onRetry={() => void rule.refetch()} />
   }
   if (rule.isPending) {
-    return <Skeleton className="h-14 w-full max-w-md" />
+    return <Skeleton className="h-14 w-full" />
   }
   return (
     <RepoRuleForm

@@ -17,6 +17,7 @@ import { toastError } from "@/lib/toast-error"
 import { DuplicateForm } from "./duplicate/duplicate-form"
 import { useDuplicate } from "./duplicate/use-duplicate"
 import { LoadError } from "./load-error"
+import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock, SettingsSection } from "./settings-section"
 import { copyTeam } from "./teams/copy-team"
 import type { UsageLinks } from "./connections/usage-details"
@@ -58,7 +59,7 @@ export function TeamsSection(links: UsageLinks) {
               creates &&
               !creating &&
               !copy.copying && (
-                <Button size="sm" className="pointer-coarse:h-11" onClick={() => setCreating(true)}>
+                <Button variant="outline" size="sm" className="pointer-coarse:h-11" onClick={() => setCreating(true)}>
                   <PlusIcon data-icon="inline-start" />
                   Novo time
                 </Button>
@@ -85,7 +86,7 @@ export function TeamsSection(links: UsageLinks) {
               </p>
             )}
             {teams.data.length > 0 && (
-              <ul className="flex flex-col divide-y divide-border border-y border-border">
+              <SettingsList>
                 {teams.data.map((t) => (
                   <TeamRow
                     key={t.id}
@@ -103,7 +104,7 @@ export function TeamsSection(links: UsageLinks) {
                     }
                   />
                 ))}
-              </ul>
+              </SettingsList>
             )}
           </SettingsGroupBlock>
           {allows(me, "organization:manage") && <OrganizationBlock organization={organization.data} />}
@@ -190,13 +191,13 @@ function TeamRow({
           </span>
         </CollapsibleTrigger>
         <CollapsibleContent>
-          <div className="flex flex-col gap-5 pt-1 pb-5 pl-6">
+          <div className="flex flex-col gap-8 pt-1 pb-6 pl-6">
             <TeamMembers team={team} />
             {allows(team, "team:accounts") && <TeamAccounts team={team} links={links} />}
             {allows(team, "team:variables") && <TeamVariables team={team} />}
             {allows(team, "team:network") && <TeamNetwork team={team} />}
             {allows(team, "team:edit") && (
-              <TeamSettings key={team.name} team={team} organization={organization} onDuplicate={onDuplicate} />
+              <TeamSettings team={team} organization={organization} onDuplicate={onDuplicate} />
             )}
           </div>
         </CollapsibleContent>

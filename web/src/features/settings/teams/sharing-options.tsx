@@ -1,11 +1,11 @@
 import { useId } from "react"
 
 import { OptionSelect } from "@/components/option-select"
-import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
+import { FieldDescription, FieldLegend, FieldSet } from "@/components/ui/field"
 import type { Sharing } from "@/lib/api"
 import { formatDuration } from "@/lib/duration"
 import { DRIVE_IDLE_TIMES, DRIVE_TIMES, effectiveSharing, SHARE_TIMES } from "@/lib/sharing"
-import { PolicySwitch } from "./policy-switch"
+import { helpId, SettingRow, SettingsList, SwitchRow } from "../settings-list"
 
 const LEGEND = "Compartilhar e passar adiante"
 const INTRO =
@@ -60,13 +60,14 @@ export function OrganizationSharing({
   const driveIdle = policy.driveIdleSeconds.value
   const times = withTime(SHARE_TIMES, max)
   return (
-    <FieldSet className="max-w-xl">
+    <FieldSet>
       <FieldLegend variant="label">{LEGEND}</FieldLegend>
       <FieldDescription>
         {INTRO} {NOW}
       </FieldDescription>
-      <FieldGroup className="gap-4">
-        <PolicySwitch
+      <SettingsList>
+        <SwitchRow
+          id={`${id}-watch`}
           label="Convidar para acompanhar"
           help="Cada convite é de uma sessão só, tem prazo e fica na auditoria. Cada time pode desligar."
           checked={policy.watch.value}
@@ -75,47 +76,49 @@ export function OrganizationSharing({
         />
         {policy.watch.value && (
           <>
-            <PolicySwitch
+            <SwitchRow
+              id={`${id}-suggest`}
               label="Deixar sugerir"
               help="O convite pode deixar a pessoa escrever sugestões. Nada chega ao agente sem o dono aceitar. Cada time pode desligar."
               checked={policy.suggest.value}
               disabled={disabled}
               onChange={(suggest) => onChange({ ...sharing, suggest })}
             />
-            <PolicySwitch
+            <SwitchRow
+              id={`${id}-changes`}
               label={CHANGES}
               help={`${CHANGES_HELP} Cada time pode desligar.`}
               checked={policy.changes.value}
               disabled={disabled}
               onChange={(changes) => onChange({ ...sharing, changes })}
             />
-            <PolicySwitch
+            <SwitchRow
+              id={`${id}-attachments`}
               label={ATTACHMENTS}
               help={`${ATTACHMENTS_HELP} Cada time pode desligar.`}
               checked={policy.attachments.value}
               disabled={disabled}
               onChange={(attachments) => onChange({ ...sharing, attachments })}
             />
-            <PolicySwitch
+            <SwitchRow
+              id={`${id}-preview`}
               label={PREVIEW}
               help={`${PREVIEW_HELP} Cada time pode desligar.`}
               checked={policy.preview.value}
               disabled={disabled}
               onChange={(preview) => onChange({ ...sharing, preview })}
             />
-            <Field>
-              <FieldLabel htmlFor={id}>Prazo máximo do convite</FieldLabel>
-              <div className="max-w-64">
-                <OptionSelect
-                  id={id}
-                  disabled={disabled}
-                  options={times.map((s) => ({ value: String(s), label: formatDuration(s) }))}
-                  value={String(max)}
-                  onChange={(v) => onChange({ ...sharing, maxSeconds: Number(v) })}
-                />
-              </div>
-            </Field>
-            <PolicySwitch
+            <SettingRow label="Prazo máximo do convite" htmlFor={`${id}-max`}>
+              <OptionSelect
+                id={`${id}-max`}
+                disabled={disabled}
+                options={times.map((s) => ({ value: String(s), label: formatDuration(s) }))}
+                value={String(max)}
+                onChange={(v) => onChange({ ...sharing, maxSeconds: Number(v) })}
+              />
+            </SettingRow>
+            <SwitchRow
+              id={`${id}-drive`}
               label={DRIVE}
               help={`${DRIVE_HELP} Cada time pode desligar.`}
               checked={policy.drive.value}
@@ -123,50 +126,46 @@ export function OrganizationSharing({
               onChange={(drive) => onChange({ ...sharing, drive })}
             />
             {policy.drive.value && (
-              <Field>
-                <FieldLabel htmlFor={`${id}-drive`}>{DRIVE_MAX}</FieldLabel>
-                <div className="max-w-64">
-                  <OptionSelect
-                    id={`${id}-drive`}
-                    disabled={disabled}
-                    options={withTime(DRIVE_TIMES, driveMax).map((s) => ({
-                      value: String(s),
-                      label: formatDuration(s),
-                    }))}
-                    value={String(driveMax)}
-                    onChange={(v) => onChange({ ...sharing, driveSeconds: Number(v) })}
-                  />
-                </div>
-              </Field>
+              <SettingRow label={DRIVE_MAX} htmlFor={`${id}-drive-max`}>
+                <OptionSelect
+                  id={`${id}-drive-max`}
+                  disabled={disabled}
+                  options={withTime(DRIVE_TIMES, driveMax).map((s) => ({
+                    value: String(s),
+                    label: formatDuration(s),
+                  }))}
+                  value={String(driveMax)}
+                  onChange={(v) => onChange({ ...sharing, driveSeconds: Number(v) })}
+                />
+              </SettingRow>
             )}
             {policy.drive.value && (
-              <Field>
-                <FieldLabel htmlFor={`${id}-idle`}>{DRIVE_IDLE}</FieldLabel>
-                <div className="max-w-64">
-                  <OptionSelect
-                    id={`${id}-idle`}
-                    disabled={disabled}
-                    options={withTime(DRIVE_IDLE_TIMES, driveIdle).map((s) => ({
-                      value: String(s),
-                      label: formatDuration(s),
-                    }))}
-                    value={String(driveIdle)}
-                    onChange={(v) => onChange({ ...sharing, driveIdleSeconds: Number(v) })}
-                  />
-                </div>
-                <FieldDescription>{DRIVE_IDLE_HELP}</FieldDescription>
-              </Field>
+              <SettingRow label={DRIVE_IDLE} htmlFor={`${id}-idle`} help={DRIVE_IDLE_HELP}>
+                <OptionSelect
+                  id={`${id}-idle`}
+                  describedBy={helpId(`${id}-idle`)}
+                  disabled={disabled}
+                  options={withTime(DRIVE_IDLE_TIMES, driveIdle).map((s) => ({
+                    value: String(s),
+                    label: formatDuration(s),
+                  }))}
+                  value={String(driveIdle)}
+                  onChange={(v) => onChange({ ...sharing, driveIdleSeconds: Number(v) })}
+                />
+              </SettingRow>
             )}
           </>
         )}
-        <PolicySwitch
+        <SwitchRow
+          id={`${id}-chatContent`}
           label={CHAT}
           help={`${CHAT_HELP} Cada time pode desligar.`}
           checked={policy.chatContent.value}
           disabled={disabled}
           onChange={(chatContent) => onChange({ ...sharing, chatContent })}
         />
-        <PolicySwitch
+        <SwitchRow
+          id={`${id}-handoff`}
           label={HANDOFF}
           help={`${HANDOFF_HELP} Cada time pode desligar.`}
           checked={policy.handoff.value}
@@ -174,7 +173,8 @@ export function OrganizationSharing({
           onChange={(handoff) => onChange({ ...sharing, handoff })}
         />
         {(policy.watch.value || policy.handoff.value) && (
-          <PolicySwitch
+          <SwitchRow
+            id={`${id}-outsideTeam`}
             label={OUTSIDE}
             help="Ligado, o dono convida pelo e-mail qualquer pessoa da plataforma, e pode passar o trabalho a ela. Cada time pode desligar no que é dele."
             checked={policy.outsideTeam.value}
@@ -182,7 +182,7 @@ export function OrganizationSharing({
             onChange={(outsideTeam) => onChange({ ...sharing, outsideTeam })}
           />
         )}
-      </FieldGroup>
+      </SettingsList>
     </FieldSet>
   )
 }
@@ -213,24 +213,21 @@ export function TeamSharing({
   ) => {
     const max = allowed[key].value
     return (
-      <Field>
-        <FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel>
-        <div className="max-w-64">
-          <OptionSelect
-            id={`${id}-${key}`}
-            disabled={disabled}
-            options={[
-              { value: INHERIT, label: `Da organização (${formatDuration(max)})` },
-              ...withTime(offered, team[key] ?? max)
-                .filter((s) => s < max)
-                .map((s) => ({ value: String(s), label: formatDuration(s) })),
-            ]}
-            value={policy[key].origin === "team" ? String(policy[key].value) : INHERIT}
-            onChange={(v) => onChange({ ...team, [key]: v === INHERIT ? undefined : Number(v) })}
-          />
-        </div>
-        {help && <FieldDescription>{help}</FieldDescription>}
-      </Field>
+      <SettingRow label={label} htmlFor={`${id}-${key}`} help={help}>
+        <OptionSelect
+          id={`${id}-${key}`}
+          describedBy={help && helpId(`${id}-${key}`)}
+          disabled={disabled}
+          options={[
+            { value: INHERIT, label: `Da organização (${formatDuration(max)})` },
+            ...withTime(offered, team[key] ?? max)
+              .filter((s) => s < max)
+              .map((s) => ({ value: String(s), label: formatDuration(s) })),
+          ]}
+          value={policy[key].origin === "team" ? String(policy[key].value) : INHERIT}
+          onChange={(v) => onChange({ ...team, [key]: v === INHERIT ? undefined : Number(v) })}
+        />
+      </SettingRow>
     )
   }
   const onOff = (
@@ -239,25 +236,22 @@ export function TeamSharing({
     label: string,
     help: string
   ) => (
-    <Field>
-      <FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel>
-      <div className="max-w-64">
-        <OptionSelect
-          id={`${id}-${key}`}
-          disabled={disabled}
-          options={[
-            { value: INHERIT, label: "Da organização (ligado)" },
-            { value: "off", label: "Desligado" },
-          ]}
-          value={team[key] === false ? "off" : INHERIT}
-          onChange={(v) => onChange({ ...team, [key]: v === INHERIT ? undefined : false })}
-        />
-      </div>
-      <FieldDescription>{help}</FieldDescription>
-    </Field>
+    <SettingRow label={label} htmlFor={`${id}-${key}`} help={help}>
+      <OptionSelect
+        id={`${id}-${key}`}
+        describedBy={helpId(`${id}-${key}`)}
+        disabled={disabled}
+        options={[
+          { value: INHERIT, label: "Da organização (ligado)" },
+          { value: "off", label: "Desligado" },
+        ]}
+        value={team[key] === false ? "off" : INHERIT}
+        onChange={(v) => onChange({ ...team, [key]: v === INHERIT ? undefined : false })}
+      />
+    </SettingRow>
   )
   return (
-    <FieldSet className="max-w-xl">
+    <FieldSet>
       <FieldLegend variant="label">{LEGEND}</FieldLegend>
       <FieldDescription>
         {allowed.watch.value ? INTRO : "A organização não deixa compartilhar sessões."}{" "}
@@ -265,7 +259,7 @@ export function TeamSharing({
         {(allowed.watch.value || allowed.handoff.value || allowed.chatContent.value) &&
           `O time só restringe o que a organização permite. ${NOW}`}
       </FieldDescription>
-      <FieldGroup className="gap-4">
+      <SettingsList>
         {allowed.watch.value && onOff("watch", "Convidar para acompanhar", "Vale para as sandboxes deste time.")}
         {policy.watch.value && (
           <>
@@ -285,7 +279,7 @@ export function TeamSharing({
         {(policy.watch.value || policy.handoff.value) &&
           allowed.outsideTeam.value &&
           onOff("outsideTeam", OUTSIDE, "Desligado, só quem é deste time acompanha ou recebe o que é dele.")}
-      </FieldGroup>
+      </SettingsList>
     </FieldSet>
   )
 }

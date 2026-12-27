@@ -166,8 +166,8 @@ it("muda a lista pela rota do time, sem oferecer todos e dizendo quem ganha aces
   expect(form.queryByText(/poderão ler e publicar/)).toBeNull()
   await user.type(form.getByLabelText("Adicionar repositório ou grupo"), "acme/api{Enter}")
   expect(form.getByText(/poderão ler e publicar/)).toBeInTheDocument()
-  await waitFor(() => expect(form.getByRole("button", { name: "Salvar repositórios" })).toBeEnabled())
-  await user.click(form.getByRole("button", { name: "Salvar repositórios" }))
+  await waitFor(() => expect(form.getByRole("button", { name: "Salvar" })).toBeEnabled())
+  await user.click(form.getByRole("button", { name: "Salvar" }))
   await waitFor(() =>
     expect(api.updateConnection).toHaveBeenCalledWith(
       "con-robo",

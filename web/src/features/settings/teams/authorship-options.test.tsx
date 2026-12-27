@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { useState } from "react"
 import { expect, it, vi } from "vitest"
 
 import type { Authorship } from "@/lib/api"
@@ -41,15 +42,29 @@ it("a prévia segue as opções e o modo", async () => {
   expect(preview().getByText("Agente: Claude Code (assistido), em sessão aberta pela pessoa.")).toBeTruthy()
 })
 
-it("salva a label com Enter e recusa a vírgula", async () => {
-  const onChange = openOrganization()
+it("a label entra no rascunho, que não aceita vírgula", async () => {
+  const onChange = vi.fn()
+  function Draft() {
+    const [authorship, setAuthorship] = useState<Authorship>()
+    return (
+      <OrganizationAuthorship
+        authorship={authorship}
+        disabled={false}
+        onChange={(next) => {
+          onChange(next)
+          setAuthorship(next)
+        }}
+      />
+    )
+  }
+  render(<Draft />)
   const field = screen.getByLabelText("Label nos MRs e PRs")
-  await userEvent.type(field, "a,b{Enter}")
+  await userEvent.type(field, "a,b")
   expect(screen.getByRole("alert")).toHaveTextContent("A label não pode ter vírgula.")
-  expect(onChange).not.toHaveBeenCalled()
   await userEvent.clear(field)
-  await userEvent.type(field, " feito por agente {Enter}")
-  expect(onChange).toHaveBeenCalledWith({ label: "feito por agente" })
+  await userEvent.type(field, "feito por agente")
+  expect(screen.queryByRole("alert")).toBeNull()
+  expect(onChange).toHaveBeenLastCalledWith({ label: "feito por agente" })
 })
 
 it("o time só escolhe quando a organização deixa", async () => {

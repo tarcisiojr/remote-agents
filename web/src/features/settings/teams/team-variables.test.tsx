@@ -44,7 +44,7 @@ it("o membro vê só os nomes", async () => {
 it("quem cuida guarda uma num repositório, e o foco volta ao botão", async () => {
   seen([])
   renderWithQuery(<TeamVariables team={team("team:variables_manage")} />)
-  await userEvent.click(await screen.findByRole("button", { name: "Guardar variável do time" }))
+  await userEvent.click(await screen.findByRole("button", { name: "Nova variável do time" }))
   expect(document.activeElement).toBe(screen.getByLabelText("Nome"))
   await userEvent.type(screen.getByLabelText("Nome"), "npm_token")
   await userEvent.type(screen.getByLabelText("Valor"), "segredo")
@@ -56,7 +56,7 @@ it("quem cuida guarda uma num repositório, e o foco volta ao botão", async () 
       repo: "gitlab.example.com/acme/api",
     })
   )
-  const button = await screen.findByRole("button", { name: "Guardar variável do time" })
+  const button = await screen.findByRole("button", { name: "Nova variável do time" })
   expect(document.activeElement).toBe(button)
   expect(toast.success).toHaveBeenCalledWith("NPM_TOKEN salva")
 
@@ -107,7 +107,7 @@ it("ao trocar, diz que as sessões abertas ficam com o anterior", async () => {
 it("avisa do nome que a plataforma já define", async () => {
   seen([])
   renderWithQuery(<TeamVariables team={team("team:variables_manage")} />)
-  await userEvent.click(await screen.findByRole("button", { name: "Guardar variável do time" }))
+  await userEvent.click(await screen.findByRole("button", { name: "Nova variável do time" }))
   await userEvent.type(screen.getByLabelText("Nome"), "node_extra_ca_certs")
   expect(screen.getByText(/ela define este nome nas sandboxes/)).toBeTruthy()
 })
@@ -123,7 +123,7 @@ it("desligadas, diz quem desligou e só deixa remover", async () => {
 it("no limite, explica o botão apagado; sem a lista, mostra o erro", async () => {
   seen([variable("v1", "TOKEN")], true, "installation", 1)
   const { unmount } = renderWithQuery(<TeamVariables team={team("team:variables_manage")} />)
-  const add = (await screen.findByRole("button", { name: "Guardar variável do time" })) as HTMLButtonElement
+  const add = (await screen.findByRole("button", { name: "Nova variável do time" })) as HTMLButtonElement
   expect(add.disabled).toBe(true)
   expect(screen.getByText(/São até 1/)).toBeTruthy()
   unmount()
@@ -137,7 +137,7 @@ it("a recusa mantém o que foi digitado", async () => {
   seen([])
   api.putTeamVariable.mockRejectedValue(new Error("nome recusado"))
   renderWithQuery(<TeamVariables team={team("team:variables_manage")} />)
-  await userEvent.click(await screen.findByRole("button", { name: "Guardar variável do time" }))
+  await userEvent.click(await screen.findByRole("button", { name: "Nova variável do time" }))
   await userEvent.type(screen.getByLabelText("Nome"), "NODE_OPTIONS")
   await userEvent.type(screen.getByLabelText("Valor"), "x{Enter}")
   await waitFor(() => expect(toast.error).toHaveBeenCalled())

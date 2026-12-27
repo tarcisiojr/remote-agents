@@ -1,22 +1,13 @@
-import { useId, useState } from "react"
+import { useId } from "react"
 
 import { OptionSelect } from "@/components/option-select"
 import { Button } from "@/components/ui/button"
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-  FieldLegend,
-  FieldSet,
-} from "@/components/ui/field"
+import { FieldDescription, FieldError, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import type { Authorship, AuthorshipPart } from "@/lib/api"
 import { effectiveAuthorship, labelError } from "@/lib/authorship"
+import { helpId, SettingRow, SettingsList, SwitchRow } from "../settings-list"
 import { AuthorshipPreview } from "./authorship-preview"
-import { PolicySwitch } from "./policy-switch"
 
 const PARTS: { key: AuthorshipPart; label: string; help: string }[] = [
   {
@@ -48,15 +39,17 @@ export function OrganizationAuthorship({
   disabled: boolean
   onChange: (authorship: Authorship) => void
 }) {
+  const id = useId()
   const policy = effectiveAuthorship(authorship)
   return (
-    <FieldSet className="max-w-xl">
+    <FieldSet>
       <FieldLegend variant="label">Identificação do agente no git</FieldLegend>
       <FieldDescription>{INTRO}</FieldDescription>
-      <FieldGroup className="gap-4">
+      <SettingsList>
         {PARTS.map(({ key, label, help }) => (
-          <PolicySwitch
+          <SwitchRow
             key={key}
+            id={`${id}-${key}`}
             label={label}
             help={help}
             checked={policy[key].value}
@@ -64,20 +57,20 @@ export function OrganizationAuthorship({
             onChange={(on) => onChange({ ...authorship, [key]: on })}
           />
         ))}
-        <LabelForm
-          key={policy.label.value}
+        <LabelRow
           value={policy.label.value}
           disabled={disabled}
-          onSave={(label) => onChange({ ...authorship, label })}
+          onChange={(label) => onChange({ ...authorship, label })}
         />
-        <PolicySwitch
+        <SwitchRow
+          id={`${id}-teams`}
           label="Cada time pode mudar"
           help="Desligado, os times seguem o que está aqui."
           checked={policy.teamsChange}
           disabled={disabled}
           onChange={(teamsChange) => onChange({ ...authorship, teamsChange })}
         />
-      </FieldGroup>
+      </SettingsList>
       <AuthorshipPreview policy={policy} />
     </FieldSet>
   )
@@ -99,40 +92,36 @@ export function TeamAuthorship({
   const inherited = effectiveAuthorship(organization)
   const policy = effectiveAuthorship(organization, team)
   return (
-    <FieldSet className="max-w-xl">
+    <FieldSet>
       <FieldLegend variant="label">Identificação do agente no git</FieldLegend>
       <FieldDescription>
         {policy.teamsChange ? INTRO : "Este time segue a organização, que não deixa cada time mudar."}
       </FieldDescription>
       {policy.teamsChange && (
-        <FieldGroup className="gap-4">
+        <SettingsList>
           {PARTS.map(({ key, label, help }) => (
-            <Field key={key}>
-              <FieldLabel htmlFor={`${id}-${key}`}>{label}</FieldLabel>
-              <div className="max-w-64">
-                <OptionSelect
-                  id={`${id}-${key}`}
-                  disabled={disabled}
-                  options={[
-                    { value: "inherit", label: `Da organização (${onOff(inherited[key].value)})` },
-                    { value: "true", label: "Ligado" },
-                    { value: "false", label: "Desligado" },
-                  ]}
-                  value={String(team[key] ?? "inherit")}
-                  onChange={(v) => onChange({ ...team, [key]: v === "inherit" ? undefined : v === "true" })}
-                />
-              </div>
-              <FieldDescription>{help}</FieldDescription>
-            </Field>
+            <SettingRow key={key} label={label} htmlFor={`${id}-${key}`} help={help}>
+              <OptionSelect
+                id={`${id}-${key}`}
+                describedBy={helpId(`${id}-${key}`)}
+                disabled={disabled}
+                options={[
+                  { value: "inherit", label: `Da organização (${onOff(inherited[key].value)})` },
+                  { value: "true", label: "Ligado" },
+                  { value: "false", label: "Desligado" },
+                ]}
+                value={String(team[key] ?? "inherit")}
+                onChange={(v) => onChange({ ...team, [key]: v === "inherit" ? undefined : v === "true" })}
+              />
+            </SettingRow>
           ))}
-          <LabelForm
-            key={policy.label.value}
+          <LabelRow
             value={policy.label.value}
             disabled={disabled}
-            onSave={(label) => onChange({ ...team, label })}
+            onChange={(label) => onChange({ ...team, label })}
             onInherit={team.label === undefined ? undefined : () => onChange({ ...team, label: undefined })}
           />
-        </FieldGroup>
+        </SettingsList>
       )}
       <AuthorshipPreview policy={policy} />
     </FieldSet>
@@ -140,71 +129,49 @@ export function TeamAuthorship({
 }
 
 /** A label dos MRs. onInherit volta a usar a da organização. */
-function LabelForm({
+function LabelRow({
   value,
   disabled,
-  onSave,
+  onChange,
   onInherit,
 }: {
   value: string
   disabled: boolean
-  onSave: (label: string) => void
+  onChange: (label: string) => void
   onInherit?: () => void
 }) {
   const id = useId()
-  const [text, setText] = useState(value)
-  const label = text.trim()
-  const error = labelError(label)
+  const error = labelError(value.trim())
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (label !== value && !error && !disabled) onSave(label)
-      }}
+    <SettingRow
+      label="Label nos MRs e PRs"
+      htmlFor={id}
+      help="Vazia, nenhuma. Se o servidor recusar a label, o MR sai sem ela e o agente é avisado."
     >
-      <Field data-invalid={!!error}>
-        <FieldLabel htmlFor={id}>Label nos MRs e PRs</FieldLabel>
-        <FieldContent className="gap-2">
-          <div className="flex flex-wrap gap-2">
-            <Input
-              id={id}
-              autoComplete="off"
-              placeholder="Nenhuma"
-              aria-invalid={!!error}
-              aria-describedby={`${id}-help`}
-              className="w-64 max-w-full pointer-coarse:h-11"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-            <Button
-              type="submit"
-              variant="outline"
-              className="pointer-coarse:h-11"
-              disabled={label === value || !!error || disabled}
-            >
-              Salvar label
-            </Button>
-            {onInherit && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="pointer-coarse:h-11"
-                disabled={disabled}
-                onClick={onInherit}
-              >
-                Usar a da organização
-              </Button>
-            )}
-          </div>
-          {error ? (
-            <FieldError id={`${id}-help`}>{error}</FieldError>
-          ) : (
-            <FieldDescription id={`${id}-help`}>
-              Vazia, nenhuma. Se o servidor recusar a label, o MR sai sem ela e o agente é avisado.
-            </FieldDescription>
-          )}
-        </FieldContent>
-      </Field>
-    </form>
+      <Input
+        id={id}
+        autoComplete="off"
+        placeholder="Nenhuma"
+        aria-invalid={!!error}
+        aria-describedby={error ? `${id}-error` : helpId(id)}
+        className="pointer-coarse:h-11"
+        disabled={disabled}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+      {onInherit && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="-ml-2.5 self-start pointer-coarse:h-11"
+          disabled={disabled}
+          onClick={onInherit}
+        >
+          Usar a da organização
+        </Button>
+      )}
+    </SettingRow>
   )
 }

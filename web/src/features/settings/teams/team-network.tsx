@@ -14,6 +14,8 @@ import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import { ConfirmDeleteButton } from "../confirm-delete-button"
 import { LoadError } from "../load-error"
+import { SettingsList } from "../settings-list"
+import { TeamGroup } from "./team-group"
 
 /** Destinos da internet que só as sandboxes do time alcançam: os membros veem e pedem. */
 export function TeamNetwork({ team }: { team: Team }) {
@@ -27,17 +29,31 @@ export function TeamNetwork({ team }: { team: Team }) {
     network.data?.waiting.filter((host) => !mine.some((r) => r.status === "pending" && r.host === host)) ?? []
   const empty = network.data?.hosts.length === 0 && waiting.length === 0
   return (
-    <section aria-labelledby={`${team.id}-network`} className="flex flex-col gap-3 border-t border-border pt-4">
-      <div className="flex flex-col gap-1">
-        <h3 ref={title} tabIndex={-1} id={`${team.id}-network`} className="text-sm font-medium outline-none">
-          Rede do time
-        </h3>
-        <p className="max-w-[65ch] text-sm text-muted-foreground">
-          Destinos que as sandboxes deste time alcançam, além dos da organização. As pessoais dos membros não alcançam,
-          e a lista de um blueprint pode fechar algum.
-        </p>
-      </div>
-      {network.isPending && <Skeleton className="h-16 w-full max-w-2xl" />}
+    <TeamGroup
+      id={`${team.id}-network`}
+      title="Rede do time"
+      headingRef={title}
+      about="Destinos que as sandboxes deste time alcançam, além dos da organização. As pessoais dos membros não alcançam, e a lista de um blueprint pode fechar algum."
+      action={
+        allows(team, "team:network_request") &&
+        !asking && (
+          <Button variant="outline" size="sm" className="pointer-coarse:h-11" onClick={() => setAsking(true)}>
+            <PlusIcon data-icon="inline-start" />
+            Pedir destino
+          </Button>
+        )
+      }
+    >
+      {asking && (
+        <RequestHost
+          targets={[{ teamId: team.id, name: team.name }]}
+          onClose={() => {
+            setAsking(false)
+            focusTitle()
+          }}
+        />
+      )}
+      {network.isPending && <Skeleton className="h-16 w-full" />}
       {network.isError && !network.data && (
         <LoadError what="a rede do time" error={network.error} onRetry={() => void network.refetch()} />
       )}
@@ -47,10 +63,7 @@ export function TeamNetwork({ team }: { team: Team }) {
         </p>
       )}
       {network.data && !empty && (
-        <ul
-          aria-label={`Destinos do time ${team.name}`}
-          className="flex max-w-2xl flex-col divide-y divide-border border-y border-border"
-        >
+        <SettingsList aria-label={`Destinos do time ${team.name}`}>
           {network.data.hosts.map((h) => (
             <li key={h.host} className="flex min-h-8 items-center gap-3 py-1.5">
               <div className="flex min-w-0 flex-col gap-0.5">
@@ -72,33 +85,10 @@ export function TeamNetwork({ team }: { team: Team }) {
               </span>
             </li>
           ))}
-        </ul>
+        </SettingsList>
       )}
-      {allows(team, "team:network_request") && (
-        <>
-          {asking ? (
-            <RequestHost
-              targets={[{ teamId: team.id, name: team.name }]}
-              onClose={() => {
-                setAsking(false)
-                focusTitle()
-              }}
-            />
-          ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              className="self-start pointer-coarse:h-11"
-              onClick={() => setAsking(true)}
-            >
-              <PlusIcon data-icon="inline-start" />
-              Pedir destino
-            </Button>
-          )}
-          <MyRequests teamId={team.id} onDone={focusTitle} />
-        </>
-      )}
-    </section>
+      {allows(team, "team:network_request") && <MyRequests teamId={team.id} onDone={focusTitle} />}
+    </TeamGroup>
   )
 }
 

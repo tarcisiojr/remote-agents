@@ -66,6 +66,12 @@ beforeEach(() => {
 
 const openTeam = async () => userEvent.click(await screen.findByRole("button", { name: /^Web/ }))
 
+/** As regras são um rascunho: só valem depois de Salvar, no formulário delas. */
+const rules = (name: string) => within(screen.getByRole("form", { name }))
+const saveRules = (name: string) => userEvent.click(rules(name).getByRole("button", { name: "Salvar" }))
+const TEAM_RULES = "Regras do time Web"
+const ORGANIZATION_RULES = "Regras da organização"
+
 async function confirm(button: string, action: string) {
   await userEvent.click(screen.getByRole("button", { name: button }))
   const dialog = await screen.findByRole("alertdialog")
@@ -91,12 +97,14 @@ it("cuida dos membros", async () => {
   await userEvent.click(await screen.findByRole("option", { name: "Maintainer" }))
   await waitFor(() => expect(api.setTeamMember).toHaveBeenCalledWith("team-web", "bia", "maintainer"))
 
+  await userEvent.click(screen.getByRole("button", { name: "Incluir pessoa" }))
   const email = screen.getByLabelText("E-mail")
+  expect(email).toHaveFocus()
   await userEvent.type(email, "leo")
   expect(screen.getByRole("button", { name: "Incluir" })).toBeDisabled()
   await userEvent.type(email, "@example.com{Enter}")
   await waitFor(() => expect(api.addTeamMember).toHaveBeenCalledWith("team-web", "leo@example.com", "member"))
-  await waitFor(() => expect(email).toHaveValue(""))
+  await waitFor(() => expect(screen.getByRole("button", { name: "Incluir pessoa" })).toHaveFocus())
 
   await confirm("Tirar Bia do time", "Tirar do time")
   await waitFor(() => expect(api.removeTeamMember).toHaveBeenCalledWith("team-web", "bia"))
@@ -148,21 +156,18 @@ it("renomeia, restringe e apaga um time", async () => {
   await openTeam()
   const name = await screen.findByLabelText("Nome do time")
   await userEvent.clear(name)
-  await userEvent.type(name, "Site{Enter}")
-  await waitFor(() =>
-    expect(api.updateTeam).toHaveBeenCalledWith("team-web", { name: "Site", policy: { maintainersEdit: true } })
-  )
-  await userEvent.click(screen.getAllByRole("switch", { name: SWITCH })[0])
-  await waitFor(() =>
-    expect(api.updateTeam).toHaveBeenLastCalledWith("team-web", { name: "Web", policy: { maintainersEdit: false } })
-  )
+  await userEvent.type(name, "Site")
+  await userEvent.click(rules(TEAM_RULES).getByRole("switch", { name: SWITCH }))
   await userEvent.click(screen.getByRole("switch", { name: "Webhooks levam o que é do time" }))
+  expect(api.updateTeam).not.toHaveBeenCalled()
+  await saveRules(TEAM_RULES)
   await waitFor(() =>
-    expect(api.updateTeam).toHaveBeenLastCalledWith("team-web", {
-      name: "Web",
-      policy: { maintainersEdit: true, noWebhooks: true },
+    expect(api.updateTeam).toHaveBeenCalledWith("team-web", {
+      name: "Site",
+      policy: { maintainersEdit: false, noWebhooks: true },
     })
   )
+  expect(api.updateTeam).toHaveBeenCalledTimes(1)
   await userEvent.click(screen.getByRole("button", { name: "Apagar o time Web" }))
   expect((await screen.findByRole("alertdialog")).textContent).toContain("As variáveis do time também são apagadas")
   await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Apagar time" }))
@@ -178,14 +183,17 @@ it("a organização deixa quem move cartões comandar, e o time pode recusar", a
   expect(organization).not.toBeChecked()
   api.getOrganization.mockResolvedValue({ name: "Acme", policy: { maintainersEdit: true, boardMovers: true } })
   await userEvent.click(organization)
+  await saveRules(ORGANIZATION_RULES)
   await waitFor(() =>
     expect(api.setOrganization).toHaveBeenCalledWith({
       name: "Acme",
       policy: { maintainersEdit: true, boardMovers: true },
     })
   )
-  await waitFor(() => expect(team).toBeChecked())
-  await userEvent.click(team)
+  const again = () => rules(TEAM_RULES).getByRole("switch", { name: label })
+  await waitFor(() => expect(again()).toBeChecked())
+  await userEvent.click(again())
+  await saveRules(TEAM_RULES)
   await waitFor(() =>
     expect(api.updateTeam).toHaveBeenLastCalledWith("team-web", {
       name: "Web",
@@ -204,6 +212,7 @@ it("o time não religa o que a organização desligou", async () => {
   expect(team).toHaveAttribute("aria-disabled", "true")
   expect(team).not.toBeChecked()
   await userEvent.click(organization)
+  await saveRules(ORGANIZATION_RULES)
   await waitFor(() =>
     expect(api.setOrganization).toHaveBeenCalledWith({ name: "Acme", policy: { maintainersEdit: true } })
   )
@@ -213,7 +222,8 @@ it("diz o que falhou", async () => {
   api.addTeamMember.mockRejectedValue(new Error("ninguém com esse e-mail"))
   const view = renderWithQuery(<TeamsSection {...links} />, admin)
   await openTeam()
-  await userEvent.type(await screen.findByLabelText("E-mail"), "x@example.com{Enter}")
+  await userEvent.click(await screen.findByRole("button", { name: "Incluir pessoa" }))
+  await userEvent.type(screen.getByLabelText("E-mail"), "x@example.com{Enter}")
   await waitFor(() => expect(toast.error).toHaveBeenCalled())
   expect(screen.getByLabelText("E-mail")).toHaveValue("x@example.com")
   view.unmount()
@@ -243,7 +253,7 @@ it("restringe a organização depois de contar o que para", async () => {
   // Quem não restringe nada vê só o campo.
   const kind = await screen.findByLabelText(KIND)
   expect(kind).toHaveTextContent("Todos")
-  expect(screen.queryByRole("button", { name: "Salvar repositórios" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull()
   await userEvent.click(kind)
   await userEvent.click(await screen.findByRole("option", { name: "Só estes" }))
   const entry = await screen.findByLabelText(ENTRY)
@@ -258,11 +268,11 @@ it("restringe a organização depois de contar o que para", async () => {
       "2 sandboxes, 1 gatilho e 1 tarefa agendada perdem o acesso ao repositório. Nada é apagado."
     )
   ).toBeInTheDocument()
-  await userEvent.click(screen.getByRole("button", { name: "Salvar repositórios" }))
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   await waitFor(() =>
     expect(api.setOrganizationRepos).toHaveBeenCalledWith({ ...only("gitlab.example.com/acme"), previous: ALL_REPOS })
   )
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Salvar repositórios" })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull())
   expect(screen.getByLabelText(KIND)).toHaveTextContent("Só estes")
 })
 
@@ -276,7 +286,7 @@ it("salvar leva o que foi digitado e não adicionado", async () => {
   await screen.findByText(/2 sandboxes perdem o acesso/)
   // O que não é uma entrada fica no campo, com o erro, e a lista vazia não é gravada.
   await userEvent.type(entry, "acme")
-  const save = screen.getByRole("button", { name: "Salvar repositórios" })
+  const save = screen.getByRole("button", { name: "Salvar" })
   await userEvent.click(save)
   expect(screen.getByText("Adicione “acme” à lista ou limpe o campo antes de salvar.")).toBeInTheDocument()
   expect(entry).toHaveValue("acme")
@@ -301,15 +311,15 @@ it("com a lista em vigor, o texto digitado também pode ser salvo ou descartado"
   await openTeam()
   const entry = await screen.findByLabelText(ENTRY)
   await userEvent.type(entry, "gitlab.com/outro")
-  await userEvent.click(screen.getByRole("button", { name: "Cancelar" }))
+  await userEvent.click(screen.getByRole("button", { name: "Descartar mudanças" }))
   expect(entry).toHaveValue("")
   // O que a lista já alcança não muda nada.
   await userEvent.type(entry, "gitlab.com/acme/api")
-  await userEvent.click(screen.getByRole("button", { name: "Salvar repositórios" }))
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   expect(entry).toHaveValue("")
   expect(api.setTeamRepos).not.toHaveBeenCalled()
   await userEvent.type(entry, "gitlab.com/outro")
-  await userEvent.click(screen.getByRole("button", { name: "Salvar repositórios" }))
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   await waitFor(() =>
     expect(api.setTeamRepos).toHaveBeenCalledWith("team-web", {
       ...only("gitlab.com/acme", "gitlab.com/outro"),
@@ -343,10 +353,10 @@ it("se outra pessoa mudou a lista, avisa e mostra a que vale", async () => {
   renderWithQuery(<TeamsSection {...links} />)
   await openTeam()
   await userEvent.type(await screen.findByLabelText(ENTRY), "gitlab.com/outro{Enter}")
-  await userEvent.click(screen.getByRole("button", { name: "Salvar repositórios" }))
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   expect(await screen.findByText("Lista vazia: nenhum repositório é liberado.")).toBeInTheDocument()
   expect(toast.error).toHaveBeenCalled()
-  expect(screen.queryByRole("button", { name: "Salvar repositórios" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Salvar" })).toBeNull()
 })
 
 it("restringe um time e desiste sem salvar", async () => {
@@ -357,7 +367,7 @@ it("restringe um time e desiste sem salvar", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Tirar gitlab.com/acme da lista" }))
   expect(await screen.findByText("1 sandbox perde o acesso ao repositório. Nada é apagado.")).toBeInTheDocument()
   expect(api.getTeamReposImpact).toHaveBeenCalledWith("team-web", only())
-  await userEvent.click(screen.getByRole("button", { name: "Cancelar" }))
+  await userEvent.click(screen.getByRole("button", { name: "Descartar mudanças" }))
   expect(screen.getByText("gitlab.com/acme")).toBeInTheDocument()
   expect(api.setTeamRepos).not.toHaveBeenCalled()
   expect(api.getOrganizationRepos).not.toHaveBeenCalled()
@@ -447,16 +457,15 @@ it("a organização liga as contas de time, e só então oferece todos os reposi
   expect(allow).not.toBeChecked()
   expect(screen.queryByRole("switch", { name: ANY })).toBeNull()
   await userEvent.click(allow)
-  await waitFor(() =>
-    expect(api.setOrganization).toHaveBeenCalledWith({ name: "Acme", policy: { ...policy, teamAccounts: true } })
-  )
   await userEvent.click(await screen.findByRole("switch", { name: ANY }))
+  await saveRules(ORGANIZATION_RULES)
   await waitFor(() =>
-    expect(api.setOrganization).toHaveBeenLastCalledWith({
+    expect(api.setOrganization).toHaveBeenCalledWith({
       name: "Acme",
       policy: { ...policy, teamAccounts: true, teamAccountsAnyRepo: true },
     })
   )
+  expect(api.setOrganization).toHaveBeenCalledTimes(1)
 })
 
 it("o time recusa as contas próprias que a organização permite", async () => {
@@ -467,6 +476,7 @@ it("o time recusa as contas próprias que a organização permite", async () => 
   const uses = await screen.findByRole("switch", { name: "O time usa contas de código próprias" })
   expect(uses).toBeChecked()
   await userEvent.click(uses)
+  await saveRules(TEAM_RULES)
   await waitFor(() =>
     expect(api.updateTeam).toHaveBeenCalledWith(
       "team-web",
@@ -481,10 +491,28 @@ it("a organização deixa de aceitar tokens pessoais novos", async () => {
   await userEvent.click(
     await screen.findByRole("switch", { name: "As pessoas podem conectar contas de código com token pessoal" })
   )
+  await saveRules(ORGANIZATION_RULES)
   await waitFor(() =>
     expect(api.setOrganization).toHaveBeenCalledWith({
       name: "Acme",
       policy: { maintainersEdit: true, personalTokensOff: true },
     })
   )
+})
+
+it("descartar volta às regras salvas, e a recusa mantém o rascunho", async () => {
+  api.updateTeam.mockRejectedValue(new Error("fora do ar"))
+  renderWithQuery(<TeamsSection {...links} />, admin)
+  await openTeam()
+  const form = () => rules(TEAM_RULES)
+  await userEvent.click(form().getByRole("switch", { name: SWITCH }))
+  await userEvent.click(form().getByRole("button", { name: "Descartar mudanças" }))
+  expect(form().getByRole("switch", { name: SWITCH })).toBeChecked()
+  expect(form().queryByRole("button", { name: "Salvar" })).toBeNull()
+
+  await userEvent.click(form().getByRole("switch", { name: SWITCH }))
+  await saveRules(TEAM_RULES)
+  await waitFor(() => expect(toast.error).toHaveBeenCalled())
+  expect(form().getByRole("switch", { name: SWITCH })).not.toBeChecked()
+  expect(form().getByRole("button", { name: "Salvar" })).toBeEnabled()
 })
