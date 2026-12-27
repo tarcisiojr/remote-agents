@@ -1,11 +1,10 @@
 package controlplane
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"strings"
+	"slices"
 	"time"
 
 	"remote-agents/internal/protocol"
@@ -96,30 +95,36 @@ func (s *Service) SandboxAgents(ctx context.Context, user User, sandboxID string
 	}
 	present := s.agentsPresent(ctx, sb, catalog, enabled)
 	reasons := s.missingReasons(ctx, catalog)
-	for i, a := range enabled {
+	for _, a := range enabled {
 		item := SandboxAgent{ID: a.ID, State: AgentUnknown}
-		if i < len(present) {
+		if has, known := present[a.ID]; has {
 			item.State = AgentPresent
-			if !present[i] {
-				item.State, item.Reason = AgentMissing, reasons(a).Error()
-			}
+		} else if known {
+			item.State, item.Reason = AgentMissing, reasons(a).Error()
 		}
 		out.Items = append(out.Items, item)
 	}
 	return out, nil
 }
 
-// agentsPresent pergunta à sandbox pelos agentes; vazio se não der para saber. O que
-// passa do limite da pergunta fica sem resposta.
-func (s *Service) agentsPresent(ctx context.Context, sb Sandbox, catalog, agents []Agent) []bool {
-	agents = agents[:min(len(agents), protocol.MaxAgentProbes)]
-	if s.presence == nil || sb.State != StateRunning || len(agents) == 0 {
+// agentsPresent pergunta à sandbox pelos agentes e responde pelo id; vazio se não der
+// para saber. Fica sem resposta o que passa do limite da pergunta ou que ela não aceita:
+// um agente assim não impede de saber dos outros.
+func (s *Service) agentsPresent(ctx context.Context, sb Sandbox, catalog, agents []Agent) map[string]bool {
+	if s.presence == nil || sb.State != StateRunning {
 		return nil
 	}
-	probes := make([]protocol.AgentProbe, len(agents))
-	for i, a := range agents {
+	var ids []string
+	var probes []protocol.AgentProbe
+	for _, a := range agents {
 		run := s.sessionAgent(catalog, a)
-		probes[i] = protocol.AgentProbe{ID: run.ID, Binary: strings.Fields(a.Command)[0], Installed: run.Installed}
+		probe := protocol.AgentProbe{ID: run.ID, Binary: a.binary(), Installed: run.Installed}
+		if len(probes) < protocol.MaxAgentProbes && probe.Valid() {
+			ids, probes = append(ids, a.ID), append(probes, probe)
+		}
+	}
+	if len(probes) == 0 {
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, agentPresenceWait)
 	defer cancel()
@@ -128,19 +133,31 @@ func (s *Service) agentsPresent(ctx context.Context, sb Sandbox, catalog, agents
 		s.log.DebugContext(ctx, "sem saber que agentes a sandbox tem", "sandbox", sb.ID, "erro", err)
 		return nil
 	}
-	return present
+	out := make(map[string]bool, len(ids))
+	for i, id := range ids {
+		out[id] = present[i]
+	}
+	return out
 }
 
 // missingReasons devolve a função que diz por que um agente falta: a instalação não o
-// oferece às sandboxes novas, ou a sandbox é de antes dele.
+// oferece às sandboxes novas, ou a sandbox é de antes dele. O agente sem imagem própria
+// usa o executável que achar no PATH, que tem o de todos os homologados.
 func (s *Service) missingReasons(ctx context.Context, catalog []Agent) func(Agent) *AgentMissingError {
 	blocked, err := s.BlockedAgents(ctx, catalog)
 	if err != nil {
 		s.log.WarnContext(ctx, "sem saber que agentes as regras impedem", "erro", err)
 	}
 	return func(a Agent) *AgentMissingError {
-		id := cmp.Or(a.LoginOf, a.ID)
-		return &AgentMissingError{Installable: catalogAgent(catalog, id).Image != "" && blocked[id] == ""}
+		if a.LoginOf != "" {
+			a = catalogAgent(catalog, a.LoginOf)
+		}
+		if a.Image != "" {
+			return &AgentMissingError{Installable: blocked[a.ID] == ""}
+		}
+		return &AgentMissingError{Installable: slices.ContainsFunc(catalog, func(b Agent) bool {
+			return b.Enabled && b.Image != "" && blocked[b.ID] == "" && b.binary() == a.binary()
+		})}
 	}
 }
 
@@ -150,7 +167,7 @@ func (s *Service) explainMissing(ctx context.Context, a Agent, err error) error 
 	if !errors.Is(err, ErrAgentMissing) {
 		return err
 	}
-	catalog, catalogErr := s.agentCatalog(ctx)
+	catalog, catalogErr := s.Agents(ctx)
 	if catalogErr != nil {
 		s.log.WarnContext(ctx, "sem o catálogo para explicar o agente que falta", "erro", catalogErr)
 		catalog = []Agent{a}

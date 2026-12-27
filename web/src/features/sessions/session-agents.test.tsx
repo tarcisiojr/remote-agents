@@ -130,3 +130,30 @@ it("a recusa ao abrir diz o motivo e atualiza a oferta", async () => {
   )
   await waitFor(() => expect(panel.getByLabelText("Agente")).toHaveTextContent("opencode"))
 })
+
+it("a escolha feita antes da resposta não vale se a sandbox não tem o agente", async () => {
+  let answer: (value: unknown) => void = () => {}
+  api.listSandboxAgents.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  const panel = await open()
+  await options(panel)
+  await userEvent.click(screen.getByRole("option", { name: "opencode" }))
+  expect(panel.getByLabelText("Agente")).toHaveTextContent("opencode")
+  answer({ default: "claude", items: [present("claude"), missing("opencode"), present("acme")] })
+  await waitFor(() => expect(panel.getByLabelText("Agente")).toHaveTextContent("O do ambiente"))
+  await create(panel)
+  expect(api.createSession).toHaveBeenCalledWith("sbx-1", undefined, undefined, {})
+})
+
+it("o agente sugerido pelo pedido guardado só entra se está na sandbox", async () => {
+  api.getSandboxPrompt.mockResolvedValue({ text: "Atualize tudo", agent: "opencode" })
+  api.listSandboxAgents.mockResolvedValue({
+    default: "claude",
+    items: [present("claude"), missing("opencode"), present("acme")],
+  })
+  renderWithQuery(<NewSessionPopover first sandboxId="sbx-1" trigger={<button>Nova</button>} onCreated={vi.fn()} />)
+  await userEvent.click(screen.getByRole("button", { name: "Nova" }))
+  const panel = within(await screen.findByRole("dialog", { name: "Nova sessão" }))
+  expect(await panel.findByText(UNAVAILABLE)).toBeVisible()
+  await panel.findByText("Atualize tudo")
+  expect(panel.getByLabelText("Agente")).toHaveTextContent("O do ambiente")
+})

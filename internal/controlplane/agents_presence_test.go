@@ -207,3 +207,111 @@ func TestAgentesDaSandboxComOBancoForaDoAr(t *testing.T) {
 		t.Errorf("sem o catálogo, vale o que a sessão já sabia do agente: %v", err)
 	}
 }
+
+// blockingImages impede os agentes de blocked, como as regras da organização.
+type blockingImages struct {
+	cp.ImageGuard
+	blocked map[string]bool
+}
+
+func (g blockingImages) Views(_ context.Context, uses []cp.ImageUse) ([]cp.ImageView, error) {
+	out := make([]cp.ImageView, len(uses))
+	for i, u := range uses {
+		if g.blocked[u.ID] {
+			out[i].BlockedReason = "falha crítica"
+		}
+	}
+	return out, nil
+}
+
+// missingReason é o motivo do agente que falta, na lista e ao abrir a sessão: o mesmo.
+func missingReason(t *testing.T, e cptest.Env, sb cp.Sandbox, agent string) string {
+	t.Helper()
+	ctx := context.Background()
+	got, err := e.Svc.SandboxAgents(ctx, e.Ana, sb.ID)
+	i := slices.IndexFunc(got.Items, func(a cp.SandboxAgent) bool { return a.ID == agent })
+	if err != nil || i < 0 || got.Items[i].State != cp.AgentMissing {
+		t.Fatalf("%s: %+v %v", agent, got, err)
+	}
+	launch, err := e.Svc.SessionCommand(ctx, sb, "", agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.Svc.OpenSession(ctx, &cptest.Sessions{CreateErr: cp.ErrAgentMissing}, sb, cp.SessionRequest{Launch: launch})
+	if err == nil || err.Error() != got.Items[i].Reason {
+		t.Errorf("%s: a lista diz %q, e a sessão, %v", agent, got.Items[i].Reason, err)
+	}
+	return got.Items[i].Reason
+}
+
+// O agente sem instalação própria usa o executável de outro: a sandbox nova o teria se
+// ela recebe a imagem de quem o traz.
+func TestAgenteQueUsaOExecutavelDeOutro(t *testing.T) {
+	ctx := context.Background()
+	e := withImages(t)
+	sb := cptest.RunningSandbox(t, e)
+	acme := cp.Agent{ID: "acme", Name: "Acme", Args: []string{"acme"}, Command: "acme", Prompt: cp.PromptArgument, Custom: true, Install: "RUN true", Image: "r/acme:1", Build: cp.AgentReady}
+	for _, a := range []cp.Agent{
+		acme,
+		{ID: "claude-opus", Name: "Opus", Args: []string{"claude", "--model", "opus"}, Command: "claude --model opus", Prompt: cp.PromptArgument, Custom: true},
+		{ID: "acme-leve", Name: "Acme leve", Args: []string{"acme", "leve"}, Command: "acme leve", Prompt: cp.PromptArgument, Custom: true},
+		{ID: "so-dele", Name: "Só dele", Args: []string{"so-dele"}, Command: "so-dele", Prompt: cp.PromptArgument, Custom: true},
+	} {
+		if err := e.Store.SaveCustomAgent(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	enable := func(ids ...string) {
+		t.Helper()
+		if err := e.Svc.SetAgents(ctx, e.Admin, &cp.AgentSettings{Enabled: ids, Default: ids[0]}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	enable("claude", "claude-opus", "acme", "acme-leve", "so-dele")
+	e.Svc.UseAgentPresence(&presenceStub{})
+	for agent, want := range map[string]string{"claude-opus": oldSandbox, "acme": oldSandbox, "acme-leve": oldSandbox, "so-dele": unavailable} {
+		if got := missingReason(t, e, sb, agent); got != want {
+			t.Errorf("%s: %q", agent, got)
+		}
+	}
+
+	guard := e.Svc.Images()
+	e.Svc.UseImages(blockingImages{guard, map[string]bool{"acme": true}})
+	for _, agent := range []string{"acme", "acme-leve"} {
+		if got := missingReason(t, e, sb, agent); got != unavailable {
+			t.Errorf("%s com a imagem impedida: %q", agent, got)
+		}
+	}
+	e.Svc.UseImages(guard)
+
+	enable("claude-opus", "acme-leve")
+	for _, agent := range []string{"claude-opus", "acme-leve"} {
+		if got := missingReason(t, e, sb, agent); got != unavailable {
+			t.Errorf("%s sem homologar quem traz o executável: %q", agent, got)
+		}
+	}
+}
+
+// Um agente que a pergunta não aceita fica sem resposta, e os outros, com a deles.
+func TestAgenteForaDaRegraNaoDerrubaOsOutros(t *testing.T) {
+	ctx := context.Background()
+	e := withImages(t)
+	for id, binary := range map[string]string{"ponto": ".acme", "torto": "../acme"} {
+		if err := e.Store.SaveCustomAgent(ctx, cp.Agent{ID: id, Name: id, Args: []string{binary}, Command: binary, Prompt: cp.PromptArgument, Custom: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := e.Svc.SetAgents(ctx, e.Admin, &cp.AgentSettings{Enabled: []string{"claude", "ponto", "torto", "opencode"}, Default: "claude"}); err != nil {
+		t.Fatal(err)
+	}
+	sb := cptest.RunningSandbox(t, e)
+	stub := &presenceStub{has: []string{".acme", "opencode"}}
+	e.Svc.UseAgentPresence(stub)
+	got, err := e.Svc.SandboxAgents(ctx, e.Ana, sb.ID)
+	if err != nil || states(got) != "claude=missing opencode=present ponto=present torto=unknown" {
+		t.Fatalf("%s %v", states(got), err)
+	}
+	if err := protocol.ValidAgentProbes(stub.asked); err != nil {
+		t.Errorf("o Relay recusaria a pergunta: %v", err)
+	}
+}

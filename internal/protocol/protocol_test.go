@@ -63,6 +63,7 @@ func TestControlMessageValidate(t *testing.T) {
 		{"agents com id que vira caminho", NewAgents("r1", []AgentProbe{{ID: "../x", Binary: "acme", Installed: true}}), true},
 		{"agents com um caminho", NewAgents("r1", []AgentProbe{{ID: "acme", Binary: "/etc/shadow"}}), true},
 		{"agents com a pasta de cima", NewAgents("r1", []AgentProbe{{ID: "acme", Binary: ".."}}), true},
+		{"agents com ponto na frente", NewAgents("r1", []AgentProbe{{ID: "acme", Binary: ".acme"}}), false},
 		{"agents com opções", NewAgents("r1", []AgentProbe{{ID: "acme", Binary: "acme --x"}}), true},
 		{"agents com nome longo", NewAgents("r1", []AgentProbe{{ID: "acme", Binary: strings.Repeat("a", 65)}}), true},
 		{"open_port válido", NewOpenPort("abc", 8090), false},

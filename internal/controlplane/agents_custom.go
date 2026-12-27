@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"remote-agents/internal/adapter"
+	"remote-agents/internal/protocol"
 )
 
 // Limites do cadastro de agentes.
@@ -23,9 +24,8 @@ const (
 )
 
 var (
-	agentID     = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}$`)
-	agentBinary = regexp.MustCompile(`^[A-Za-z0-9._+-]{1,64}$`)
-	agentFlag   = regexp.MustCompile(`^--?[A-Za-z0-9][A-Za-z0-9-]{0,40}$`)
+	agentID   = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}$`)
+	agentFlag = regexp.MustCompile(`^--?[A-Za-z0-9][A-Za-z0-9-]{0,40}$`)
 )
 
 // SaveAgent cadastra (create) ou altera um agente. Um agente novo nasce fora
@@ -67,6 +67,12 @@ func (s *Service) SaveAgent(ctx context.Context, user User, a Agent, create bool
 		s.dropAgentImage(ctx, prev.Image)
 	}
 	return a, nil
+}
+
+// binary é o executável do agente, sem as opções.
+func (a Agent) binary() string {
+	binary, _, _ := strings.Cut(a.Command, " ")
+	return binary
 }
 
 // catalogAgent devolve o agente do catálogo com o id; o valor zero se não houver.
@@ -162,7 +168,7 @@ func checkAgentArgs(args []string) error {
 	if len(args) == 0 || len(args) > maxAgentArgs {
 		return fmt.Errorf("%w: informe o executável e até %d opções", ErrInvalidInput, maxAgentArgs-1)
 	}
-	if !agentBinary.MatchString(args[0]) {
+	if !protocol.ValidAgentBinary(args[0]) {
 		return fmt.Errorf("%w: o executável é só o nome, como opencode (letras, números, . _ + -)", ErrInvalidInput)
 	}
 	for _, arg := range args[1:] {

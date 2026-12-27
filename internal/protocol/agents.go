@@ -24,8 +24,16 @@ type AgentProbe struct {
 	Installed bool   `json:"installed,omitempty"`
 }
 
-// agentBinary é um nome, nunca um caminho: a pergunta não serve para procurar arquivos.
-var agentBinary = regexp.MustCompile(`^[A-Za-z0-9_+-][A-Za-z0-9._+-]{0,63}$`)
+var agentBinary = regexp.MustCompile(`^[A-Za-z0-9._+-]{1,64}$`)
+
+// ValidAgentBinary diz se o executável de um agente é só um nome, nunca um caminho. Vale
+// para o cadastro e para a pergunta, que não serve para procurar arquivos.
+func ValidAgentBinary(binary string) bool {
+	return agentBinary.MatchString(binary) && binary != "." && binary != ".."
+}
+
+// Valid diz se dá para perguntar pelo agente.
+func (a AgentProbe) Valid() bool { return ValidID(a.ID) && ValidAgentBinary(a.Binary) }
 
 // NewAgents pergunta pelos agentes.
 func NewAgents(requestID string, agents []AgentProbe) ControlMessage {
@@ -38,7 +46,7 @@ func ValidAgentProbes(agents []AgentProbe) error {
 		return fmt.Errorf("%w: pergunta por %d agentes", ErrInvalidMessage, len(agents))
 	}
 	for _, a := range agents {
-		if !ValidID(a.ID) || !agentBinary.MatchString(a.Binary) {
+		if !a.Valid() {
 			return fmt.Errorf("%w: agente %q", ErrInvalidMessage, a.ID)
 		}
 	}
