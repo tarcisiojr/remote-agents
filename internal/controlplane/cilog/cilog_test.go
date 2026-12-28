@@ -18,6 +18,8 @@ func TestLimpaOLog(t *testing.T) {
 		"CSI de 8 bits":          {"a\u009b2Jb", "ab", false},
 		"sobrescrever a linha":   {"10%\r100%\nfim", "10%\n100%\nfim", false},
 		"invisíveis":             {"a\u200bb\u202ec\x00\x08d", "abcd", false},
+		"outros invisíveis":      {"a\u3164b\u2800c\U000e0100\ue000d\ufe0f", "abcd", false},
+		"separador de linha":     {"a\u2028b\u2029c", "a\nb\nc", false},
 		"hora do GitHub":         {"2026-01-02T03:04:05.1234567Z erro", "erro", false},
 		"seção do GitLab":        {"section_start:1700000000:step_script[collapsed=true]\r\x1b[0Kerro", "erro", false},
 		"primeira linha cortada": {"resto-de-um-segredo\nerro", "erro", true},

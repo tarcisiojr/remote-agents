@@ -60,13 +60,16 @@ func (a *Service) ReadIssue(ctx context.Context, sandboxID string) (Ticket, erro
 		return Ticket{}, fmt.Errorf("%w: %s", cp.ErrConflict, err)
 	}
 	out := Ticket{
-		Project: task.Project, Number: task.IssueIID, Title: cp.StripHidden(issue.Title), Body: clip(issue.Body, maxTicketBody),
-		State: issue.State, Labels: issue.Labels, URL: issue.URL, Author: issue.Author,
+		Project: task.Project, Number: task.IssueIID, Title: cp.StripHiddenLine(issue.Title), Body: clip(issue.Body, maxTicketBody),
+		State: issue.State, Labels: []string{}, URL: issue.URL, Author: cp.StripHiddenLine(issue.Author),
 		AuthorInstructs: canCommand(account, issue.Author), Comments: []TicketComment{},
+	}
+	for _, l := range issue.Labels {
+		out.Labels = append(out.Labels, cp.StripHiddenLine(l))
 	}
 	for _, c := range issue.Comments {
 		out.Comments = append(out.Comments, TicketComment{
-			Author: c.Author, Instructs: canCommand(account, c.Author), Body: clip(c.Body, maxTicketComment), CreatedAt: c.CreatedAt,
+			Author: cp.StripHiddenLine(c.Author), Instructs: canCommand(account, c.Author), Body: clip(c.Body, maxTicketComment), CreatedAt: c.CreatedAt,
 		})
 	}
 	return out, nil

@@ -6,6 +6,9 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
+
+	"remote-agents/internal/protocol"
 )
 
 // HiddenRune identifica caracteres que não aparecem para quem revisa um texto.
@@ -13,15 +16,72 @@ func HiddenRune(r rune) bool {
 	return r != '\n' && r != '\t' && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r))
 }
 
-// StripHidden remove as runas invisíveis (zero-width e afins) de um texto de
-// fora, para que não cheguem escondidas a um prompt ou a um registro.
-func StripHidden(s string) string {
-	return strings.Map(func(r rune) rune {
-		if HiddenRune(r) {
-			return -1
+// colored é o que pede a versão colorida do emoji antes dele.
+const colored = '\ufe0f'
+
+// takesColor diz se r é um símbolo que pode ter a versão colorida. Depois de outro
+// caractere, ou repetido, colored não aparece.
+func takesColor(r rune) bool {
+	return strings.ContainsRune("©®‼⁉ℹ〰", r) || r >= '\u2000' && !protocol.Invisible(r) && unicode.In(r, unicode.So, unicode.Sm)
+}
+
+// EachHidden chama found com cada runa de s que quem lê não veria, e com cada byte que não
+// é UTF-8, até ela devolver false. É a única regra do que se esconde num texto.
+func EachHidden(s string, found func(at int, r rune) bool) {
+	var last rune
+	for i, r := range s {
+		if (HiddenRune(r) || protocol.Invisible(r)) && (r != colored || !takesColor(last)) && !found(i, r) {
+			return
 		}
-		return r
-	}, s)
+		last = r
+	}
+}
+
+// hasHidden diz se o texto tem algo que quem lê não veria.
+func hasHidden(s string) bool {
+	hidden := false
+	EachHidden(s, func(int, rune) bool { hidden = true; return false })
+	return hidden
+}
+
+// StripHidden tira de um texto de fora o que quem o revisa não veria, para que não chegue
+// escondido a um prompt ou a um registro. Os separadores de linha e de parágrafo viram uma
+// quebra: sem eles, duas linhas se juntariam.
+func StripHidden(s string) string {
+	return replaceHidden(s, func(r rune) string {
+		if r == '\u2028' || r == '\u2029' {
+			return "\n"
+		}
+		return ""
+	})
+}
+
+// StripHiddenLine é StripHidden para o que ocupa uma linha só, como um título ou um nome.
+func StripHiddenLine(s string) string {
+	line := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	return line(StripHidden(line(s))) // de novo: o que saiu pode ter deixado espaços nas pontas
+}
+
+// ShowHidden troca o que não se vê pelo código, como <U+200B>.
+func ShowHidden(s string) string {
+	return replaceHidden(s, func(r rune) string { return "<" + RuneCode(r) + ">" })
+}
+
+// RuneCode é o código de uma runa, como U+200B.
+func RuneCode(r rune) string { return fmt.Sprintf("%U", r) }
+
+func replaceHidden(s string, with func(r rune) string) string {
+	var b strings.Builder
+	next := 0
+	EachHidden(s, func(at int, r rune) bool {
+		b.WriteString(s[next:at])
+		b.WriteString(with(r))
+		_, size := utf8.DecodeRuneInString(s[at:])
+		next = at + size
+		return true
+	})
+	b.WriteString(s[next:])
+	return b.String()
 }
 
 // JoinContext junta as instruções entregues ao agente, sem as vazias.

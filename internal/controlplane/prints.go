@@ -153,12 +153,7 @@ func printAddress(raw string) string {
 
 // printText limpa um texto que veio da página.
 func printText(text string, limit int) string {
-	text = strings.Map(func(r rune) rune {
-		if HiddenRune(r) {
-			return -1
-		}
-		return r
-	}, strings.ToValidUTF8(text, ""))
+	text = StripHidden(text)
 	if r := []rune(strings.TrimSpace(text)); len(r) > limit {
 		return string(r[:limit-1]) + "…"
 	}

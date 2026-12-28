@@ -782,6 +782,8 @@ type Commenter struct {
 	Edit func(iid int, issue *scm.Issue) error
 	// Closing são os MRs abertos que fecham as issues.
 	Closing []scm.ClosingChange
+	// Columns são outras colunas que MoveIssue aceita.
+	Columns []string
 }
 
 func (f *Commenter) CommentMergeRequest(_ context.Context, _, _, project string, _ int, text string) error {
@@ -845,14 +847,15 @@ func (f *Commenter) UpdateIssue(ctx context.Context, _, _, project string, iid i
 
 // MoveIssue aceita as colunas "Pronto" e "Em revisão"; "negada" simula falta de permissão.
 func (f *Commenter) MoveIssue(ctx context.Context, _, _, project string, iid int, column string) ([]string, error) {
-	switch column {
-	case "negada":
+	columns := append([]string{"Pronto", "Em revisão"}, f.Columns...)
+	switch {
+	case column == "negada":
 		return nil, scm.ErrUnauthorized
-	case "Pronto", "Em revisão":
+	case slices.Contains(columns, column):
 		f.moved(iid, column)
 		return []string{"Quadro"}, f.CommentIssue(ctx, "", "", project, iid, "coluna "+column)
 	}
-	return nil, &scm.ColumnError{Column: column, Available: []string{"Pronto", "Em revisão"}}
+	return nil, &scm.ColumnError{Column: column, Available: columns}
 }
 
 // Permissions devolve um token clássico sem o escopo project.

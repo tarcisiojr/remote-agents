@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"remote-agents/internal/protocol"
 )
 
 var (
@@ -32,7 +34,10 @@ func Clean(raw []byte, limit int, cut bool) string {
 	text = sections.ReplaceAllString(text, "")
 	text = strings.ReplaceAll(text, "\r", "\n") // uma barra de progresso reescreve a linha
 	text = strings.Map(func(r rune) rune {
-		if r != '\n' && r != '\t' && (unicode.IsControl(r) || !unicode.IsGraphic(r) || unicode.Is(unicode.Variation_Selector, r)) {
+		switch {
+		case r == '\u2028' || r == '\u2029':
+			return '\n'
+		case r != '\n' && r != '\t' && (!unicode.IsGraphic(r) || protocol.Invisible(r)):
 			return -1
 		}
 		return r

@@ -91,3 +91,39 @@ func TestRetomadaRemoveRunaInvisivel(t *testing.T) {
 		}
 	}
 }
+
+// Vale para tudo o que não se vê, em cada mensagem com texto de fora, e um título não abre
+// uma linha nova na mensagem.
+func TestMensagensSemOQueNaoSeVe(t *testing.T) {
+	const hidden = "\u3164\ufe01\U000e0100\ue000\u2800\u200b"
+	in := IssueInput{Project: "acme/api", IID: 7, Title: "Corrige" + hidden + "\u2028login", Description: "conserte" + hidden + "\u2028isto ❤\ufe0f"}
+	ev := toolhook.Event{Title: in.Title, Body: in.Description, URL: "https://alertas.example.com/" + hidden}
+	task := cp.Task{Title: in.Title, Project: "acme/api"}
+	playbook := cp.Trigger{Playbook: &cp.TriggerPlaybook{Event: map[string]string{"t": cp.FromTitle, "u": cp.FromURL, "b": cp.FromBody}}}
+	board := cp.Flow{BoardName: "Quadro" + hidden}
+	note, err := NoteText(cp.Trigger{}, in.Description)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, out := range map[string]string{
+		"issue":           IssuePrompt(in, "fix/7", "", 0),
+		"evento":          eventStart(cp.Trigger{Name: "alerta"}, ev, "", 0),
+		"playbook":        outsideData(playbook, eventText{title: ev.Title, body: ev.Body, url: ev.URL}, 6000),
+		"issue mudada":    changedIssue(cp.Trigger{}, scm.Issue{Title: in.Title, Body: in.Description}, ""),
+		"retomar":         resumePrompt(task, "siga"),
+		"comentário":      note,
+		"título da caixa": taskTitle(in.Title),
+		"quadro":          resumedPrompt(board, 7, "ana"+hidden),
+		"fechado":         rejectedPrompt(CloseInput{Author: "ana" + hidden}, cp.Task{}),
+	} {
+		if cp.StripHidden(out) != out {
+			t.Errorf("%s: sobrou algo que não se vê:\n%+q", name, out)
+		}
+		if strings.Contains(out, "Corrige") && !strings.Contains(out, "Corrige login") {
+			t.Errorf("%s: o título não ficou numa linha:\n%q", name, out)
+		}
+		if strings.Contains(out, "conserte") && !strings.Contains(out, "conserte\nisto ❤\ufe0f") {
+			t.Errorf("%s: o texto mudou:\n%q", name, out)
+		}
+	}
+}

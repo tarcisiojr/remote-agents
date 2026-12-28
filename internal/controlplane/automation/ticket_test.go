@@ -64,6 +64,25 @@ func TestAgenteLeAIssueSemRunaInvisivel(t *testing.T) {
 	}
 }
 
+// Também o que não é de controle nem de formatação, e em todo campo livre.
+func TestAgenteLeOsCamposDaIssueLimpos(t *testing.T) {
+	a := cptest.SetupAuto(t, cptest.Accounts{Username: "ana"})
+	ctx := context.Background()
+	tr := cptest.StartedTask(t, a)
+	task, _ := a.Store.FindTaskByIssue(ctx, tr.ID, 7)
+	a.Commenter.Edit = func(_ int, issue *scm.Issue) error {
+		issue.Title, issue.Body = "Corrige\u2028o login\u3164", "❤\ufe0f faça\U000e0100\u2029isto\ufe0f"
+		issue.Labels, issue.Author = []string{"bug\u115f", "a\u2028b"}, "visi\u200btante"
+		issue.Comments = []scm.IssueComment{{Author: "outra\u2800", Body: "e\ue000 aquilo"}}
+		return nil
+	}
+	got, err := a.Auto.ReadIssue(ctx, task.SandboxID)
+	if err != nil || got.Title != "Corrige o login" || got.Body != "❤\ufe0f faça\nisto" || strings.Join(got.Labels, "|") != "bug|a b" ||
+		got.Author != "visitante" || got.Comments[0].Author != "outra" || got.Comments[0].Body != "e aquilo" {
+		t.Fatalf("issue: %+v %v", got, err)
+	}
+}
+
 // Numa conta conectada sem token não há token a trocar: a mensagem diz o que é, e a
 // conta que para durante o pedido fala por si, também no gatilho.
 func TestContaSemTokenNaoMandaTrocarOToken(t *testing.T) {

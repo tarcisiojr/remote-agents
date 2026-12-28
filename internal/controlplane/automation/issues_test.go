@@ -76,6 +76,22 @@ func TestAgenteComentaSoNaPropriaIssue(t *testing.T) {
 	}
 }
 
+// O agente lê os nomes das colunas sem o que não se vê, e move o cartão com o nome que leu.
+func TestAgenteMoveParaAColunaQueLeu(t *testing.T) {
+	a := cptest.SetupAuto(t, cptest.Accounts{Username: "ana"})
+	ctx := context.Background()
+	tr := cptest.StartedTask(t, a)
+	task, _ := a.Store.FindTaskByIssue(ctx, tr.ID, 7)
+	const real, read = "👨\u200d💻 Fazendo\u3164", "👨💻 Fazendo"
+	a.Commenter.Columns = []string{real}
+	if _, _, err := a.Auto.MoveIssue(ctx, task.SandboxID, task.Session, "Feito"); err == nil || !strings.HasSuffix(err.Error(), ", "+read) {
+		t.Errorf("colunas: %+q", err)
+	}
+	if _, boards, err := a.Auto.MoveIssue(ctx, task.SandboxID, task.Session, read); err != nil || len(boards) != 1 || !strings.HasSuffix(a.Commenter.Comments[0], "coluna "+real) {
+		t.Errorf("mover: %v %v %+q", boards, err, a.Commenter.Comments)
+	}
+}
+
 func TestComentarioNaIssueContinuaATarefa(t *testing.T) {
 	a := cptest.SetupAuto(t, cptest.Accounts{Username: "ana"})
 	tr := cptest.StartedTask(t, a)

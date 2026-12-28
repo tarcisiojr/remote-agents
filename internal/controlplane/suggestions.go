@@ -10,8 +10,6 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
-
-	"remote-agents/internal/protocol"
 )
 
 // Este arquivo diz o que é uma sugestão numa sessão compartilhada e que texto ela
@@ -111,27 +109,6 @@ const (
 	maxVisibleName      = 60
 )
 
-// colored é o que pede a versão colorida do emoji antes dele.
-const colored = '\ufe0f'
-
-// takesColor diz se r é um símbolo que pode ter a versão colorida. Depois de outro
-// caractere, ou repetido, colored não aparece.
-func takesColor(r rune) bool {
-	return strings.ContainsRune("©®‼⁉ℹ〰", r) || r >= '\u2000' && !protocol.Invisible(r) && unicode.In(r, unicode.So, unicode.Sm)
-}
-
-// hasHidden diz se a linha tem algo que quem lê não veria.
-func hasHidden(line string) bool {
-	var last rune
-	for _, r := range line {
-		if (HiddenRune(r) || protocol.Invisible(r)) && (r != colored || !takesColor(last)) {
-			return true
-		}
-		last = r
-	}
-	return false
-}
-
 // VisibleLine é o texto numa linha só, com cada espaço em branco valendo um espaço.
 // false se ele tem algo que quem lê não veria.
 func VisibleLine(text string) (string, bool) {
@@ -143,13 +120,7 @@ func VisibleLine(text string) (string, bool) {
 // visibleName é o nome de uma pessoa sem nada que não se veja, para um texto que vai
 // ao agente.
 func visibleName(name string) string {
-	name = strings.Map(func(r rune) rune {
-		if r != '\r' && (HiddenRune(r) || protocol.Invisible(r)) {
-			return -1
-		}
-		return r
-	}, name)
-	name, _ = VisibleLine(name)
+	name = StripHiddenLine(name)
 	if r := []rune(name); len(r) > maxVisibleName {
 		name = strings.TrimSpace(string(r[:maxVisibleName]))
 	}

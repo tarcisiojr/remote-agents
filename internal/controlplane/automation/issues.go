@@ -102,10 +102,26 @@ func (a *Service) MoveIssue(ctx context.Context, sandboxID, session, column stri
 	var moved []string
 	task, err := a.onIssue(ctx, sandboxID, session, "task.move", " coluna="+column, needBoards, func(c issueCall) error {
 		return a.ownMove(ctx, c, func() (err error) {
-			moved, err = c.client.MoveIssue(ctx, c.account.BaseURL, c.account.Token, c.task.Project, c.task.IssueIID, column)
+			move := func(column string) ([]string, error) {
+				return c.client.MoveIssue(ctx, c.account.BaseURL, c.account.Token, c.task.Project, c.task.IssueIID, column)
+			}
+			moved, err = move(column)
+			if missing, is := errors.AsType[*scm.ColumnError](err); is {
+				// O agente lê os nomes sem o que não se vê, como o que junta emojis: vale o nome lido.
+				for i, name := range missing.Available {
+					missing.Available[i] = cp.StripHiddenLine(name)
+					if missing.Available[i] != name && scm.SameColumn(missing.Available[i], column) {
+						moved, err = move(name)
+						return err
+					}
+				}
+			}
 			return err
 		})
 	})
+	for i := range moved {
+		moved[i] = cp.StripHiddenLine(moved[i])
+	}
 	return task, moved, err
 }
 

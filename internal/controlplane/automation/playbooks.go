@@ -169,8 +169,8 @@ func outsideData(t cp.Trigger, ev eventText, room int) string {
 		runes      int
 		bytes      int
 	}{
-		{cp.FromTitle, cmp.Or(ev.title, emptyText), maxEventLine, room / 4},
-		{cp.FromURL, cmp.Or(ev.url, emptyText), maxEventLine, room / 4},
+		{cp.FromTitle, cp.StripHiddenLine(ev.title), maxEventLine, room / 4},
+		{cp.FromURL, cp.StripHiddenLine(ev.url), maxEventLine, room / 4},
 		{cp.FromBody, cmp.Or(ev.body, ev.noBody, emptyText), maxEventBody, room},
 	} {
 		if !slices.Contains(used, p.from) {

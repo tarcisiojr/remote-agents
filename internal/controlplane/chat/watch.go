@@ -505,16 +505,11 @@ func outgoing(text string, limit int) (string, bool) {
 	text, long := shorten(text)
 	// Os segredos depois dos invisíveis: um deles no meio de um segredo o esconderia da busca.
 	text = strings.Map(func(r rune) rune {
-		switch {
-		case r == '\n':
-			return r
-		case r == '\t' || unicode.Is(unicode.Zs, r):
+		if r == '\t' || unicode.Is(unicode.Zs, r) {
 			return ' '
-		case cp.HiddenRune(r) || protocol.Invisible(r):
-			return -1
 		}
 		return r
-	}, strings.ToValidUTF8(text, ""))
+	}, cp.StripHidden(text))
 	text = strings.TrimSpace(cilog.HideSecrets(text))
 	if utf8.RuneCountInString(text) <= limit {
 		if long {
