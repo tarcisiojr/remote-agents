@@ -1,6 +1,6 @@
 # 0067 — Perguntar quando o login do agente muda de conta
 
-- **Status:** Aceito
+- **Status:** Aceito. No Kubernetes, o [ADR 0071](0071-conferir-o-login-no-pod-da-sandbox.md) muda onde a leitura acontece ao criar e ao retomar
 - **Data:** 2026-12-24
 
 ## Contexto

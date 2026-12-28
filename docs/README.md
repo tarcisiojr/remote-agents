@@ -149,5 +149,6 @@ Plataforma para provisionar ambientes remotos (VMs e pods) e operar **clients de
 | [0068](adr/0068-editor-no-navegador.md) | Editor de código no navegador, num ambiente à parte da sandbox, sem terminal, login nem segredo | Aceito |
 | [0069](adr/0069-login-e-os-nos-do-cluster.md) | O volume de login com classe própria, a preferência pelo nó em que ele está e o motivo quando fica preso a outro | Aceito |
 | [0070](adr/0070-vagas-prontas.md) | Lugar no nó e discos já conectados para a próxima sandbox no Kubernetes, sem reaproveitar disco | Aceito |
+| [0071](adr/0071-conferir-o-login-no-pod-da-sandbox.md) | No Kubernetes, a conta do login é conferida no pod da própria sandbox, antes de o agente ligar | Aceito |
 
 Modelo de ADR: [adr/template.md](adr/template.md).

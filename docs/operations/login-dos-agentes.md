@@ -87,9 +87,15 @@ A mudança vale só para os volumes criados depois. A plataforma não copia o lo
 
 Apagar o login em **Configurações → Login dos agentes** não basta: tira o arquivo, e o volume continua na classe antiga.
 
+## Onde a conferência acontece
+
+No Docker, um container auxiliar lê o login antes de a sandbox ligar. No Kubernetes, ao criar e ao retomar, quem lê é um contêiner que roda antes do agente, no pod da própria sandbox (`login`, em `initContainers`): o agente só liga se ele aprovar ([ADR 0071](../adr/0071-conferir-o-login-no-pod-da-sandbox.md)). Para quem usa, nada muda.
+
+Se o cluster refaz o pod de uma sandbox ligada, por exemplo ao trocar um nó, ela é conferida com as contas aceitas de quando ligou. Se o login já é de outra, **a sandbox aparece suspensa, com o motivo: retome-a**, e a plataforma confere com as contas de agora ou pergunta.
+
 ## O que a plataforma guarda
 
-Só os ids das contas, quando cada login foi conferido e a pergunta em aberto. **O token e a senha nunca são guardados nem registrados.** Quem lê o arquivo é um container da plataforma, sem rede e com o volume só para leitura, e o que sai dele é o id.
+Só os ids das contas, quando cada login foi conferido e a pergunta em aberto. **O token e a senha nunca são guardados nem registrados.** Quem lê o arquivo é um container da plataforma, sem rede e com o volume só para leitura, e o que sai dele é o id. No Kubernetes, quem pode ler o status dos pods no namespace das sandboxes também vê esse id; as contas aceitas ficam num Secret por sandbox.
 
 A [auditoria](auditoria.md) registra a primeira conta (`agent_login.first`), a troca (`agent_login.changed`) e a resposta (`agent_login.confirm` ou `agent_login.erase`).
 

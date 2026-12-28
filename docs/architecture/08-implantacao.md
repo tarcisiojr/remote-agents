@@ -110,7 +110,7 @@ Pontos de atenção:
 
 ### Docker nas sandboxes
 
-`sandboxes.docker.enabled=true` liga o recurso e exige `sandboxes.runtimeClass` de microVM. O chart cria a `ValidatingAdmissionPolicy` que só aceita o `dockerd` da plataforma como contêiner privilegiado. A imagem dele é a `images.dockerd`; ao atualizar, as sandboxes que já existem precisam da anterior em `images.previousDockerd` ([versões](../operations/versoes.md#atualizar)). `sandboxes.docker.allow` libera o Docker Hub no proxy; ele aceita envio de imagens, então prefira um espelho interno.
+`sandboxes.docker.enabled=true` liga o recurso e exige `sandboxes.runtimeClass` de microVM. O chart cria a `ValidatingAdmissionPolicy` que só aceita o `dockerd` da plataforma como contêiner privilegiado e, antes do agente, só o contêiner que [confere o login](../operations/login-dos-agentes.md#onde-a-conferência-acontece). A imagem dele é a `images.dockerd`; ao atualizar, as sandboxes que já existem precisam da anterior em `images.previousDockerd` ([versões](../operations/versoes.md#atualizar)). `sandboxes.docker.allow` libera o Docker Hub no proxy; ele aceita envio de imagens, então prefira um espelho interno.
 
 O teste completo, com microVM e tentativas de fuga, roda numa VM Linux com virtualização aninhada: [`deploy/vm`](../../deploy/vm/README.md).
 

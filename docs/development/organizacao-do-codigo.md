@@ -14,7 +14,7 @@ Cada processo tem um `cmd/` que só lê a configuração e monta as partes.
 | `egress` | `internal/egress` | Proxy de saída |
 | `ra-editor` | `internal/editorcli` | Roda na máquina da pessoa e liga o editor dela à sandbox |
 
-Um processo não importa o pacote de outro. O que eles compartilham fica em pacotes neutros: `protocol` (mensagens e caminhos), `claudecode` (linha de comando e variáveis do Claude Code), `agenttoken`, `tlsconf`, `netguard` (que endereços de rede são da internet, internos ou proibidos), `ids`, `logging` (registros e número do pedido), `httpwatch` (acompanha os pedidos HTTP), `standby` (a vez da réplica ativa; `standby/remote` a leva ao Relay) e `metrics`.
+Um processo não importa o pacote de outro. O que eles compartilham fica em pacotes neutros: `protocol` (mensagens e caminhos), `claudecode` (linha de comando e variáveis do Claude Code), `agentlogin` (de que contas o login de um agente pode ser), `agenttoken`, `tlsconf`, `netguard` (que endereços de rede são da internet, internos ou proibidos), `ids`, `logging` (registros e número do pedido), `httpwatch` (acompanha os pedidos HTTP), `standby` (a vez da réplica ativa; `standby/remote` a leva ao Relay) e `metrics`.
 
 Só `metrics` conhece a biblioteca do Prometheus. No control plane, `telemetry` mede por fora, com decoradores do cofre, do provider, do banco e dos servidores de código; o que só o domínio sabe chega pela interface `Meter`. Métrica nova declara os valores de cada rótulo e ganha uma linha em [observabilidade](../operations/observabilidade.md), que um teste cobra.
 

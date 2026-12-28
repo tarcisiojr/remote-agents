@@ -1,6 +1,6 @@
 # Vagas prontas (Kubernetes)
 
-Criar uma sandbox num cluster pode levar minutos: ele precisa achar um nó, ou criar um, e conectar os discos. Uma **vaga pronta** faz isso antes. O cluster guarda um lugar num nó e os discos, novos, vazios e já conectados, da próxima sandbox. Quando alguém a cria, ela nasce ali.
+Criar uma sandbox num cluster pode levar minutos: ele precisa achar um nó, ou criar um, e conectar os discos. Uma **vaga pronta** faz isso antes. O cluster guarda um lugar num nó e os discos, novos, vazios e já conectados, da próxima sandbox. Quando alguém a cria, ela nasce ali. A [conta do login](login-dos-agentes.md#onde-a-conferência-acontece) é conferida no pod da própria sandbox, sem esperar outro.
 
 As vagas vêm desligadas, porque custam. No Docker, não existem.
 

@@ -130,9 +130,15 @@ Na primeira instalação o registry ainda não existe: instale, copie as imagens
    ```
 
    Tire a entrada quando nenhuma sandbox a usar mais.
+
+   Anote também a `images.sandbox` e ponha-a em `images.previousSandbox`. É ela que [confere o login](login-dos-agentes.md#onde-a-conferência-acontece) antes de o agente ligar, e só faz falta a uma sandbox que fique ligada durante a atualização: sem a entrada, se o cluster refizer o pod dela, a política o recusa até a pessoa suspender e retomar.
+
    Com a [assinatura conferida no cluster](assinatura-no-cluster.md), o endereço de uma imagem que as sandboxes ainda usam precisa continuar nos valores.
 4. **Atualize** com o comando de [instalar](#instalar) e a versão nova. Não use `--reuse-values`: ele manteria as imagens da versão antiga. As imagens dos agentes e as copiadas para o registry do cluster também precisam da versão nova.
+   Uma sandbox pedida no meio do `helm upgrade` pode falhar com "o cluster recusou o pod da sandbox". Retome-a quando ele terminar.
 5. **Confira** a interface e uma sandbox nova.
+
+**Para voltar à 0.16 ou a uma anterior**, com `sandboxes.docker` ligado, suspenda antes as sandboxes: a política dessas versões recusa o contêiner que confere o login, e só a suspensão pela versão nova o tira.
 
 Se o control plane não subir, veja o motivo com `kubectl -n ra-control logs -l app=controlplane --prefix --tail 50`. Uma migração que falha é desfeita inteira, junto com as que rodaram antes dela na mesma subida.
 
