@@ -11,6 +11,8 @@ ARG GOPROXY
 RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
+# Os guias, que o control plane leva dentro dele.
+COPY docs ./docs
 ARG CMD
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/app ./cmd/${CMD}

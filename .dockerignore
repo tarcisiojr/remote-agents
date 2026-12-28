@@ -8,7 +8,15 @@ e2e
 **/.env
 .playwright-mcp
 .impeccable
-docs
+# Só os guias que o control plane leva dentro dele (docs/docs.go).
+docs/*
+!docs/docs.go
+!docs/README.md
+!docs/operations
+!docs/development
+docs/development/*
+!docs/development/api-tokens.md
+!docs/development/webhooks.md
 .release
 backups
 **/chave-do-backup*

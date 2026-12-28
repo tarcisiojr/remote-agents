@@ -22,6 +22,7 @@ Plataforma para provisionar ambientes remotos (VMs e pods) e operar **clients de
 
 | Documento | Conteúdo |
 |---|---|
+| [Montar um fluxo](operations/montar-um-fluxo.md) | O que dá para automatizar e o que configurar: etiqueta na issue que abre MR, quadro, revisão, CI, tarefa toda noite, alertas, chat e webhooks. Também o que não dá e quem faz cada passo |
 | [Versões](operations/versoes.md) | Instalar, conferir a assinatura, atualizar, voltar atrás e lançar uma versão |
 | [Alta disponibilidade](operations/alta-disponibilidade.md) | As réplicas de reserva do control plane e do Relay: ligar, o que cobre e o que não cobre |
 | [Observabilidade](operations/observabilidade.md) | Prontidão, métricas do Prometheus, alertas, painel e registros |
@@ -152,5 +153,6 @@ Plataforma para provisionar ambientes remotos (VMs e pods) e operar **clients de
 | [0071](adr/0071-conferir-o-login-no-pod-da-sandbox.md) | No Kubernetes, a conta do login é conferida no pod da própria sandbox, antes de o agente ligar | Aceito |
 | [0072](adr/0072-esperar-enquanto-a-sandbox-anda.md) | Esperar uma sandbox iniciar enquanto o cluster anda, com um teto, e dizer o que falta | Aceito |
 | [0073](adr/0073-cancelar-o-que-ainda-liga.md) | Cancelar a criação e a retomada de uma sandbox: gravar, cancelar, esperar e só então apagar | Aceito |
+| [0074](adr/0074-o-agente-conhece-a-plataforma.md) | Os guias vão dentro do control plane, e o agente vê a configuração da pessoa só nas sandboxes que ela abre | Aceito |
 
 Modelo de ADR: [adr/template.md](adr/template.md).
