@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -253,18 +254,38 @@ func TestApagarOQueUmaQuedaDeixou(t *testing.T) {
 }
 
 func TestPedidoQueJaSaiuVaiAteOFim(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	write, stop := uncut(ctx)
-	defer stop()
-	cancel()
-	if until, ok := write.Deadline(); write.Err() != nil || !ok || time.Until(until) > writeLimit {
-		t.Errorf("cortado, ou sem prazo: %v %v", write.Err(), until)
-	}
-	late, stop := uncut(ctx)
-	defer stop()
-	if late.Err() == nil {
-		t.Error("depois de cancelada, nada novo sai")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 11*time.Minute)
+		write, stop := uncut(ctx)
+		defer stop()
+		time.Sleep(3 * writeLimit)
+		if write.Err() != nil {
+			t.Fatalf("sem cancelamento, vale o prazo da operação: %v", write.Err())
+		}
+		cancel()
+		time.Sleep(writeLimit - time.Second)
+		if write.Err() != nil {
+			t.Errorf("cortado logo ao cancelar: %v", write.Err())
+		}
+		time.Sleep(2 * time.Second)
+		if write.Err() == nil {
+			t.Error("cancelada, a operação não espera para sempre")
+		}
+		late, stop := uncut(ctx)
+		defer stop()
+		if late.Err() == nil {
+			t.Error("depois de cancelada, nada novo sai")
+		}
+
+		slow, cancel := context.WithTimeout(t.Context(), 11*time.Minute)
+		defer cancel()
+		write, stop = uncut(slow)
+		defer stop()
+		time.Sleep(11*time.Minute + time.Second)
+		if !errors.Is(write.Err(), context.DeadlineExceeded) {
+			t.Errorf("o prazo da operação: %v", write.Err())
+		}
+	})
 }
 
 // Cancelar no meio da cópia instantânea não é motivo para copiar os arquivos.
