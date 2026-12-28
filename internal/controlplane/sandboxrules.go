@@ -43,6 +43,9 @@ type SandboxRules struct {
 	// ConfirmLogin pergunta à pessoa quando o login de um agente passa a ser de outra conta, e
 	// não liga sandbox nenhuma dela até a resposta. O time só a liga.
 	ConfirmLogin *bool `json:"confirmLogin,omitempty"`
+	// PlatformSetup deixa o agente ver, na sandbox que a pessoa abriu, o que ela já configurou na
+	// plataforma. Sem ela, restam os guias, que são públicos.
+	PlatformSetup *bool `json:"platformSetup,omitempty"`
 }
 
 // SandboxPolicy é o que as sandboxes podem ter, com a origem de cada valor.
@@ -63,6 +66,8 @@ type SandboxPolicy struct {
 	WebEditorMemoryMB Setting `json:"webEditorMemoryMb"`
 	// ConfirmLogin diz se a troca de conta do login de um agente espera a pessoa.
 	ConfirmLogin Toggle `json:"confirmLogin"`
+	// PlatformSetup diz se o agente pode ver o que a pessoa configurou na plataforma.
+	PlatformSetup Toggle `json:"platformSetup"`
 }
 
 // EffectiveSandbox junta a organização e o time. team nil é um recurso pessoal.
@@ -88,6 +93,7 @@ func EffectiveSandbox(org SandboxRules, team *SandboxRules) SandboxPolicy {
 		TeamVariables: rule(true, org.TeamVariables, team.TeamVariables),
 		TaskVariables: rule(true, org.TaskVariables, team.TaskVariables),
 		ConfirmLogin:  onlyOn(Toggle{confirm, from}, team.ConfirmLogin),
+		PlatformSetup: rule(true, org.PlatformSetup, team.PlatformSetup),
 	}
 }
 

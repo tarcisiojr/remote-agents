@@ -53,6 +53,7 @@
       "docker": false,
       "editor": false,
       "editorSeconds": 3600,
+      "platformSetup": false,
       "preview": false,
       "publishPrints": false,
       "taskVariables": false,

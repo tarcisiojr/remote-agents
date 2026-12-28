@@ -171,6 +171,14 @@ export const POLICY_RULES: Record<string, PolicyRule> = {
     opening:
       "Os gatilhos e agendamentos voltam a entregar as variáveis que o dono de cada um escolheu, e as que ele liberou. Quem escreve a issue influencia o que o agente faz com elas.",
   },
+  "sandbox.platformSetup": {
+    label: "O agente vê a configuração",
+    value: allowed,
+    closing:
+      "O agente deixa de ver, já na próxima consulta, o que cada pessoa configurou. Ele ainda explica a plataforma pelos guias.",
+    opening:
+      "Nas sandboxes que a pessoa abre, o agente volta a ver o que ela vê aqui: contas de código, times, gatilhos e regras, sem segredos nem instruções. Um texto malicioso que ele leia pode tentar levar esses nomes para fora.",
+  },
   "login.maxSeconds": {
     label: "Validade do login no navegador",
     value: formatDuration,

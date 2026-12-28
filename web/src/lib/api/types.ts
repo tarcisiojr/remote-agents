@@ -444,6 +444,8 @@ export interface SandboxRules {
   teamVariables?: boolean
   /** As tarefas de gatilhos e agendamentos recebem as variáveis da pessoa que o dono escolher. */
   taskVariables?: boolean
+  /** O agente vê o que a pessoa configurou, nas sandboxes que ela abre. */
+  platformSetup?: boolean
   /** O agente publica prints no MR da tarefa, nos gatilhos que o ligam. De fábrica, não. */
   publishPrints?: boolean
   /** A pessoa abre a sandbox dela no editor da própria máquina, por SSH. De fábrica, não. */

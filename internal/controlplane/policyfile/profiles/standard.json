@@ -75,6 +75,7 @@
       "docker": true,
       "editor": false,
       "editorSeconds": 28800,
+      "platformSetup": true,
       "preview": true,
       "publishPrints": false,
       "taskVariables": true,

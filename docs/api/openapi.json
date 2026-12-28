@@ -9865,6 +9865,9 @@
           },
           "confirmLogin": {
             "$ref": "#/components/schemas/Toggle"
+          },
+          "platformSetup": {
+            "$ref": "#/components/schemas/Toggle"
           }
         },
         "required": [
@@ -9879,7 +9882,8 @@
           "webEditor",
           "webEditorSeconds",
           "webEditorMemoryMb",
-          "confirmLogin"
+          "confirmLogin",
+          "platformSetup"
         ]
       },
       "SandboxRules": {
@@ -9952,6 +9956,12 @@
             ]
           },
           "confirmLogin": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "platformSetup": {
             "type": [
               "null",
               "boolean"
@@ -10029,6 +10039,12 @@
             ]
           },
           "confirmLogin": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "platformSetup": {
             "type": [
               "null",
               "boolean"

@@ -140,8 +140,9 @@ type PolicyChange struct {
 	// Git ausente fica como está; vazio, volta a herdar tudo.
 	Git *cp.GitRules `json:"git,omitempty"`
 	// Sandbox ausente fica como está; vazio, volta a herdar tudo, menos as regras dos editores
-	// (editor, editorSeconds, webEditor, webEditorSeconds e webEditorMemoryMb). Essas, ausentes, ficam como estão, e com null voltam a herdar: quem não os conhece
-	// não reabre um time fechado.
+	// (editor, editorSeconds, webEditor, webEditorSeconds e webEditorMemoryMb) e platformSetup.
+	// Essas, ausentes, ficam como estão, e com null voltam a herdar: quem não as conhece não
+	// reabre um time fechado.
 	Sandbox *cp.SandboxRules `json:"sandbox,omitempty"`
 	// Blueprints ausente fica como está; vazio, volta a herdar tudo.
 	Blueprints *cp.BlueprintRules `json:"blueprints,omitempty"`
@@ -156,11 +157,11 @@ type PolicyChange struct {
 	// Login é só da organização. Ausente fica como está; vazio, volta ao padrão.
 	Login *cp.LoginRules `json:"login,omitempty"`
 
-	// unsaid devolve às regras novas os campos dos editores que o JSON não trouxe em sandbox.
+	// unsaid devolve às regras novas os campos de sandbox que ficam como estão se o JSON não os trouxe.
 	unsaid func(next *cp.SandboxRules, was cp.SandboxRules)
 }
 
-// UnmarshalJSON separa, nas regras do editor, o campo ausente do null.
+// UnmarshalJSON separa, nas regras que ficam como estão, o campo ausente do null.
 func (c *PolicyChange) UnmarshalJSON(data []byte) error {
 	type plain PolicyChange
 	dec := json.NewDecoder(bytes.NewReader(data))
@@ -171,6 +172,7 @@ func (c *PolicyChange) UnmarshalJSON(data []byte) error {
 	var said struct {
 		Sandbox struct {
 			Editor, EditorSeconds, WebEditor, WebEditorSeconds json.RawMessage
+			PlatformSetup                                      json.RawMessage
 			WebEditorMemoryMB                                  json.RawMessage `json:"webEditorMemoryMb"`
 		}
 	}
@@ -183,6 +185,7 @@ func (c *PolicyChange) UnmarshalJSON(data []byte) error {
 		keep(said.Sandbox.WebEditor, &next.WebEditor, was.WebEditor)
 		keep(said.Sandbox.WebEditorSeconds, &next.WebEditorSeconds, was.WebEditorSeconds)
 		keep(said.Sandbox.WebEditorMemoryMB, &next.WebEditorMemoryMB, was.WebEditorMemoryMB)
+		keep(said.Sandbox.PlatformSetup, &next.PlatformSetup, was.PlatformSetup)
 	}
 	return nil
 }

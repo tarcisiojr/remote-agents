@@ -197,6 +197,7 @@ var ruleLoosens = map[string]loosens{
 	"sandbox.browser":       switchesOn(func(p TeamPolicy) bool { return EffectiveSandbox(p.Sandbox, nil).Browser.Value }),
 	"sandbox.teamVariables": switchesOn(func(p TeamPolicy) bool { return EffectiveSandbox(p.Sandbox, nil).TeamVariables.Value }),
 	"sandbox.taskVariables": switchesOn(func(p TeamPolicy) bool { return EffectiveSandbox(p.Sandbox, nil).TaskVariables.Value }),
+	"sandbox.platformSetup": switchesOn(func(p TeamPolicy) bool { return EffectiveSandbox(p.Sandbox, nil).PlatformSetup.Value }),
 	// Esta protege: desligada, abre. No time, desligar é deixar o que a organização deixa.
 	"sandbox.confirmLogin": func(from, to TeamPolicy, team bool) bool {
 		asks := func(p TeamPolicy) bool {

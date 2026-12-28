@@ -31,6 +31,7 @@ export const FACTORY = {
   browser: true,
   teamVariables: true,
   taskVariables: true,
+  platformSetup: true,
   publishPrints: false,
   editor: false,
   editorSeconds: 8 * HOUR,
@@ -141,6 +142,10 @@ export function effectiveRules(org: Partial<TeamPolicy> = {}, team: Partial<Team
       taskVariables: onlyOff(
         chosen<boolean>(FACTORY.taskVariables, org.sandbox?.taskVariables),
         team.sandbox?.taskVariables === false
+      ),
+      platformSetup: onlyOff(
+        chosen<boolean>(FACTORY.platformSetup, org.sandbox?.platformSetup),
+        team.sandbox?.platformSetup === false
       ),
       publishPrints: onlyOff(
         chosen<boolean>(FACTORY.publishPrints, org.sandbox?.publishPrints),

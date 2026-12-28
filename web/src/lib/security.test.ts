@@ -73,6 +73,7 @@ describe("o que vale", () => {
       browser: { value: false, origin: "team" },
       teamVariables: { value: false, origin: "team" },
       taskVariables: { value: true, origin: "installation" },
+      platformSetup: { value: true, origin: "installation" },
       publishPrints: { value: false, origin: "installation" },
       editor: { value: false, origin: "installation" },
       editorSeconds: { value: 28_800, origin: "installation" },

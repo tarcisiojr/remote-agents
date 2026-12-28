@@ -65,6 +65,13 @@ func TestQuemNaoConheceOEditorNaoOReabre(t *testing.T) {
 	if got := send(`{"sandbox":{"webEditor":null,"webEditorSeconds":null,"webEditorMemoryMb":null}}`); got.WebEditor != nil || got.WebEditorSeconds != nil || got.WebEditorMemoryMB != nil || got.Editor == nil {
 		t.Errorf("null volta a herdar: %+v", got)
 	}
+	send(`{"sandbox":{"platformSetup":false}}`)
+	if got := send(`{"sandbox":{"docker":false}}`); got.PlatformSetup == nil || *got.PlatformSetup {
+		t.Errorf("a consulta do agente ausente fica como está: %+v", got)
+	}
+	if got := send(`{"sandbox":{"platformSetup":null}}`); got.PlatformSetup != nil {
+		t.Errorf("com null, volta a herdar: %+v", got)
+	}
 	for _, body := range []string{`{"sandbox":{"nao":1}}`, `{"nao":1}`, `{"sandbox":1}`} {
 		if err := json.Unmarshal([]byte(body), new(teams.PolicyChange)); err == nil {
 			t.Errorf("aceitou %s", body)
