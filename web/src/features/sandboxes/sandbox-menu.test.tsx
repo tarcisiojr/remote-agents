@@ -158,6 +158,16 @@ it("a que mudou por outro motivo também pede outra confirmação", async () => 
   expect(await screen.findByText(/mudou enquanto você confirmava, e nada foi apagado/)).toBeVisible()
   change({ state: "deleting" })
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+  change({ state: "failed" })
+  expect(screen.queryByRole("alertdialog")).toBeNull()
+})
+
+it("a confirmação que fechou porque a sandbox estava parando não volta sozinha", async () => {
+  const { change } = await confirming(sandbox(), "Apagar sandbox")
+  change({ state: "suspending" })
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+  change({ state: "suspended" })
+  expect(screen.queryByRole("alertdialog")).toBeNull()
 })
 
 it("se a retomada terminou antes do cancelamento, diz que ela mudou", async () => {

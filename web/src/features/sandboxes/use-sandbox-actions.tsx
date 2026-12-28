@@ -45,6 +45,8 @@ export function useSandboxActions(sandbox: SandboxView, after?: RefObject<HTMLEl
   const queryClient = useQueryClient()
   const handoff = useHandoff(sandbox.id, asking === "delete" && allows(sandbox, "sandbox:handoff"))
   const possible = availableActions(sandbox.state)
+  // Fecha de vez: a confirmação não volta sozinha quando a sandbox aceitar a exclusão de novo.
+  if (asking === "delete" && !possible.includes("delete")) setAsking(null)
   useEffect(() => {
     if (seen.current.state !== sandbox.state) seen.current = { state: sandbox.state, at: Date.now() }
   }, [sandbox.state])
@@ -153,7 +155,7 @@ export function useSandboxActions(sandbox: SandboxView, after?: RefObject<HTMLEl
           </AlertDialogContent>
         </AlertDialog>
 
-        <AlertDialog open={asking === "delete" && possible.includes("delete")} onOpenChange={close}>
+        <AlertDialog open={asking === "delete"} onOpenChange={close}>
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>
