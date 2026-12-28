@@ -1,12 +1,21 @@
+{{- $drain := int .Values.egress.drainSeconds }}
+{{- if or (ne (toString .Values.egress.drainSeconds) (toString $drain)) (lt $drain 0) (gt $drain 3600) }}{{ fail "egress.drainSeconds precisa ser um número inteiro de 0 a 3600" }}{{ end }}
+{{- /* Quanto o Kubernetes leva para parar de mandar conexões novas a um pod que sai. */}}
+{{- $leave := 5 }}
 apiVersion: apps/v1
 kind: Deployment
 metadata: { name: egress }
 spec:
+  # O de antes, que tem a lista de rede, só sai quando o novo a recebe do control plane.
+  strategy: { type: RollingUpdate, rollingUpdate: { maxSurge: 1, maxUnavailable: 0 } }
+  # Ele espera o control plane: se este não subir, é o prazo dele que precisa vencer antes.
+  progressDeadlineSeconds: {{ add (mul (int .Values.controlplane.startupMinutes) 60) 300 }}
   selector: { matchLabels: { app: egress } }
   template:
     metadata: { labels: { app: egress } }
     spec:
       automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ add $leave $drain 10 }}
       {{- include "ra.podSecurity" . | nindent 6 }}
       containers:
         - name: egress
@@ -18,6 +27,7 @@ spec:
             - { name: EGRESS_ALLOWED_CIDRS, value: {{ join "," .Values.egress.allowedCIDRs | quote }} }
             # O administrador libera ou desliga destinos em Configurações > Rede.
             - { name: EGRESS_POLICY_URL, value: "http://controlplane.{{ .Release.Namespace }}.svc:8090" }
+            - { name: EGRESS_DRAIN_TIMEOUT, value: "{{ $drain }}s" }
             {{- if include "ra.scan" . }}
             # Só para quem baixa a base de falhas das imagens (network.yaml).
             - { name: EGRESS_SCAN_ADDR, value: ":3129" }
@@ -25,7 +35,8 @@ spec:
             {{- end }}
             {{- include "ra.secretEnv" (dict "name" "RELAY_API_TOKEN" "secret" (include "ra.secret" .)) | nindent 12 }}
           livenessProbe: { httpGet: { path: /healthz, port: 3128 }, periodSeconds: 20, timeoutSeconds: 5, failureThreshold: 6 }
-          readinessProbe: { httpGet: { path: /healthz, port: 3128 } }
+          readinessProbe: { httpGet: { path: /readyz, port: 3128 }, periodSeconds: 5, timeoutSeconds: 5 }
+          lifecycle: { preStop: { sleep: { seconds: {{ $leave }} } } }
 ---
 apiVersion: v1
 kind: Service
