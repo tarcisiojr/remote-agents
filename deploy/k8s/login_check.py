@@ -32,6 +32,11 @@ def _refused(sid, state):
     assert not pods, f"o pod recusado deveria sair: {pods}"
 
 
+def _set(sid):
+    found = json.loads(kubectl("-n", "ra-exec", "get", "statefulset", f"ra-{sid}", "-o", "json").stdout)
+    return found["metadata"]["uid"], found["spec"]["replicas"]
+
+
 def _timed(what, action, sid=None):
     started = time.time()
     done = action()
@@ -71,11 +76,14 @@ def check():
         _refused(sid, "suspended")
         other = _create()["id"]
         _refused(other, "failed")
+        born, replicas = _set(other)
+        assert replicas == 0, f"a recusada ao criar espera parada: {replicas}"
         assert _state()["state"] == "asked", _state()
 
         call("POST", "/api/v1/agent-logins/claude/confirm", {"account": _state()["account"]})
         _timed("retomar depois da resposta", _resume(sid), sid)
-        _timed("retomar a que nem tinha nascido", _resume(other), other)
+        _timed("retomar a recusada ao criar", _resume(other), other)
+        assert _set(other) == (born, 1), "retomar liga a mesma, sem criar de novo"
 
         # Nada disto é a mensagem de término, que só quem lê o status do pod vê.
         found = json.loads(kubectl("-n", "ra-exec", "get", "statefulsets,pods,events", "-o", "json").stdout)["items"]
