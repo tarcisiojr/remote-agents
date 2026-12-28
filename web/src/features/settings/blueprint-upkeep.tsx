@@ -242,13 +242,17 @@ function RepoForm({
   const [branch, setBranch] = useState(before.branch)
   const repoUrl = repo.trim()
   const error = validateRepoUrl(repoUrl)
-  const account = useAccountChoice(repoUrl, repoUrl === before.repoUrl ? before.connectionId : "", detail.teamId, {
+  const current = repoUrl === before.repoUrl ? before.connectionId : ""
+  const account = useAccountChoice(repoUrl, current, detail.teamId, {
     unattended: true,
     existing: true,
   })
   // A do time não serve: o teste lê com a identidade de uma pessoa.
   const own = account.candidates.filter((c) => !c.teamId)
-  const chosen = own.find((c) => c.id === account.selected) ?? (own.length === 1 && !account.gone ? own[0] : undefined)
+  // A única serve sem perguntar, mas nunca no lugar da atual: isso trocaria a identidade em silêncio.
+  const only =
+    own.length === 1 && !account.pending && !account.gone && !(account.failed && current) ? own[0] : undefined
+  const chosen = own.find((c) => c.id === account.selected) ?? only
   const connectionId = chosen?.id ?? ""
   const dirty =
     repoUrl !== before.repoUrl ||
@@ -260,7 +264,7 @@ function RepoForm({
     account.pick("")
     onClose()
   }
-  const valid = !error && !account.blocked && (own.length === 0 || !!chosen)
+  const valid = !error && !account.blocked && (repoUrl === "" || !account.pending) && (own.length === 0 || !!chosen)
   return (
     <form
       className="max-w-xl"
@@ -326,7 +330,7 @@ function RepoForm({
               options={own.map((c) => ({ value: c.id, label: c.name }))}
               value={connectionId}
               onChange={account.pick}
-              placeholder="Escolha a conta"
+              placeholder={account.pending ? "Conferindo…" : "Escolha a conta"}
             />
             <FieldDescription>O teste a usa só para ler este repositório.</FieldDescription>
           </Field>

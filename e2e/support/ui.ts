@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, type Request } from "@playwright/test"
+import { expect, type Locator, type Page, type Request, type Response } from "@playwright/test"
 
 import type { Person } from "./test.ts"
 
@@ -16,7 +16,8 @@ export async function posting(page: Page, path: RegExp, act: () => Promise<void>
   let seen = "a ação não terminou, e nenhum pedido saiu"
   const onRequest = (r: Request) => ours(r) && (seen = "o pedido saiu e ficou sem resposta")
   const onFailed = (r: Request) => ours(r) && (seen = `o pedido saiu e falhou: ${r.failure()?.errorText}`)
-  page.on("request", onRequest).on("requestfailed", onFailed)
+  const onResponse = (r: Response) => ours(r.request()) && (seen = `o pedido teve a resposta ${r.status()}, e a ação falhou depois dele`)
+  page.on("response", onResponse).on("request", onRequest).on("requestfailed", onFailed)
   const answer = page.waitForResponse((r) => ours(r.request()))
   const acted = act().then(() => {
     if (seen.startsWith("a ação")) seen = "a ação terminou, e nenhum pedido saiu"
@@ -25,7 +26,7 @@ export async function posting(page: Page, path: RegExp, act: () => Promise<void>
     .catch((cause) => {
       throw new Error(`POST em ${path}: ${seen}`, { cause })
     })
-    .finally(() => page.off("request", onRequest).off("requestfailed", onFailed))
+    .finally(() => page.off("response", onResponse).off("request", onRequest).off("requestfailed", onFailed))
   expect(response.ok(), response.ok() ? "" : `${response.status()} ${await response.text()}`).toBe(true)
 }
 

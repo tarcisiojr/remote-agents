@@ -15,7 +15,7 @@ import {
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import { useMe } from "@/features/auth/auth-gate"
-import { AccountField, RepoBlocked } from "@/features/connections/account-field"
+import { ACCOUNT_UNDECIDED, AccountField, BlockedNote, RepoBlocked } from "@/features/connections/account-field"
 import { useAccountChoice } from "@/features/connections/use-connections"
 import { BlueprintField, SizeField, TeamBudgetNote, useSizeChoice } from "@/features/sandboxes/creation-fields"
 import { RunningLimitNote } from "@/features/sandboxes/running-limit"
@@ -35,7 +35,8 @@ const GONE = "Esta oferta não vale mais."
 export function AcceptDialog({ handoffId, onClose }: { handoffId: string | null; onClose: () => void }) {
   return (
     <Dialog open={handoffId !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      {/* Altura fixa: o que chega depois de abrir rola, e os botões não andam debaixo do clique. */}
+      <DialogContent className="has-[form]:h-[min(calc(100dvh-2rem),44rem)] has-[form]:grid-rows-[minmax(0,1fr)] sm:max-w-lg">
         {handoffId && <AcceptBody key={handoffId} id={handoffId} onClose={onClose} />}
       </DialogContent>
     </Dialog>
@@ -45,22 +46,18 @@ export function AcceptDialog({ handoffId, onClose }: { handoffId: string | null;
 function AcceptBody({ id, onClose }: { id: string; onClose: () => void }) {
   const received = useReceivedHandoffs()
   const handoff = received.data?.find((h) => h.id === id)
-  // O formulário só aparece com o que decide a altura dele: o botão não anda debaixo do clique.
-  const blueprints = useQuery({ queryKey: queryKeys.blueprints, queryFn: () => api.listBlueprints() })
-  const size = useSizeChoice(handoff?.teams?.[0] ?? "", !!handoff)
-  const preparing = !!handoff && (blueprints.isPending || size.pending)
-  if (handoff && !preparing) return <AcceptForm handoff={handoff} onClose={onClose} />
+  if (handoff) return <AcceptForm handoff={handoff} onClose={onClose} />
   return (
     <>
       <DialogHeader>
         <DialogTitle>Trabalho recebido</DialogTitle>
-        {received.isSuccess && !handoff && (
+        {received.isSuccess && (
           <DialogDescription>
             {GONE} Ela pode ter sido cancelada ou vencido; quem passou o trabalho pode oferecer de novo.
           </DialogDescription>
         )}
       </DialogHeader>
-      {(received.isPending || preparing) && (
+      {received.isPending && (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
           <Spinner /> Carregando…
         </p>
@@ -117,86 +114,92 @@ function AcceptForm({ handoff, onClose }: { handoff: ReceivedHandoff; onClose: (
 
   return (
     <form
-      className="flex min-w-0 flex-col gap-4"
+      className="flex min-h-0 min-w-0 flex-col"
       onSubmit={(e) => {
         e.preventDefault()
         if (!account.undecided && !account.blocked && !pending) accept.mutate()
       }}
     >
-      <DialogHeader>
+      <DialogHeader className="pb-2">
         <DialogTitle className="pr-8 leading-snug text-balance">
           {handoff.ownerName} quer passar este trabalho para você
         </DialogTitle>
+      </DialogHeader>
+      <div className="-mx-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pb-4">
         <DialogDescription className="text-pretty">
           Aceitar cria uma sandbox sua, com as suas contas e os seus limites. A oferta vale até{" "}
           {untilText(handoff.expiresAt, new Date())}.
         </DialogDescription>
-      </DialogHeader>
-      <section aria-labelledby={`${field}-summary`} className="flex min-w-0 flex-col gap-2">
-        <h3 id={`${field}-summary`} className="font-medium wrap-anywhere">
-          {handoff.title}
-        </h3>
-        <SummaryText text={handoff.summary} label={`Resumo de ${handoff.ownerName}`} />
-        <p className="text-sm wrap-anywhere text-muted-foreground">
-          <span className="font-mono">
-            {handoff.repoUrl.replace(/^https:\/\//, "")} @ {handoff.branch}
-          </span>{" "}
-          em <span className="font-mono">{handoff.commit.slice(0, 7)}</span>. Você recebe a versão mais nova do branch.
-        </p>
-      </section>
-      <FieldGroup className="gap-4 border-t border-border pt-4">
-        <BlueprintField id={`${field}-blueprint`} value={blueprint} onChange={setBlueprint} />
-        {!blueprints.isPending && mayKeepBranch(blueprint, handoff.repoUrl, blueprints.data) && (
-          <p className="-mt-2 text-sm text-pretty">
-            {blueprint === AUTO_BLUEPRINT
-              ? "O automático pode usar um blueprint salvo. Se ele traz outro repositório ou mudanças não commitadas, o branch pode não ser usado."
-              : "Se este blueprint já traz outro repositório ou mudanças não commitadas, o branch pode não ser usado."}
+        <section aria-labelledby={`${field}-summary`} className="flex min-w-0 flex-col gap-2">
+          <h3 id={`${field}-summary`} className="font-medium wrap-anywhere">
+            {handoff.title}
+          </h3>
+          <SummaryText text={handoff.summary} label={`Resumo de ${handoff.ownerName}`} />
+          <p className="text-sm wrap-anywhere text-muted-foreground">
+            <span className="font-mono">
+              {handoff.repoUrl.replace(/^https:\/\//, "")} @ {handoff.branch}
+            </span>{" "}
+            em <span className="font-mono">{handoff.commit.slice(0, 7)}</span>. Você recebe a versão mais nova do
+            branch.
           </p>
-        )}
+        </section>
+        <FieldGroup className="gap-4 border-t border-border pt-4">
+          <BlueprintField id={`${field}-blueprint`} value={blueprint} onChange={setBlueprint} />
+          {!blueprints.isPending && mayKeepBranch(blueprint, handoff.repoUrl, blueprints.data) && (
+            <p className="-mt-2 text-sm text-pretty">
+              {blueprint === AUTO_BLUEPRINT
+                ? "O automático pode usar um blueprint salvo. Se ele traz outro repositório ou mudanças não commitadas, o branch pode não ser usado."
+                : "Se este blueprint já traz outro repositório ou mudanças não commitadas, o branch pode não ser usado."}
+            </p>
+          )}
+          <AccountField id={`${field}-account`} choice={account} />
+          {!teams ? (
+            <TeamField
+              id={`${field}-team`}
+              help="O time vê que ela existe, e os maintainers podem suspender e apagar. O terminal continua só seu."
+              risk="Neste time, eles também retomam a sandbox."
+              value={teamId}
+              onChange={setTeamId}
+            />
+          ) : teams.length > 1 ? (
+            <Field>
+              <FieldLabel htmlFor={`${field}-team`}>Quem vê</FieldLabel>
+              <OptionSelect
+                id={`${field}-team`}
+                options={teams.map((t) => ({ value: t || PERSONAL, label: t ? `Time ${teamName(t)}` : "Só eu" }))}
+                value={teamId || PERSONAL}
+                onChange={(v) => setTeamId(v === PERSONAL ? "" : v)}
+              />
+            </Field>
+          ) : (
+            <FieldDescription>
+              {teamId
+                ? `Fica no time ${teamName(teamId)}, como a de ${handoff.ownerName}.`
+                : "O conteúdo é de um time de que você não faz parte: a sandbox fica só com você."}
+            </FieldDescription>
+          )}
+          <TeamBudgetNote budget={size.budget} personal={!teams || teams.includes("")} />
+          <SizeField id={`${field}-size`} choice={size} />
+        </FieldGroup>
+      </div>
+      <div className="-mx-4 flex max-h-[40dvh] shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain border-t border-border px-4 pt-3 pb-4">
         {account.blocked ? (
           <RepoBlocked reason={account.blocked} />
         ) : (
-          account.missing && (
-            <p className="text-sm text-pretty">
-              Você não tem conta de código neste servidor: só dá para clonar se o repositório for público. Conecte a sua
-              em Configurações, Contas de código. A oferta continua aqui.
-            </p>
-          )
+          <BlockedNote>{account.undecided ? ACCOUNT_UNDECIDED : ""}</BlockedNote>
         )}
-        <AccountField id={`${field}-account`} choice={account} />
-        {!teams ? (
-          <TeamField
-            id={`${field}-team`}
-            help="O time vê que ela existe, e os maintainers podem suspender e apagar. O terminal continua só seu."
-            risk="Neste time, eles também retomam a sandbox."
-            value={teamId}
-            onChange={setTeamId}
-          />
-        ) : teams.length > 1 ? (
-          <Field>
-            <FieldLabel htmlFor={`${field}-team`}>Quem vê</FieldLabel>
-            <OptionSelect
-              id={`${field}-team`}
-              options={teams.map((t) => ({ value: t || PERSONAL, label: t ? `Time ${teamName(t)}` : "Só eu" }))}
-              value={teamId || PERSONAL}
-              onChange={(v) => setTeamId(v === PERSONAL ? "" : v)}
-            />
-          </Field>
-        ) : (
-          <FieldDescription>
-            {teamId
-              ? `Fica no time ${teamName(teamId)}, como a de ${handoff.ownerName}.`
-              : "O conteúdo é de um time de que você não faz parte: a sandbox fica só com você."}
-          </FieldDescription>
+        {!account.blocked && account.missing && (
+          <p className="text-sm text-pretty">
+            Você não tem conta de código neste servidor: só dá para clonar se o repositório for público. Conecte a sua
+            em Configurações, Contas de código. A oferta continua aqui.
+          </p>
         )}
-        <TeamBudgetNote budget={size.budget} personal={!teams || teams.includes("")} />
-        <SizeField id={`${field}-size`} choice={size} />
         {running && <RunningLimitNote limit={running} pending={accept.isPending} onFreed={() => accept.mutate()} />}
         {failure && <FieldError className="first-letter:uppercase">{failure.message.replace(/\.$/, "")}.</FieldError>}
         <p className="text-sm text-pretty">
           O código do branch vai rodar com as suas contas. Aceite se confia em quem enviou.
         </p>
-      </FieldGroup>
+      </div>
       <DialogFooter>
         <Button
           type="button"

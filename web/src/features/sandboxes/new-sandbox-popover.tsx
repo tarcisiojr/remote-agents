@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { PlusIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -9,7 +9,7 @@ import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLab
 import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverForm, PopoverTrigger } from "@/components/ui/popover"
 import { Spinner } from "@/components/ui/spinner"
-import { AccountField, RepoBlocked } from "@/features/connections/account-field"
+import { ACCOUNT_UNDECIDED, AccountField, BlockedNote, RepoBlocked } from "@/features/connections/account-field"
 import { RepoUrlInput } from "@/features/connections/repo-search"
 import { useAccountChoice, useMyTeamAccounts } from "@/features/connections/use-connections"
 import { PlaybookPromptField } from "@/features/playbooks/playbook-prompt-field"
@@ -26,8 +26,6 @@ import { toastError } from "@/lib/toast-error"
 import { cn } from "@/lib/utils"
 import { BlueprintField, SizeField, TeamBudgetNote, useSizeChoice } from "./creation-fields"
 import { RunningLimitNote } from "./running-limit"
-
-const ACCOUNT_FIELD = "new-sandbox-account"
 
 /**
  * Cria uma sandbox a partir de um blueprint. Inline num popover: tudo é
@@ -58,10 +56,16 @@ export function NewSandboxPopover({ onCreated }: { onCreated?: (id: string) => v
   const ofTeams = useMyTeamAccounts(open && account.missing && teamId === "", repoUrl.trim())
   const shownRepoError = repoTouched ? repoError : null
 
-  // O botão desligado fica no rodapé: o que falta escolher não pode ficar abaixo da dobra.
-  useEffect(() => {
-    if (account.undecided) document.getElementById(ACCOUNT_FIELD)?.scrollIntoView?.({ block: "center" })
-  }, [account.undecided])
+  // O botão fica no rodapé, e o que o desliga pode estar fora da vista.
+  const note = !playbook.ready
+    ? "Falta ler o pedido pronto do playbook."
+    : shownRepoError
+      ? "Corrija o endereço do repositório."
+      : account.blocked
+        ? "Este repositório não pode ser usado. O motivo está no campo dele."
+        : account.undecided
+          ? ACCOUNT_UNDECIDED
+          : ""
 
   const create = useMutation({
     mutationFn: () =>
@@ -124,15 +128,23 @@ export function NewSandboxPopover({ onCreated }: { onCreated?: (id: string) => v
       >
         <PopoverForm
           footer={
-            <Button
-              type="submit"
-              size="sm"
-              className="pointer-coarse:h-11"
-              disabled={!playbook.ready || !!repoError || account.undecided || !!account.blocked || create.isPending}
-            >
-              {create.isPending && <Spinner data-icon="inline-start" />}
-              Criar sandbox
-            </Button>
+            <>
+              {running && (
+                <div className="flex max-h-[40dvh] flex-col overflow-y-auto overscroll-contain">
+                  <RunningLimitNote limit={running} pending={create.isPending} onFreed={() => create.mutate()} />
+                </div>
+              )}
+              <BlockedNote>{note}</BlockedNote>
+              <Button
+                type="submit"
+                size="sm"
+                className="pointer-coarse:h-11"
+                disabled={!playbook.ready || !!repoError || account.undecided || !!account.blocked || create.isPending}
+              >
+                {create.isPending && <Spinner data-icon="inline-start" />}
+                Criar sandbox
+              </Button>
+            </>
           }
           onSubmit={(e) => {
             e.preventDefault()
@@ -188,7 +200,7 @@ export function NewSandboxPopover({ onCreated }: { onCreated?: (id: string) => v
                 </FieldDescription>
               )}
             </Field>
-            <AccountField id={ACCOUNT_FIELD} choice={account} />
+            <AccountField id="new-sandbox-account" choice={account} />
             <Field>
               <FieldLabel htmlFor="new-sandbox-branch">Branch</FieldLabel>
               <Input
@@ -231,7 +243,6 @@ export function NewSandboxPopover({ onCreated }: { onCreated?: (id: string) => v
             />
             <TeamBudgetNote budget={size.budget} personal />
             <SizeField id="new-sandbox-size" choice={size} />
-            {running && <RunningLimitNote limit={running} pending={create.isPending} onFreed={() => create.mutate()} />}
           </FieldGroup>
         </PopoverForm>
       </PopoverContent>

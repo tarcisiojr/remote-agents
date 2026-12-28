@@ -7,6 +7,17 @@ export function RepoBlocked({ reason }: { reason: string }) {
   return reason ? <FieldError className="first-letter:uppercase">{reason}.</FieldError> : null
 }
 
+/** O que falta para o botão valer, junto dele: o campo pode estar fora da vista. */
+export function BlockedNote({ children }: { children: string }) {
+  return (
+    <p role="status" className="text-sm text-pretty text-muted-foreground empty:absolute">
+      {children}
+    </p>
+  )
+}
+
+export const ACCOUNT_UNDECIDED = "Falta escolher a conta de código."
+
 /**
  * Conta de código de um repositório. Com uma conta só, a plataforma usa ela e não
  * pergunta nada; se há uma do time, aparece sempre, para a pessoa saber com que
@@ -37,7 +48,8 @@ export function AccountField({
           label: c.name,
           group: ofTeam ? (c.teamId ? "Do time" : "Suas contas") : undefined,
         }))}
-        value={selected}
+        // A atual pode ter sido apagada, e o campo mostraria o id dela.
+        value={candidates.some((c) => c.id === selected) ? selected : ""}
         onChange={pick}
         placeholder={pending ? "Conferindo…" : "Escolha a conta"}
       />

@@ -172,6 +172,40 @@ it("escolhe o repositório com a conta da pessoa, nunca com a do time", async ()
   )
 })
 
+const GONE = { repoUrl: REPO, connectionId: "con-apagada" }
+
+it("com a conta do teste apagada, não troca por outra antes da resposta", async () => {
+  api.getUpkeep.mockResolvedValue(upkeep(GONE))
+  api.listConnections.mockResolvedValue([PERSONAL_ACCOUNT])
+  let answer: (value: unknown) => void = () => {}
+  api.matchConnection.mockReturnValue(new Promise((done) => (answer = done)))
+  mount()
+  const choice = await screen.findByLabelText("Conta de código")
+  expect(choice).toHaveTextContent("Conferindo…")
+  expect(
+    within(screen.getByRole("form", { name: "Repositório do teste" })).queryByRole("button", { name: "Salvar" })
+  ).toBeNull()
+  await userEvent.type(screen.getByLabelText("Branch (opcional)"), "dev")
+  expect(saveOf("Repositório do teste")).toBeDisabled()
+  answer({ connectionId: "con-pessoal", candidates: [PERSONAL_ACCOUNT], reason: "", blocked: "" })
+  await waitFor(() => expect(choice).toHaveTextContent("Escolha a conta"))
+  expect(saveOf("Repositório do teste")).toBeDisabled()
+  expect(api.setUpkeep).not.toHaveBeenCalled()
+})
+
+it("sem conseguir conferir as contas, não troca a do teste sozinha", async () => {
+  api.getUpkeep.mockResolvedValue(upkeep(GONE))
+  api.listConnections.mockResolvedValue([PERSONAL_ACCOUNT])
+  api.matchConnection.mockRejectedValue(new Error("fora do ar"))
+  mount()
+  await waitFor(() => expect(screen.getByLabelText("Conta de código")).toHaveTextContent("Escolha a conta"))
+  await userEvent.type(screen.getByLabelText("Branch (opcional)"), "dev")
+  expect(saveOf("Repositório do teste")).toBeDisabled()
+  await userEvent.click(screen.getByLabelText("Conta de código"))
+  await userEvent.click(await screen.findByRole("option", { name: "Pessoal" }))
+  expect(saveOf("Repositório do teste")).toBeEnabled()
+})
+
 it("não salva um endereço inválido ou impedido, e avisa quem não tem conta", async () => {
   mount()
   const repo = await screen.findByLabelText("Repositório do teste (opcional)")

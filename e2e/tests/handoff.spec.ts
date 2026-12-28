@@ -43,11 +43,24 @@ test("a colega aceita e continua do branch, com o resumo e sem nada mais da dona
 
   const guest = await browserOf(browser, bia)
   await test.step("a colega lê o resumo e aceita", async () => {
+    let release = () => {}
+    const held = new Promise<void>((done) => (release = done))
+    await guest.route(/\/api\/v1\/connections\/match/, async (route) => {
+      await held
+      await route.fulfill({ json: { connectionId: "", reason: "not_connected", blocked: "", candidates: [] } })
+    })
     await guest.getByRole("region", { name: "Passadas para você" }).getByRole("button", { name: /Corrigir o total/ }).click()
     const dialog = guest.getByRole("dialog", { name: "Ana quer passar este trabalho para você" })
     await expect(dialog.getByRole("region", { name: "Resumo de Ana" })).toHaveText("Falta somar o frete.")
     await expect(dialog.getByText(/^Fica no time .*, como a de Ana\.$/)).toBeVisible()
-    await posting(guest, /\/accept$/, () => dialog.getByRole("button", { name: "Aceitar e criar sandbox" }).click())
+    // O aviso de que falta uma conta chega entre apertar e soltar o botão, que não pode andar.
+    await dialog.getByRole("button", { name: "Aceitar e criar sandbox" }).click({ trial: true })
+    await posting(guest, /\/accept$/, async () => {
+      await guest.mouse.down()
+      release()
+      await expect(dialog.getByText(/Você não tem conta de código neste servidor/)).toBeAttached()
+      await guest.mouse.up()
+    })
   })
 
   await test.step("a sessão dela começa com o resumo, no commit do branch", async () => {

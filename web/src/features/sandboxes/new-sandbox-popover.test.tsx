@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { beforeEach, expect, it, onTestFinished, vi } from "vitest"
+import { beforeEach, expect, it, vi } from "vitest"
 
 import { account, PERSONAL_ACCOUNT, policy, TEAM_WEB, renderWithQuery } from "@/test/render"
 import type { Me } from "@/lib/api"
@@ -142,10 +142,7 @@ it("mostra o campo da conta sem esperar a resposta, e guarda o que se escolhe an
   expect(api.createSandbox).toHaveBeenCalledWith(expect.objectContaining({ connectionId: "con-pessoal" }))
 })
 
-it("traz à vista a conta que falta escolher, com o botão desligado até lá", async () => {
-  const scroll = vi.fn()
-  Element.prototype.scrollIntoView = scroll
-  onTestFinished(() => void Reflect.deleteProperty(Element.prototype, "scrollIntoView"))
+it("diz junto do botão que falta escolher a conta, também ao fechar e abrir de novo", async () => {
   api.matchConnection.mockResolvedValue({
     connectionId: "",
     reason: "connection_ambiguous",
@@ -153,11 +150,33 @@ it("traz à vista a conta que falta escolher, com o botão desligado até lá", 
   })
   const { user } = await open()
   await user.type(screen.getByLabelText("Repositório"), "https://gitlab.com/g/p")
-  await waitFor(() => expect(screen.getByRole("button", { name: "Criar sandbox" })).toBeDisabled())
-  expect(scroll.mock.contexts).toContain(screen.getByLabelText("Conta de código"))
+  expect(await screen.findByText("Falta escolher a conta de código.")).toBeVisible()
+  expect(screen.getByRole("button", { name: "Criar sandbox" })).toBeDisabled()
+  // Com o foco no repositório, o Esc também apaga o endereço.
+  await user.click(screen.getByLabelText("Branch"))
+  await user.keyboard("{Escape}")
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Criar sandbox" })).toBeNull())
+  await user.click(screen.getByRole("button", { name: "Nova sandbox" }))
+  expect(await screen.findByText("Falta escolher a conta de código.")).toBeVisible()
   await user.click(screen.getByLabelText("Conta de código"))
   await user.click(await screen.findByRole("option", { name: "Pessoal" }))
+  expect(screen.queryByText("Falta escolher a conta de código.")).toBeNull()
   expect(screen.getByRole("button", { name: "Criar sandbox" })).toBeEnabled()
+})
+
+it("escolher um time que não libera o repositório diz o motivo junto do botão", async () => {
+  api.matchConnection.mockImplementation(async (_url: string, { teamId }: { teamId?: string }) => ({
+    connectionId: "con-trabalho",
+    reason: "",
+    blocked: teamId ? "o time Web não libera g/p" : "",
+    candidates: [account()],
+  }))
+  const { user } = await open({ teams: [TEAM_WEB] })
+  await user.type(screen.getByLabelText("Repositório"), "https://gitlab.com/g/p")
+  await user.click(screen.getByLabelText("Quem vê"))
+  await user.click(await screen.findByRole("option", { name: "Time Web" }))
+  expect(await screen.findByText(/Este repositório não pode ser usado/)).toBeVisible()
+  expect(screen.getByRole("button", { name: "Criar sandbox" })).toBeDisabled()
 })
 
 it("não envia a conta escolhida para o servidor anterior", async () => {

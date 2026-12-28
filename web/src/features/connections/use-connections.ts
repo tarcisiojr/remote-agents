@@ -95,8 +95,10 @@ export function canChooseAccount(connections: Connection[] | undefined, repoUrl 
 export interface AccountChoice {
   /** As que servem ao repositório; enquanto a plataforma não responde, as que a tela já conhece. */
   candidates: Connection[]
-  /** A plataforma ainda não disse qual conta vale. */
+  /** A plataforma ainda não disse qual conta vale: não decida por `candidates` até lá. */
   pending: boolean
+  /** A plataforma não respondeu: não se sabe se a conta atual ainda serve. */
+  failed: boolean
   /** A conta que vale: a escolhida pela pessoa, a atual ou a do repositório. */
   selected: string
   /** A escolhida pela pessoa, para enviar; sem ela, quem decide é a plataforma. */
@@ -164,6 +166,7 @@ export function useAccountChoice(
   return {
     candidates,
     pending: !data && !match.isError,
+    failed: !data && match.isError,
     // A identidade não muda sozinha: sem a conta atual, a pessoa escolhe outra.
     selected,
     picked,

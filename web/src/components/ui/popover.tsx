@@ -47,7 +47,7 @@ function PopoverContent({
 /**
  * Formulário cujos campos aparecem aos poucos: eles rolam, e as ações ficam no rodapé. A altura do
  * `PopoverContent` precisa ser fixa (`h-…`): se ela mudasse entre apertar e soltar o botão, o botão
- * andaria e o navegador não geraria o clique.
+ * andaria e o navegador não geraria o clique. No rodapé, o que aparece vai acima do botão.
  */
 function PopoverForm({
   className,
@@ -58,7 +58,7 @@ function PopoverForm({
   return (
     <form data-slot="popover-form" className={cn("-m-2.5 flex min-h-0 flex-1 flex-col", className)} {...props}>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2.5">{children}</div>
-      <div data-slot="popover-form-footer" className="flex shrink-0 flex-col border-t border-border p-2.5">
+      <div data-slot="popover-form-footer" className="flex shrink-0 flex-col gap-2 border-t border-border p-2.5">
         {footer}
       </div>
     </form>

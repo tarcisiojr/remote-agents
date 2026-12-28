@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import { ApiError, type ReceivedHandoff } from "@/lib/api"
-import { account, policy, renderWithQuery, TEAM_WEB } from "@/test/render"
+import { queryKeys } from "@/lib/query-keys"
+import { account, PERSONAL_ACCOUNT, policy, renderWithQuery, TEAM_WEB } from "@/test/render"
 import { AcceptDialog } from "./accept-dialog"
 import { ReceivedHandoffs } from "./received-handoffs"
 
@@ -213,14 +214,36 @@ it("a seção da barra some sem ofertas", async () => {
   expect(empty.container.textContent).toBe("")
 })
 
-it("só mostra o formulário quando sabe o que cabe nele, para o botão não andar", async () => {
-  let answer: (value: unknown) => void = () => {}
-  api.getPolicy.mockReturnValue(new Promise((done) => (answer = done)))
+it.each([
+  ["os blueprints", "listBlueprints"],
+  ["os tamanhos", "getPolicy"],
+] as const)("sem conseguir ler %s, ainda dá para aceitar", async (_, method) => {
+  api[method].mockRejectedValue(new Error("fora do ar"))
+  const { panel, onClose } = await open([])
+  const button = await accept(panel)
+  await waitFor(() => expect(api[method]).toHaveBeenCalled())
+  await userEvent.click(button)
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
+  expect(api[method].mock.calls.length).toBeLessThan(4)
+})
+
+it("não perde o que a pessoa escolheu quando a oferta é relida com outro time", async () => {
+  api.listHandoffs.mockResolvedValue([handoff({ teams: ["", "team-web"] })])
+  const { client } = renderWithQuery(<AcceptDialog handoffId="hof-1" onClose={vi.fn()} />, { teams: [TEAM_WEB] })
+  await userEvent.click(await screen.findByLabelText("Blueprint"))
+  await userEvent.click(await screen.findByRole("option", { name: "Linux" }))
+  api.listHandoffs.mockResolvedValue([handoff({ teams: ["team-web", ""], title: "Relida" })])
+  api.getPolicy.mockReturnValue(new Promise(() => {}))
+  await act(() => client.invalidateQueries({ queryKey: queryKeys.receivedHandoffs }))
+  expect(await screen.findByRole("heading", { name: "Relida" })).toBeVisible()
+  expect(screen.getByLabelText("Blueprint")).toHaveTextContent("Linux")
+})
+
+it("diz junto do botão por que ele está desligado", async () => {
+  api.matchConnection.mockResolvedValue(
+    match({ connectionId: "", reason: "connection_ambiguous", candidates: [account(), PERSONAL_ACCOUNT] })
+  )
   const { panel } = await open([])
-  await waitFor(() => expect(api.getPolicy).toHaveBeenCalled())
-  expect(panel.getByText("Carregando…")).toBeVisible()
-  expect(panel.queryByText(/Esta oferta não vale mais/)).toBeNull()
-  expect(panel.queryByRole("button", { name: "Aceitar e criar sandbox" })).toBeNull()
-  answer(policy())
-  expect(await accept(panel)).toBeEnabled()
+  expect(await panel.findByText("Falta escolher a conta de código.")).toBeVisible()
+  expect(await accept(panel)).toBeDisabled()
 })

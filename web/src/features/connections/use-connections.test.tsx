@@ -1,10 +1,13 @@
 import { screen } from "@testing-library/react"
 import { expect, it, vi } from "vitest"
 
-import { account, renderWithQuery, TEAM_WEB } from "@/test/render"
-import { useStoppedAccounts } from "./use-connections"
+import { account, PERSONAL_ACCOUNT, renderWithQuery, TEAM_WEB } from "@/test/render"
+import { AccountField } from "./account-field"
+import { useAccountChoice, useStoppedAccounts } from "./use-connections"
 
-const { api } = vi.hoisted(() => ({ api: { listConnections: vi.fn(), listTeamAccounts: vi.fn() } }))
+const { api } = vi.hoisted(() => ({
+  api: { listConnections: vi.fn(), listTeamAccounts: vi.fn(), matchConnection: vi.fn() },
+}))
 vi.mock("@/lib/api", () => ({ api }))
 
 function Stopped() {
@@ -23,4 +26,14 @@ it("junta às da pessoa as paradas dos times de que ela cuida", async () => {
   // O time com as contas desligadas não espera ninguém, e o de que ela só participa nem é consultado.
   expect(await screen.findByText("Robô de team-web")).toBeInTheDocument()
   expect(api.listTeamAccounts).not.toHaveBeenCalledWith("outro")
+})
+
+it("enquanto confere, não mostra o id da conta atual que foi apagada", async () => {
+  api.listConnections.mockResolvedValue([account(), PERSONAL_ACCOUNT])
+  api.matchConnection.mockReturnValue(new Promise(() => {}))
+  function Choice() {
+    return <AccountField id="conta" choice={useAccountChoice("https://gitlab.com/g/p", "con-apagada")} />
+  }
+  renderWithQuery(<Choice />)
+  expect(await screen.findByLabelText("Conta de código")).toHaveTextContent("Conferindo…")
 })
