@@ -4,6 +4,14 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+O agente conhece a plataforma: diz se um fluxo dá para montar, o que falta e quem pode configurar. Não há migração do banco.
+
+### Adicionado
+
+- **O agente lê os guias da plataforma**, na versão instalada e sem internet. Pergunte, por exemplo, "quero que uma etiqueta na issue abra um MR": ele procura no guia, responde e aponta a tela. Vale para qualquer agente homologado. O guia novo [montar um fluxo](docs/operations/montar-um-fluxo.md) reúne os pedidos mais comuns e o que não dá para fazer ([ADR 0074](docs/adr/0074-o-agente-conhece-a-plataforma.md)).
+- **O agente vê o que você já configurou**, só nas sandboxes que você abre: contas de código, gatilhos, agendamentos, recursos e regras, seus e dos seus times, com o que falta e quem pode ligar. Nunca segredos, instruções, valores de variáveis nem o nome de outras pessoas. Tarefas automáticas, partes de uma tarefa dividida e o revisor não têm a consulta. **Ela vem ligada, também ao atualizar.** Para desligar: **Configurações → Segurança → O agente vê a configuração**, ou `sandbox.platformSetup` ([regras](docs/operations/politicas-de-seguranca.md)). O perfil Restrito a desliga.
+- **Cada seção das Configurações tem endereço**, como `#/configuracoes/automation`. Dá para guardar, recarregar e voltar pelo navegador, e o endereço vale também depois do login. Quem não pode ver a seção cai na primeira que pode.
+
 ## [0.21.0] - 2026-12-28
 
 Os formulários longos avisam antes de perder o que você escreveu, e ninguém desfaz sem ver a regra que outra pessoa mudou. Não há migração do banco.

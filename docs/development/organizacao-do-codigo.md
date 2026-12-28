@@ -23,10 +23,13 @@ Só `metrics` conhece a biblioteca do Prometheus. No control plane, `telemetry` 
 ```mermaid
 flowchart TB
     main[cmd/controlplane] --> api
-    api[api<br/>HTTP e ferramentas MCP] --> automation & blueprints & connections & memory & profiles & mcpservers & access & scim & teams & sharing & recordings & editor & splits & tokens & themes & webhooks & chat & cp
+    api[api<br/>HTTP e ferramentas MCP] --> automation & blueprints & connections & memory & profiles & mcpservers & access & scim & teams & sharing & recordings & editor & splits & tokens & themes & webhooks & chat & guides & platformsetup & cp
     automation & splits --> blueprints
     teams --> policyfile --> cp
     automation & blueprints & connections & memory & profiles & mcpservers & access & scim & teams & sharing & recordings & editor & splits & tokens & themes & webhooks & chat --> cp
+    platformsetup --> connections & chat & screens
+    platformsetup --> cp
+    guides --> screens & cp
     mcpservers --> mcpauth
     mcpauth & mcpservers & webhooks & chat --> outbound
     cp[controlplane<br/>domínio comum e ciclo de vida das sandboxes] --> scm & provider
@@ -65,6 +68,9 @@ As dependências seguem as setas, nunca o contrário. `controlplane` não conhec
 | `mcpservers` | Servidores MCP do cadastro: quem cuida, o teste, e os pedidos dos agentes, que a plataforma leva com a credencial |
 | `mcpauth` | A conversa com os servidores de login dos servidores MCP: descoberta, cadastro, troca, renovação e revogação dos tokens. Só o protocolo: quem pode, o cofre e a auditoria são de `mcpservers` |
 | `outbound` | A trava de destino dos pedidos que saem da plataforma para endereços que uma pessoa escreveu: webhooks e servidores MCP |
+| `guides` | Os [guias](../README.md) que os agentes leem: índice, busca e leitura. Os arquivos vêm de `docs` (`docs/docs.go`), embutidos no binário |
+| `platformsetup` | O que a pessoa já configurou, para o agente dela: quem pode perguntar e, campo a campo, o que sai |
+| `screens` | O endereço de cada seção de Configurações. Um teste o compara com a interface |
 | `themes` | Temas da empresa |
 | `auth` | Conversa com os provedores de login (OpenID Connect) |
 | `scm`, `gitlab`, `github` | Servidores de código |

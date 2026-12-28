@@ -2,9 +2,9 @@ import { expect, type Locator, type Page, type Request, type Response } from "@p
 
 import type { Person } from "./test.ts"
 
-/** Entra pela tela de login. */
-export async function signIn(page: Page, person: Pick<Person, "email" | "password">) {
-  await page.goto("/")
+/** Entra pela tela de login, aberta em path. */
+export async function signIn(page: Page, person: Pick<Person, "email" | "password">, path = "/") {
+  await page.goto(path)
   await page.getByLabel("E-mail").fill(person.email)
   await page.getByLabel("Senha", { exact: true }).fill(person.password)
   await page.getByRole("button", { name: "Entrar", exact: true }).click()

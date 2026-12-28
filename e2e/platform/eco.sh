@@ -15,6 +15,7 @@
 #   perguntar TEXTO pergunta à pessoa com a ferramenta da plataforma
 #   mudar BLUEPRINT pede para continuar numa sandbox desse blueprint
 #   usar NOME JSON  chama uma ferramenta da plataforma e mostra a resposta
+#   achar PADRÃO NOME JSON  chama uma ferramenta e mostra só o que casa com o padrão
 #   responder TEXTO comenta na issue com a ferramenta da plataforma
 #   revisar         tenta enviar código, lê a mudança em revisão e comenta cada linha
 #                   nova de total.py que tenha DEFEITO
@@ -124,6 +125,11 @@ atender() {
       ;;
     "perguntar "*) usar ask_human '{"question":"'"${line#perguntar }"'"}' && printf '\nperguntado\n' ;;
     "usar "*) line=${line#usar } && usar "${line%% *}" "${line#* }" | cut -c1-2000 && printf '\nusado\n' ;;
+    "achar "*)
+      read -r _ pattern name args <<< "$line"
+      usar "$name" "$args" | grep -oE "$pattern" | sort -u | cut -c1-2000
+      printf '\nachado\n'
+      ;;
     "mudar "*) usar move_to_blueprint '{"blueprint":"'"${line#mudar }"'","reason":"teste"}' && printf '\nmudança pedida\n' ;;
     "responder "*) usar comment_issue '{"text":"'"${line#responder }"'"}' && printf '\nrespondido\n' ;;
     *) echo "eco: $line" ;;

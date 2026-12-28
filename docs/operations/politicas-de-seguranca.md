@@ -20,6 +20,7 @@ O que os agentes podem fazer é decidido pela organização. Cada time pode fech
 | Memória de cada editor no navegador, em MB | `sandbox.webEditorMemoryMb` | 1024 a 16384 | 2048 | 2048 |
 | Entregar às sandboxes do time as [variáveis dele](variaveis.md) | `sandbox.teamVariables` | `true`, `false` | `true` | `true` |
 | Deixar as tarefas de gatilhos e agendamentos receberem as [variáveis da pessoa](variaveis.md#nas-tarefas-de-issues-e-agendamentos) que o dono escolher | `sandbox.taskVariables` | `true`, `false` | `true` | `true` |
+| Deixar o agente ver o que a pessoa [já configurou](montar-um-fluxo.md#o-que-o-agente-vê) na plataforma | `sandbox.platformSetup` | `true`, `false` | `true` | `true` |
 | Conferir de que [conta é o login dos agentes](login-dos-agentes.md) e perguntar se mudou | `sandbox.confirmLogin` | `true`, `false` | `true` | `true` |
 | Impedir imagens com falhas de segurança | `blueprints.blockFrom` | `never`, `critical`, `high`, `medium` | `critical` | `never` |
 | Contar também as falhas sem correção | `blueprints.unfixed` | `true`, `false` | `false` | `false` |
@@ -50,7 +51,7 @@ As três de `login` são só da organização: um login não é de um time. As c
 
 O campo ausente herda: no time, da organização; na organização, o padrão de instalação nova da tabela. Os branches do time se somam aos da organização.
 
-**Ao atualizar uma instalação que já tem pessoas, só a conferência da [conta do login dos agentes](login-dos-agentes.md) começa ligada.** O resto não muda. Para proteger o branch padrão ou impedir imagens com falhas, a organização precisa ligar a regra.
+**Ao atualizar uma instalação que já tem pessoas, só a conferência da [conta do login dos agentes](login-dos-agentes.md) começa ligada.** O agente também passa a ver, nas sandboxes que a pessoa abre, o que ela já configurou, sem segredos: quem não quer desliga `sandbox.platformSetup`. O resto não muda. Para proteger o branch padrão ou impedir imagens com falhas, a organização precisa ligar a regra.
 
 ## Onde mudar
 
@@ -62,7 +63,7 @@ Em **Configurações → Segurança**, escolha a organização ou um time em **R
 
 Pela API, só o administrador muda, e tokens são recusados nessas rotas. Os campos vão em `PUT /api/v1/organization` e `PUT /api/v1/teams/{id}` ([API REST](../development/api-rest.md)). `GET /api/v1/policy?teamId=…` mostra o que vale e de onde veio cada valor.
 
-Um grupo enviado, como `sandbox`, troca o anterior inteiro, e o campo que falta nele volta a herdar. `sandbox.editor`, `sandbox.editorSeconds`, `sandbox.webEditor`, `sandbox.webEditorSeconds` e `sandbox.webEditorMemoryMb` são a exceção: ausentes, ficam como estão, e `null` volta a herdar.
+Um grupo enviado, como `sandbox`, troca o anterior inteiro, e o campo que falta nele volta a herdar. `sandbox.editor`, `sandbox.editorSeconds`, `sandbox.webEditor`, `sandbox.webEditorSeconds`, `sandbox.webEditorMemoryMb` e `sandbox.platformSetup` são a exceção: ausentes, ficam como estão, e `null` volta a herdar.
 
 Envie também a `revision` que você leu. Se outra pessoa mudou as regras nesse meio-tempo, a resposta é 409 e nada é gravado.
 
@@ -73,7 +74,7 @@ Em **Configurações → Segurança**, com a organização em **Regras de**, que
 | Perfil | O que traz |
 |---|---|
 | **Padrão** | O valor de uma instalação nova em todas as regras |
-| **Restrito** | Fecha Docker, preview, navegador, prints publicados pelo agente, editor na máquina da pessoa, editor no navegador, variáveis de time, variáveis da pessoa nas tarefas, revisor, correção do CI, tarefas divididas, gravação de sessões, convites, com as mudanças, os anexos e o preview que eles mostram, controle, passar o trabalho adiante, webhooks do que é dos times, contas de time, quadro, skills, playbooks e [servidores MCP](servidores-mcp.md) pessoais, servidores MCP com o login de cada pessoa e tokens de API; limita o [login no navegador](login.md) a 8 horas, e a 30 minutos sem uso; exige o [segundo fator](segundo-fator.md) de quem entra com senha; espera só 3 minutos pelo dono ausente no controle de uma sessão; protege o branch padrão e recusa as opções de push em todas as sandboxes; impede imagens com falhas médias ou piores e as não verificadas |
+| **Restrito** | Fecha Docker, preview, navegador, prints publicados pelo agente, editor na máquina da pessoa, editor no navegador, variáveis de time, variáveis da pessoa nas tarefas, a consulta do agente à configuração, revisor, correção do CI, tarefas divididas, gravação de sessões, convites, com as mudanças, os anexos e o preview que eles mostram, controle, passar o trabalho adiante, webhooks do que é dos times, contas de time, quadro, skills, playbooks e [servidores MCP](servidores-mcp.md) pessoais, servidores MCP com o login de cada pessoa e tokens de API; limita o [login no navegador](login.md) a 8 horas, e a 30 minutos sem uso; exige o [segundo fator](segundo-fator.md) de quem entra com senha; espera só 3 minutos pelo dono ausente no controle de uma sessão; protege o branch padrão e recusa as opções de push em todas as sandboxes; impede imagens com falhas médias ou piores e as não verificadas |
 
 O nome do perfil não garante nada: leia a comparação. O Restrito não traz valor para os branches protegidos por nome, a contagem das falhas sem correção, a label dos MRs, a recusa de [tokens pessoais](conectar-por-oauth.md#exigir-a-aplicação), que antes precisa da aplicação de cada servidor, e os outros prazos, quantidades e tamanhos, que ficam como estão. Ele só fecha: um prazo de login menor que o dele, já escolhido pela organização, também fica.
 
@@ -161,6 +162,8 @@ A plataforma guarda se cada sandbox nasceu com Docker. Se o blueprint ganha Dock
 **Variáveis de time desligadas:** as sessões novas abrem sem elas, e as abertas continuam com o que leram. Ninguém guarda outra, e as que existem podem ser removidas: [variáveis de ambiente](variaveis.md).
 
 **Variáveis da pessoa nas tarefas desligadas:** as tarefas de gatilhos e agendamentos não recebem nenhuma, nem as escolhidas ou liberadas antes, a partir da próxima sessão. As sandboxes que a pessoa abre não mudam.
+
+**A consulta à configuração desligada:** o agente perde a ferramenta na chamada seguinte, em toda sandbox. Ele continua lendo os guias, que são públicos. Num time, a regra vale para as sandboxes dele, e os gatilhos e as contas dele também somem do que os agentes dos membros veem nas pessoais.
 
 Em todos os casos, ligar no time não reabre o que a organização desligou.
 
