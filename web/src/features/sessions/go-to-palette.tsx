@@ -7,7 +7,7 @@ import { Kbd } from "@/components/ui/kbd"
 import { AlertIcon } from "@/features/alerts/alert-icon"
 import { useMe } from "@/features/auth/auth-gate"
 import { allows } from "@/lib/permissions"
-import { sandboxStatusText } from "@/lib/sandbox-state"
+import { sandboxStageText, sandboxStatusText } from "@/lib/sandbox-state"
 import { ALERT_LABEL } from "@/lib/session-alert"
 import { STATUS_LABEL } from "@/lib/session-status"
 import { cn } from "@/lib/utils"
@@ -202,6 +202,7 @@ function Option({
   onChoose: () => void
 }) {
   const status = sandboxStatusText(sandbox.state, sandbox.connected, sandbox.loss)
+  const stage = sandboxStageText(sandbox.state, sandbox.stage)
   return (
     <div
       id={id}
@@ -247,7 +248,7 @@ function Option({
         ) : session ? (
           STATUS_LABEL[session.status]
         ) : (
-          (status ?? "sem sessão")
+          [status ?? "sem sessão", stage].filter(Boolean).join(": ")
         )}
       </span>
       {reason && (

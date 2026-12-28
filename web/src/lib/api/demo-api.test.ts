@@ -52,6 +52,21 @@ describe("createDemoApi", () => {
 })
 
 describe("ciclo de vida na demonstração", () => {
+  it("passa pelas etapas antes de ligar", async () => {
+    let t = fixedNow()
+    const api = createDemoApi({ now: () => t, activityRate: 0, startMs: 10_000 })
+    const { id } = await api.createSandbox({ blueprint: "linux-claude" })
+    const seen = async () => {
+      const { state, stage } = (await api.listSandboxes()).find((s) => s.id === id)!
+      return [state, stage]
+    }
+    expect(await seen()).toEqual(["provisioning", "node"])
+    t += 9000
+    expect(await seen()).toEqual(["provisioning", "starting"])
+    t += 1000
+    expect(await seen()).toEqual(["running", undefined])
+  })
+
   it("cria, assenta, suspende, retoma e apaga sandboxes", async () => {
     const api = createDemoApi({ now: fixedNow, activityRate: 0 })
     await expect(api.me()).resolves.toMatchObject({ role: "admin" })

@@ -28,7 +28,7 @@ import { LossNotice } from "@/features/sandboxes/loss-notice"
 import { SandboxMenu } from "@/features/sandboxes/sandbox-menu"
 import { lifecycleText } from "@/lib/lifecycle"
 import { allows } from "@/lib/permissions"
-import { sandboxStatusText } from "@/lib/sandbox-state"
+import { sandboxStageText, sandboxStatusText } from "@/lib/sandbox-state"
 import { formatRelative } from "@/lib/session-status"
 import { cn } from "@/lib/utils"
 import { useEndingSessions } from "./ending"
@@ -69,6 +69,7 @@ export function SandboxGroup({
   const opens = allows(sandbox, "sandbox:open")
   const owner = sandbox.ownerName || "outra pessoa"
   const status = sandboxStatusText(sandbox.state, sandbox.connected, sandbox.loss)
+  const stage = sandboxStageText(sandbox.state, sandbox.stage)
   const accepts = canOpenSessions(sandbox)
   const next = lifecycleText(sandbox.lifecycle, now)
   const NextIcon = sandbox.lifecycle?.hold ? GitCommitVerticalIcon : TimerIcon
@@ -145,6 +146,8 @@ export function SandboxGroup({
             }
           />
         )}
+        {/* Fora do botão e sem aria-live: muda sozinha, e quem usa leitor de tela a lê quando quer. */}
+        {stage && <p className="pr-2 pb-1 pl-7.5 text-xs text-muted-foreground first-letter:uppercase">{stage}</p>}
         {next?.short && (
           <p title={next.full} className="flex items-center gap-1 pr-2 pb-1 pl-7.5 text-xs text-muted-foreground">
             <NextIcon aria-hidden className="size-3 shrink-0" />

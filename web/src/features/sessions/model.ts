@@ -1,4 +1,12 @@
-import type { Lifecycle, PromptState, SandboxInfo, SandboxLoss, SandboxState, SessionMode } from "@/lib/api"
+import type {
+  Lifecycle,
+  PromptState,
+  SandboxInfo,
+  SandboxLoss,
+  SandboxStage,
+  SandboxState,
+  SessionMode,
+} from "@/lib/api"
 import { allows } from "@/lib/permissions"
 import { toAlertView, withSuggestions, type SessionAlertView } from "@/lib/session-alert"
 import { hasUnseenOutput, sessionKey, sessionStatus, type SessionStatus } from "@/lib/session-status"
@@ -49,6 +57,8 @@ export interface SandboxView {
   lastError?: string
   /** O que se perdeu, se o ambiente dela foi removido por fora. */
   loss?: SandboxLoss
+  /** O que falta para ela ligar, se está sendo criada ou retomada. */
+  stage?: SandboxStage
   /** Vazia quando a pessoa vê a sandbox sem poder abri-la. */
   sessions: SessionView[]
   /** Dono da sandbox; ausente quando a API não informa. */
@@ -106,6 +116,7 @@ export function toSandboxViews(sandboxes: SandboxInfo[], seen: SeenMap, now: Dat
       connectionId: sbx.connectionId,
       lastError: sbx.lastError,
       loss: sbx.loss,
+      stage: sbx.stage,
       ownerId: sbx.ownerId,
       ownerName: sbx.ownerName,
       teamId: sbx.teamId,

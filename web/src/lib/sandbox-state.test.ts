@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { availableActions, isBusy, sandboxStatusText, SANDBOX_STATE_LABEL } from "./sandbox-state"
+import { availableActions, isBusy, sandboxStageText, sandboxStatusText, SANDBOX_STATE_LABEL } from "./sandbox-state"
 
 describe("sandbox-state", () => {
   it("classifica estados ocupados", () => {
@@ -15,6 +15,14 @@ describe("sandbox-state", () => {
     expect(availableActions("suspended")).toEqual(["resume", "delete"])
     expect(availableActions("failed")).toEqual(["resume", "delete"])
     expect(availableActions("provisioning")).toEqual([])
+  })
+
+  it("diz a etapa só enquanto a sandbox liga e se a conhece", () => {
+    expect(sandboxStageText("provisioning", "node")).toBe("esperando um nó")
+    expect(sandboxStageText("resuming", "disks")).toBe("conectando os discos")
+    expect(sandboxStageText("provisioning")).toBeNull()
+    expect(sandboxStageText("running", "node")).toBeNull()
+    expect(sandboxStageText("provisioning", "outra" as "node")).toBeNull()
   })
 
   it("descreve o status considerando a conexão", () => {

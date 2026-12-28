@@ -6,7 +6,7 @@ import type { PlatformApi } from "./types"
 export const isDemo = import.meta.env.VITE_DEMO === "true"
 
 /** API usada pela interface: Relay real ou demonstração. */
-export const api: PlatformApi = isDemo ? createDemoApi() : createHttpApi()
+export const api: PlatformApi = isDemo ? createDemoApi({ startMs: 12_000 }) : createHttpApi()
 
 export * from "./types"
 export { MAX_UPLOAD_BYTES } from "./http-api"

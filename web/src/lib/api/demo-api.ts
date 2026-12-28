@@ -44,6 +44,7 @@ import {
   type SessionShare,
   type Suggestion,
   type SandboxLoss,
+  type SandboxStage,
   type SandboxState,
   type SessionInfo,
   type Agent,
@@ -134,6 +135,8 @@ interface DemoSandbox extends DemoKeeping {
   state: SandboxState
   lastError?: string
   loss?: SandboxLoss
+  /** Quando começou a ligar. */
+  startedAt?: number
   sessions: DemoSession[]
   ports?: number[]
   teamId?: string
@@ -353,8 +356,12 @@ const SETTLE: Partial<Record<SandboxState, SandboxState>> = {
   suspending: "suspended",
 }
 
+const STAGES: SandboxStage[] = ["node", "disks", "image", "login", "starting"]
+
 export interface DemoApiOptions {
   now?: () => number
+  /** Quanto uma sandbox leva para ligar, passando pelas etapas; sem ele, liga na consulta seguinte. */
+  startMs?: number
   /** Probabilidade (0–1) de uma sessão ativa ter nova saída a cada consulta. */
   activityRate?: number
   random?: () => number
@@ -995,7 +1002,15 @@ export function createDemoApi(options: DemoApiOptions = {}): PlatformApi {
     },
     titleOf: (id) => sandboxes.get(id)?.title ?? id,
   })
-  const info = (s: DemoSandbox) => toInfo(s, demoLifecycle(s, policyOf(s), now()))
+  /** A etapa da que está ligando; ausente quando já deu o tempo de ligar. */
+  const stageOf = (s: DemoSandbox): SandboxStage | undefined => {
+    const { startMs = 0 } = options
+    const starting = s.state === "provisioning" || s.state === "resuming"
+    return starting && s.startedAt !== undefined && startMs > 0
+      ? STAGES[Math.floor(((now() - s.startedAt) / startMs) * STAGES.length)]
+      : undefined
+  }
+  const info = (s: DemoSandbox) => ({ ...toInfo(s, demoLifecycle(s, policyOf(s), now())), stage: stageOf(s) })
   /** Recusa ligar mais uma sandbox da pessoa além do limite. */
   const takeSlot = () => {
     const on = [...sandboxes.values()].filter((s) => !s.owner && demoIsOn(s))
@@ -2582,7 +2597,7 @@ export function createDemoApi(options: DemoApiOptions = {}): PlatformApi {
       const t = now()
       return [...sandboxes.values()].map((sbx) => {
         const settled = SETTLE[sbx.state]
-        if (settled) {
+        if (settled && !stageOf(sbx)) {
           sbx.state = settled
         }
         for (const s of sbx.sessions) {
@@ -2620,6 +2635,7 @@ export function createDemoApi(options: DemoApiOptions = {}): PlatformApi {
         originTeam: accountTeam,
         accountTeam,
         state: "provisioning",
+        startedAt: now(),
         sessions: [],
         teamId: req.teamId,
         size: req.size,
@@ -2640,6 +2656,7 @@ export function createDemoApi(options: DemoApiOptions = {}): PlatformApi {
       takeSlot()
       const resuming = transition(id, ["suspended", "failed"], "resuming")
       const sbx = find(id)
+      sbx.startedAt = now()
       sbx.lastError = sbx.loss && "O ambiente foi recriado: o que estava instalado fora do workspace se perdeu."
       sbx.loss = undefined
       return resuming

@@ -224,3 +224,11 @@ it("não manda criar sandbox a quem não cria", async () => {
   await openPalette()
   expect(screen.getByText("Nenhuma sandbox para ver.")).toBeTruthy()
 })
+
+it("diz a etapa da sandbox que está ligando", async () => {
+  setup([
+    sandbox({ id: "sbx-4", title: "Nova", label: "Nova", state: "provisioning", stage: "disks", connected: false }),
+  ])
+  await userEvent.click(screen.getByText("origem"))
+  expect(screen.getByRole("option", { name: /Nova\s*criando: conectando os discos/ })).toBeTruthy()
+})

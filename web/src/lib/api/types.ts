@@ -53,6 +53,9 @@ export type SandboxState = "provisioning" | "running" | "suspending" | "suspende
  */
 export type SandboxLoss = "container" | "home" | "workspace"
 
+/** O que falta para uma sandbox ligar. */
+export type SandboxStage = "node" | "disks" | "image" | "login" | "starting"
+
 /** Sandbox como o control plane a descreve: registro + estado ao vivo. */
 export interface SandboxInfo extends Owned, Permitted {
   id: string
@@ -76,6 +79,8 @@ export interface SandboxInfo extends Owned, Permitted {
   /** Por que ela falhou; rodando, o que se perdeu quando o ambiente foi recriado. */
   lastError?: string
   loss?: SandboxLoss
+  /** O que falta para ela ligar, ao ser criada ou retomada; ausente, não se sabe. */
+  stage?: SandboxStage
   /** A tarefa dividida de que ela é uma parte. */
   split?: string
   /** Portas TCP abertas na sandbox, que o dono abre no navegador. */

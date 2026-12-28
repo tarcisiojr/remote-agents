@@ -91,7 +91,7 @@ it("lista as sandboxes e as sessões, e escolhe uma", async () => {
         sandbox({ sessions: [fix, pergunta] }),
         sandbox({ id: "sbx-2", label: "sbx-2", state: "failed", connected: false, lastError: "imagem não encontrada" }),
         sandbox({ id: "sbx-3", label: "Vazia" }),
-        sandbox({ id: "sbx-4", label: "Subindo", state: "provisioning", connected: false }),
+        sandbox({ id: "sbx-4", label: "Subindo", state: "provisioning", stage: "node", connected: false }),
       ]}
       loading={false}
       now={now}
@@ -111,6 +111,10 @@ it("lista as sandboxes e as sessões, e escolhe uma", async () => {
   expect(screen.getByTitle("Dados de demonstração")).toBeTruthy()
   expect(screen.getByText("imagem não encontrada")).toBeTruthy()
   expect(screen.getByText("Nenhuma sessão. Use + para criar.")).toBeTruthy()
+  // A etapa não entra no nome do botão nem é anunciada a cada atualização.
+  const stage = screen.getByText("esperando um nó")
+  expect(stage.closest("button, [aria-live], [role=status]")).toBeNull()
+  expect(screen.getByRole("button", { name: /^Subindo\s?criando$/ })).toBeTruthy()
   expect(screen.getByTitle("q (em segundo plano)")).toBeTruthy()
   expect(screen.getByText("saída nova")).toBeTruthy()
   expect(await screen.findByLabelText("2 blueprints aguardam sua aprovação")).toBeTruthy()

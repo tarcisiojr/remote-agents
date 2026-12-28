@@ -1,4 +1,4 @@
-import type { SandboxLoss, SandboxState } from "./api"
+import type { SandboxLoss, SandboxStage, SandboxState } from "./api"
 
 /** Rótulos em português para os estados de sandbox. */
 export const SANDBOX_STATE_LABEL: Record<SandboxState, string> = {
@@ -9,6 +9,21 @@ export const SANDBOX_STATE_LABEL: Record<SandboxState, string> = {
   resuming: "retomando",
   deleting: "apagando",
   failed: "falhou",
+}
+
+/** O que falta para a sandbox ligar. */
+const SANDBOX_STAGE_LABEL: Record<SandboxStage, string> = {
+  node: "esperando um nó",
+  disks: "conectando os discos",
+  image: "baixando a imagem",
+  login: "conferindo o login",
+  starting: "ligando",
+}
+
+/** A etapa em que está uma sandbox que liga; nula se não se sabe. */
+export function sandboxStageText(state: SandboxState, stage?: SandboxStage): string | null {
+  const starting = state === "provisioning" || state === "resuming"
+  return (starting && stage && SANDBOX_STAGE_LABEL[stage]) || null
 }
 
 /** Estados em que uma operação está em andamento. */
