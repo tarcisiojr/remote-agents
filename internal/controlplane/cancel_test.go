@@ -998,8 +998,15 @@ func TestCancelamentosAoMesmoTempo(t *testing.T) {
 		// Apagar contra o fim da criação.
 		fresh, err := e.starting()
 		e.must(err)
-		e.must(e.Svc.Delete(ctx, e.Ana, fresh.ID))
+		err = e.Svc.Delete(ctx, e.Ana, fresh.ID)
 		e.Svc.Wait()
+		if _, late := errors.AsType[*cp.StateChangedError](err); late { // ligou antes: fica
+			if got := e.state(fresh.ID); got != cp.StateRunning {
+				t.Errorf("recusou apagar a que ligou, e ela ficou %q", got)
+			}
+			continue
+		}
+		e.must(err)
 		e.gone("contra o fim", fresh.ID)
 	}
 }
