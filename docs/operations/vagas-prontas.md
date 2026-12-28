@@ -43,7 +43,7 @@ Cada vaga, o tempo todo:
 
 O lugar é o primeiro a ceder: se uma sandbox não acha espaço, o cluster tira a vaga e dá o lugar a ela. A plataforma tenta refazer a vaga depois, com esperas que crescem de 1 minuto a 1 hora.
 
-**Sem vaga, a sandbox nasce do jeito comum**, e a tela diz o que falta: um nó, os discos, a imagem. A plataforma espera enquanto algo anda, até 15 minutos ([os dois prazos](../architecture/08-implantacao.md)).
+**Sem vaga, a sandbox nasce do jeito comum**, e a tela diz o que falta: espaço no cluster, os discos, a imagem. A plataforma espera enquanto algo anda, até 15 minutos ([os dois prazos](../architecture/08-implantacao.md)).
 
 **Cada vaga pode manter um nó ligado.** Se o cluster cria nós sob demanda, ele cria um para a vaga que não cabe nos outros, e esse nó só sai se ela couber noutro lugar. Os pods da vaga deixam o autoscaler tirá-los (`cluster-autoscaler.kubernetes.io/safe-to-evict`). Se ele tirar o nó logo depois de cada vaga, a plataforma espera cada vez mais para refazê-la, até 1 hora.
 

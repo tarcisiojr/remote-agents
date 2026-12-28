@@ -70,10 +70,12 @@ Configuração: `CP_KUBE_NAMESPACE` (`ra-exec`), `CP_KUBE_RUNTIME_CLASS` (ex.: `
 
 **A espera por uma sandbox que inicia tem dois prazos** ([ADR 0072](../adr/0072-esperar-enquanto-a-sandbox-anda.md)):
 
-- `sandboxes.startTimeout` (3 minutos, de `1m` a `5m`) é quanto se espera **sem nada andar**. Cada passo que o cluster mostra recomeça a conta: um nó novo pedido ou escolhido, um disco conectado, uma imagem baixada, o login conferido. Com a conferência do login, ele ganha 2 minutos.
+- `sandboxes.startTimeout` (3 minutos, de `1m` a `5m`) é quanto se espera **sem nada andar**. Cada passo que o cluster mostra recomeça a conta: um nó novo pedido ou escolhido, os discos conectados, uma imagem baixada, o login conferido. Com a conferência do login, ele ganha 2 minutos.
 - `sandboxes.startLimit` (15 minutos, até `30m`) é o máximo da espera inteira, mesmo com algo andando.
 
-Enquanto isso, a tela diz o que falta: um nó, os discos, a imagem, a conferência do login ou só ligar. **Se o cluster cria nós sob demanda** e o autoscaler demora a pedir um, aumente `startTimeout`; se a primeira imagem num nó novo leva muitos minutos para baixar, também, porque um download não mostra passos no meio. Uma imagem que não existe ou um contêiner que cai ao ligar continuam falhando na hora. O nome do nó, do volume e da imagem ficam só no log do control plane, para quem administra.
+**Conectar os discos só tem o máximo.** Depois de escolhido o nó, isso pode levar minutos sem que o cluster mostre nada. Há uma exceção: um volume em uso em outro nó espera 8 minutos. É o bastante para o Kubernetes soltar o de um nó que caiu, o que ele faz depois de 6; passado isso, outra sandbox o está usando. Um disco que nem foi criado, por uma classe errada, por exemplo, segura a escolha do nó e falha em `startTimeout`.
+
+Enquanto isso, a tela diz o que falta: espaço no cluster, os discos, a imagem, a conferência do login ou só ligar. **Se o cluster cria nós sob demanda** e o autoscaler demora a pedir um, aumente `startTimeout`; se a primeira imagem num nó novo leva muitos minutos para baixar, também, porque um download não mostra passos no meio. Uma imagem que não existe ou um contêiner que cai ao ligar continuam falhando na hora. O nome do nó, do volume e da imagem ficam só no log do control plane, para quem administra, com o último erro do cluster naquela etapa. **Retomar tenta de novo** e costuma ser mais rápido, porque o cluster aproveita o que já preparou; com a conferência do login, o pod é outro, pode cair em outro nó e conectar os discos de novo.
 
 **Se criar uma sandbox demora por causa do nó ou dos discos**, ligue as [vagas prontas](../operations/vagas-prontas.md) (`sandboxes.readySlots`): o cluster guarda o lugar e os discos já conectados da próxima. Cada vaga custa a memória de uma sandbox e dois discos, e pode manter um nó ligado.
 

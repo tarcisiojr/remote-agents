@@ -146,7 +146,8 @@ sandboxes:
   # existem: docs/operations/login-dos-agentes.md.
   loginStorageClass: ""
   # Quanto se espera uma sandbox iniciar sem nada andar, de 1m a 5m. Cada passo recomeça a
-  # conta: um nó novo pedido ou escolhido, um disco conectado, uma imagem baixada.
+  # conta: um nó novo pedido ou escolhido, os discos conectados, uma imagem baixada.
+  # Conectar os discos, com o nó já escolhido, só é limitado por startLimit.
   startTimeout: 3m
   # O máximo da espera inteira, mesmo com algo andando, de startTimeout a 30m.
   startLimit: 15m
