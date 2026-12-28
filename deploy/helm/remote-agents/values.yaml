@@ -144,6 +144,11 @@ sandboxes:
   # Quanto se espera uma sandbox iniciar, de 1m a 5m. Aumente se o cluster cria nós sob
   # demanda: um nó novo pode levar minutos para aceitar a primeira.
   startTimeout: 3m
+  # Vagas prontas, de 0 a 10: o lugar num nó e os discos já conectados, à espera da próxima
+  # sandbox, que nasce em segundos em vez de minutos. Cada uma reserva a CPU e a memória de
+  # uma sandbox padrão e ocupa um workspaceSize e um homeSize, o tempo todo. A storageClass
+  # precisa de volumeBindingMode WaitForFirstConsumer (docs/operations/vagas-prontas.md).
+  readySlots: 0
   # Docker próprio para os blueprints que pedem a feature docker-in-docker.
   # Exige runtimeClass de microVM e Kubernetes 1.32 ou mais novo.
   docker:

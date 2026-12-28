@@ -116,3 +116,16 @@ spec:
       ports: [{ protocol: TCP, port: {{ $port }} }]
     {{- end }}
 {{- end }}
+{{- if ne (include "ra.readySlots" .) "0" }}
+---
+# O lugar de uma vaga pronta cede a qualquer sandbox, e nunca tira ninguém do nó. Abaixo de -10,
+# o autoscaler do cluster não criaria um nó para ele.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: {{ include "ra.slotPriorityClass" . }}
+value: -10
+preemptionPolicy: Never
+globalDefault: false
+description: Lugar guardado para a próxima sandbox do Remote Agents.
+{{- end }}

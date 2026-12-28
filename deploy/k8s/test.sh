@@ -32,6 +32,17 @@ helm upgrade --install remote-agents deploy/helm/remote-agents -n ra-control -f 
 forward_web
 python3 deploy/k8s/test-e2e.py
 
+# As vagas prontas: liga uma, usa e desliga.
+ready_slots() {
+  helm upgrade remote-agents deploy/helm/remote-agents -n ra-control -f deploy/k8s/test-values.yaml \
+    --set sandboxes.readySlots="$1" --wait --timeout 3m
+  forward_web
+}
+ready_slots 1
+python3 deploy/k8s/test-ready-slots.py use
+ready_slots 0
+python3 deploy/k8s/test-ready-slots.py off
+
 # O teste usa a service account do control plane, com o RBAC de produção.
 kubectl -n ra-control create token controlplane > "$DIR/token"
 kubectl config view --raw -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' | base64 -d > "$DIR/ca.crt"
@@ -41,6 +52,7 @@ real_test() {
   go test -count=1 -v -timeout 15m -run "$1" ./internal/controlplane/provider
 }
 real_test 'TestKubernetesReal$'
+real_test 'TestKubernetesRealVagaPronta$'
 
 # Duas sandboxes da mesma pessoa em nós diferentes, com o login numa classe só dele.
 docker exec "$CLUSTER-worker" chmod 1777 /login-test

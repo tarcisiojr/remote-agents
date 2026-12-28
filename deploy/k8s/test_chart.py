@@ -117,6 +117,23 @@ class SandboxVolumesTest(unittest.TestCase):
         self.assertEqual(self.variable("CP_KUBE_START_TIMEOUT"), ["3m"])
         self.assertEqual(self.variable("CP_KUBE_START_TIMEOUT", "--set", "sandboxes.startTimeout=5m"), ["5m"])
 
+    def test_ready_slots(self):
+        self.assertEqual(self.variable("CP_KUBE_READY_SLOTS"), ["0"])
+        self.assertEqual(self.variable("CP_KUBE_SLOT_PRIORITY_CLASS"), [])
+        two = ("--set", "sandboxes.readySlots=2")
+        self.assertEqual(self.variable("CP_KUBE_READY_SLOTS", *two), ["2"])
+        self.assertEqual(self.variable("CP_KUBE_SLOT_PRIORITY_CLASS", *two), ["ra-exec-ready-slot"])
+        for bad in ("11", "-1", "1.5", "muitas"):
+            self.assertIn("de 0 a 10", render("--set", f"sandboxes.readySlots={bad}", images=False, only="controlplane").stderr)
+
+    def test_ready_slots_change_only_their_own_priority(self):
+        off, on = ({d.strip() for d in render(*args, images=False, only="sandboxes").stdout.split("\n---\n")}
+                   for args in ((), ("--set", "sandboxes.readySlots=1")))
+        [added] = {d.removeprefix("---\n") for d in on} - {d.removeprefix("---\n") for d in off}
+        self.assertEqual(len(on), len(off) + 1, "a rede e as permissões das sandboxes não mudam")
+        self.assertIn("kind: PriorityClass", added)
+        self.assertIn("name: ra-exec-ready-slot\nvalue: -10\npreemptionPolicy: Never", added)
+
     def test_reads_events_only_where_the_sandboxes_are(self):
         out = render(images=False, only=None)
         self.assertEqual(out.returncode, 0, out.stderr)

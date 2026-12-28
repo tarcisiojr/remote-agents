@@ -85,3 +85,15 @@ tolerations:
   - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 60 }
 {{- end }}
 {{- end }}
+
+{{/* Quantas vagas prontas manter. */}}
+{{- define "ra.readySlots" -}}
+{{- $slots := .Values.sandboxes.readySlots | toString -}}
+{{- if not (regexMatch "^([0-9]|10)$" $slots) }}{{ fail (printf "sandboxes.readySlots precisa ser um número inteiro de 0 a 10, veio %q" $slots) }}{{ end -}}
+{{- $slots -}}
+{{- end }}
+
+{{/* PriorityClass é do cluster inteiro: o namespace separa as instalações. */}}
+{{- define "ra.slotPriorityClass" -}}
+{{ .Values.sandboxes.namespace }}-ready-slot
+{{- end }}
