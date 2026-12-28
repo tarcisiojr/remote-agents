@@ -9,6 +9,7 @@ Como saber se a plataforma está bem: prontidão, métricas do Prometheus, alert
 | `GET /api/healthz` (control plane) | O processo está vivo | Só se ele travar |
 | `GET /api/readyz` (control plane) | Se ele pode atender, e o estado de cada dependência | 503 sem o banco |
 | `GET /healthz` (Relay, 8080; proxy de saída, 3128) | O processo está vivo | Só se ele travar |
+| `GET /readyz` (proxy de saída, 3128) | Se ele já recebeu a lista de rede do control plane | 503 até a primeira lista. Depois dela, continua 200 mesmo com o control plane fora, porque vale a última |
 
 O `readyz` responde sem login, por isso traz só nomes e estados; o motivo de cada falha está nos registros:
 

@@ -144,7 +144,7 @@ Na primeira instalação o registry ainda não existe: instale, copie as imagens
 - deixa no cluster, ao apagá-la, o Secret `<nome da sandbox>-login`, com os ids das contas;
 - com `sandboxes.docker` ligado, recusa o pod dela, pela política de admissão.
 
-Se o control plane não subir, veja o motivo com `kubectl -n ra-control logs -l app=controlplane --prefix --tail 50`. Uma migração que falha é desfeita inteira, junto com as que rodaram antes dela na mesma subida.
+Se o control plane não subir, o proxy de saída novo também não fica pronto, porque espera a lista dele, e o Helm pode citar os dois. A causa está no control plane; o proxy antigo segue atendendo as sandboxes. Veja o motivo com `kubectl -n ra-control logs -l app=controlplane --prefix --tail 50`. Uma migração que falha é desfeita inteira, junto com as que rodaram antes dela na mesma subida.
 
 ### Migração demorada
 
@@ -214,6 +214,10 @@ Se dois agentes homologados têm também o mesmo comando, as sandboxes criadas a
 ### O que acontece com as sandboxes em uso
 
 - A interface fica fora por alguns segundos, porque control plane e Relay têm uma réplica cada. Os agentes continuam trabalhando, e os terminais reconectam. Com [reserva](alta-disponibilidade.md), a troca é mais curta.
+- **A internet das sandboxes continua.** No Kubernetes, o proxy de saída antigo fica até o novo receber a lista de rede do control plane, mesmo que uma migração demore. Depois, ele não recebe mais nada e dá às conexões abertas até 5 minutos para terminar (`egress.drainSeconds`); as que sobrarem são cortadas. Por isso um pod `egress` pode aparecer como `Terminating` por alguns minutos. Um destino desligado ou uma sandbox que perde o acesso são cortados na hora de sempre, também nele.
+  - O proxy da 0.17 e das anteriores não espera: ao sair dele, as conexões abertas caem uma vez, e as novas podem falhar por um instante.
+  - Se algum blueprint ou time tem [lista própria](rede.md), o proxy pergunta ao control plane de que sandbox é cada conexão, e com ele fora a última resposta vale por 5 minutos, mas cada conexão nova pode esperar uns segundos por ele. Passado isso, ou se o proxy ainda não conhecia a sandbox, as conexões novas dela são recusadas até ele voltar.
+  - No Compose não há troca: o contêiner antigo termina antes de o novo existir, e as sandboxes ficam sem internet até a primeira lista. Esperar as conexões abertas só aumentaria a parada, e por isso o prazo lá é zero.
 - Cada sandbox **mantém a imagem com que nasceu**, inclusive ao suspender e retomar. Só as novas usam a imagem nova. Para levar uma correção de segurança a todas, recrie-as depois de enviar o trabalho ao Git. A exceção é a [recuperada](backup.md#recuperar-uma-sandbox-removida-por-fora), que volta com a imagem atual do blueprint.
 - Blueprints com Dockerfile continuam na base antiga até alguém salvar uma versão nova deles, ou até a próxima [atualização automática](manutencao-dos-blueprints.md#atualizar-automaticamente), se estiver ligada.
 - Não apague do registry as imagens antigas enquanto houver sandbox que as use.

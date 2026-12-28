@@ -4,6 +4,18 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+### Adicionado
+
+- **`egress.drainSeconds`** no chart (`EGRESS_DRAIN_TIMEOUT` no proxy de saída): quanto as conexões abertas têm para terminar no proxy que está saindo. O padrão é 5 minutos, e 0 corta na hora.
+
+### Mudado
+
+- **O `/readyz` do proxy de saída** diz se ele já recebeu a lista de rede, e é por ele que o Kubernetes decide quando usá-lo. O `/healthz` continua dizendo só que o processo está vivo. Um proxy que nunca recebe a lista, por um `RELAY_API_TOKEN` errado, por exemplo, agora faz o `helm --wait` falhar.
+
+### Corrigido
+
+- **Atualizar no Kubernetes não corta mais a internet das sandboxes.** O proxy de saída novo assumia antes de receber a lista de rede e, até o control plane voltar, recusava tudo, inclusive as chamadas do agente ao modelo. Agora o antigo só sai depois que o novo tem a lista, e termina as conexões abertas; um destino desligado nesse meio-tempo ainda é cortado. Vale a partir da atualização seguinte a esta para as conexões abertas: o proxy da 0.17 e das anteriores as corta ao sair ([o que esperar](docs/operations/versoes.md#o-que-acontece-com-as-sandboxes-em-uso)).
+
 ## [0.17.0] - 2026-12-28
 
 No Kubernetes, a conta do login é conferida no pod da própria sandbox, e criar e retomar ficam mais rápidos. Não há migração do banco.
