@@ -57,7 +57,7 @@ deploy() {
 upgrade() {
   deploy dev deploy/helm/remote-agents --set registry.compact.enabled=true --set images.web=remote-agents/web:dev \
     --set images.controlplane=remote-agents-controlplane:latest --set images.relay=remote-agents-relay:latest \
-    --set images.egress=remote-agents-egress:latest
+    --set images.egress=remote-agents-egress:latest "$@"
 }
 
 deploy "$FROM" "$CHART" --version "$FROM"
@@ -79,14 +79,20 @@ to_registry remote-agents/agent-claude:dev agent-claude:dev
 forward_web
 export RA_TEST_COOKIES="$DIR/cookies" RA_TEST_STATE="$DIR/state.json" RA_TEST_NODE="$CLUSTER-control-plane"
 python3 deploy/k8s/test-upgrade.py before
+python3 deploy/k8s/test-upgrade.py watch
 upgrade
 forward_web
+python3 deploy/k8s/test-upgrade.py swapped publicada
 python3 deploy/k8s/test-upgrade.py after
 
-# Uma atualização com o registry parado o liga de novo.
+# Uma atualização com o registry parado o liga de novo. O formato dos registros troca também o
+# proxy de saída e o control plane, agora com os dois lados deste código.
 kubectl -n ra-control scale deploy/registry --replicas=0
 kubectl -n ra-control wait --for=delete pod -l app=registry --timeout=60s
-upgrade
+python3 deploy/k8s/test-upgrade.py watch
+upgrade --set logs.format=json
 [ "$(kubectl -n ra-control get deploy/registry -o jsonpath='{.status.readyReplicas}')" = 1 ] ||
   python3 deploy/k8s/kube.py "o registry parado não voltou com o helm upgrade"
 echo "ok: o helm upgrade liga o registry parado"
+forward_web
+python3 deploy/k8s/test-upgrade.py swapped nova

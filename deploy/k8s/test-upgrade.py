@@ -3,7 +3,9 @@
 before: na versão publicada, deixa uma sandbox ligada com uma sessão e outra
 suspensa, com um arquivo, num blueprint construído.
 after: na versão nova, confere o que ficou de antes e, no mesmo cluster, a rede
-por blueprint, o teste de uma versão e a recuperação do disco do registry."""
+por blueprint, o teste de uma versão e a recuperação do disco do registry.
+watch: deixa uma sandbox usando a internet durante a próxima troca do proxy de saída.
+swapped publicada|nova: confere o que ela viu, pela versão do proxy que saiu."""
 import json
 import os
 import pathlib
@@ -179,6 +181,77 @@ def statefulsets():
     return set(out("-n", "ra-exec", "get", "statefulsets", "-o", "name").split())
 
 
+ALLOWED, FORBIDDEN, SWITCHED_OFF = "pypi.org", "example.com", "registry.npmjs.org"
+WATCH = "/tmp/troca-do-proxy"
+slowest = {}  # quantos segundos levou a resposta mais demorada de cada tipo
+
+
+def seen(sid):
+    """O que a sandbox viu até agora: as respostas de cada tipo de conexão, em ordem."""
+    log = {}
+    for one in map(json.loads, inside(sid, f"cat {WATCH}/registro").stdout.splitlines()):
+        log.setdefault(one["what"], []).append(one["got"])
+        slowest[one["what"]] = max(slowest.get(one["what"], 0), one["took"])
+    return log
+
+
+def watch():
+    sid = json.loads(STATE.read_text())["working"]
+    script = pathlib.Path(__file__).with_name("proxy_watch.py").read_text()
+    done = kubectl("-n", "ra-exec", "exec", "-i", f"ra-{sid}-0", "-c", "agentd", "--", "sh", "-c",
+                   f"rm -rf {WATCH} && mkdir {WATCH} && cat > {WATCH}/watch.py && "
+                   f"(setsid python3 {WATCH}/watch.py {ALLOWED} {FORBIDDEN} {ALLOWED} {SWITCHED_OFF} >{WATCH}/falha 2>&1 </dev/null &)", stdin=script)
+    expect("a sandbox começa a usar a internet", done.returncode == 0, done.stderr)
+
+    def flowing():
+        log = seen(sid)
+        return ("200" in log.get("permitido", []) and "403" in log.get("proibido", [])
+                and all("ok" in log.get(f"longa {h}", []) for h in (ALLOWED, SWITCHED_OFF)))
+
+    wait("antes da troca, o permitido abre, o proibido não, e as conexões longas respondem", flowing, 60)
+
+
+def proxies(leaving):
+    pods = json.loads(out("-n", "ra-control", "get", "pods", "-l", "app=egress", "-o", "json"))["items"]
+    return [p["metadata"]["name"] for p in pods if ("deletionTimestamp" in p["metadata"]) == leaving]
+
+
+def swapped(left):
+    """A versão publicada pode cortar ao sair; a nova, não. Nenhuma recusa um destino permitido."""
+    cookies.load(ignore_discard=True)
+    sid = json.loads(STATE.read_text())["working"]
+    if left == "nova":
+        draining(sid)
+    else:
+        wait("o proxy publicado sai", lambda: len(proxies(leaving=False)) == 1 and not proxies(leaving=True), 60)
+        time.sleep(5)  # o que ainda fosse a ele apareceria agora
+    inside(sid, f"touch {WATCH}/parar")
+    wait("todas as conexões da sandbox foram respondidas", lambda: inside(sid, f"test -e {WATCH}/acabou").returncode == 0, 40)
+    log = seen(sid)
+    tally = {what: {got: answers.count(got) for got in dict.fromkeys(answers)} for what, answers in log.items()}
+    print(f"o que a sandbox viu na troca: {json.dumps(tally, ensure_ascii=False)}; a mais demorada, em segundos: {json.dumps(slowest, ensure_ascii=False)}", flush=True)
+    expect("nenhuma conexão a um destino permitido foi recusada", "403" not in tally["permitido"], tally)
+    expect("nenhuma a um proibido passou", not any(got in ("200", "502") for got in tally["proibido"]), tally)
+    if left != "nova":
+        return
+    # 502 é o destino que não respondeu, e não o proxy.
+    expect("nenhuma a um permitido falhou", set(tally["permitido"]) <= {"200", "502"} and tally["permitido"]["200"] > 20, tally)
+    expect("todas a um proibido foram recusadas", set(tally["proibido"]) == {"403"}, tally)
+    expect("a conexão longa terminou sozinha", log[f"longa {ALLOWED}"][-1] == "fim", tally)
+    wait("e o proxy antigo sai logo depois dela", lambda: not proxies(leaving=True), 60)
+
+
+def draining(sid):
+    """O proxy antigo termina as conexões dele, mas um destino desligado ainda as corta."""
+    expect("o proxy antigo espera as conexões abertas", len(proxies(leaving=True)) == len(proxies(leaving=False)) == 1, proxies(leaving=True))
+    before = len(seen(sid)[f"longa {ALLOWED}"])
+    call("DELETE", f"/api/v1/network/hosts/{SWITCHED_OFF}")
+    wait("nele, o destino desligado é cortado", lambda: seen(sid)[f"longa {SWITCHED_OFF}"][-1].startswith("erro"), 60)
+    call("POST", "/api/v1/network/hosts", {"host": SWITCHED_OFF})
+    wait("e a outra conexão continua", lambda: len(seen(sid)[f"longa {ALLOWED}"]) > before + 3, 30)
+    expect("no proxy antigo", len(proxies(leaving=True)) == 1)
+
+
 def tested_versions():
     """Uma versão só vale depois do teste; a que falha ou é cancelada nunca vale."""
     call("PUT", "/api/v1/blueprints/acme/upkeep", {"test": True})
@@ -279,7 +352,7 @@ def recovered_disk(old):
 
 
 try:
-    {"before": before, "after": after}[sys.argv[1]]()
+    {"before": before, "after": after, "watch": watch, "swapped": swapped}[sys.argv[1]](*sys.argv[2:])
 except urllib.error.HTTPError as err:
     fail(f"{err.url}: {err.code} {err.read().decode()[:600]}")
 except Exception:
