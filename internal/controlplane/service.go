@@ -115,6 +115,8 @@ type Config struct {
 	HomeMount      string
 	LoginMount     string
 	LivePoll       time.Duration // intervalo ao esperar uma sandbox se conectar
+	// StartBudget é o máximo que o provider leva para ligar uma sandbox; zero, ele não diz.
+	StartBudget time.Duration
 }
 
 // Valores padrão das montagens dentro da sandbox.
@@ -144,6 +146,8 @@ type SandboxView struct {
 	Loss Loss `json:"loss,omitempty"`
 	// Split é a tarefa dividida de que ela é uma parte.
 	Split string `json:"split,omitempty"`
+	// Stage é o que falta para ela ligar, enquanto é criada ou retomada; ausente, não se sabe.
+	Stage provider.Stage `json:"stage,omitempty"`
 }
 
 // CreateSandboxRequest é o pedido de uma nova sandbox.
@@ -262,6 +266,7 @@ type Service struct {
 	lastBeat time.Time
 	sumMu    sync.Mutex
 	slots    readySlots
+	stages   startStages
 	sum      *teamSum // a soma do gasto em andamento; nil, nenhuma
 }
 
@@ -442,7 +447,7 @@ func (s *Service) CreateSandbox(ctx context.Context, user User, req CreateSandbo
 		created.CreatedAt = s.now().UTC()
 		created.UpdatedAt = created.CreatedAt
 	}
-	s.async(ctx, func(ctx context.Context) { s.provision(ctx, user, sb, bp, slotted) })
+	s.asyncStart(ctx, func(ctx context.Context) { s.provision(ctx, user, sb, bp, slotted) })
 	return created, nil
 }
 
@@ -450,9 +455,10 @@ func (s *Service) CreateSandbox(ctx context.Context, user User, req CreateSandbo
 // num disco já conectado leva menos que conectar o da cópia, que fica para quando não há vaga.
 func (s *Service) provision(ctx context.Context, user User, sb Sandbox, bp Blueprint, slotted bool) {
 	start := time.Now()
+	watched, unwatch := s.stages.watch(ctx, sb.ID)
 	spec, err := s.newSpec(ctx, user, sb, bp)
 	if err == nil && spec.LoginVolume != "" {
-		spec.LoginCheck, err = s.guardLogins(ctx, sb)
+		spec.LoginCheck, err = s.guardLogins(watched, sb)
 	}
 	var base RepoBase
 	known, fresh := false, false
@@ -468,8 +474,9 @@ func (s *Service) provision(ctx context.Context, user User, sb Sandbox, bp Bluep
 	var ref string
 	if err == nil {
 		s.reserveResources(ctx, sb.ID, spec.CPUs, spec.MemoryMB)
-		ref, err = s.createChecked(ctx, sb, spec)
+		ref, err = s.createChecked(watched, sb, spec)
 	}
+	unwatch()
 	s.measure(StateProvisioning, start, err)
 	s.finish(ctx, sb.ID, StateProvisioning, ref, err)
 	switch {
@@ -568,7 +575,7 @@ func (s *Service) views(ctx context.Context, user User, sbs []Sandbox) []Sandbox
 	names := s.OwnerNames(ctx)
 	out := make([]SandboxView, 0, len(sbs))
 	for _, sb := range sbs {
-		v := SandboxView{Sandbox: sb, OwnerName: names(sb.OwnerID), Loss: LossOf(sb), Can: Allowed(user, "sandbox:", sb.Resource()), Sessions: []protocol.SessionInfo{}, Ports: []int{}}
+		v := SandboxView{Sandbox: sb, OwnerName: names(sb.OwnerID), Loss: LossOf(sb), Stage: s.stages.of(sb), Can: Allowed(user, "sandbox:", sb.Resource()), Sessions: []protocol.SessionInfo{}, Ports: []int{}}
 		if part, ok := sb.Part(); ok {
 			v.Split = part.Split
 		}
@@ -799,7 +806,11 @@ func (s *Service) changeState(ctx context.Context, user User, id string, ev Even
 	}
 	s.Audit(ctx, user, action, id, "")
 	current := sb // cópia: a goroutine não compartilha a variável devolvida
-	s.async(ctx, func(ctx context.Context) {
+	run := s.async
+	if next == StateResuming {
+		run = s.asyncStart
+	}
+	run(ctx, func(ctx context.Context) {
 		start := time.Now()
 		done, err := op(ctx, current)
 		s.measure(next, start, err)
@@ -852,6 +863,8 @@ func (s *Service) Resume(ctx context.Context, user User, id string) (Sandbox, er
 		return nil
 	}
 	return s.changeState(ctx, user, id, EventResume, ResumeSandbox, "sandbox.resume", enter, func(ctx context.Context, sb Sandbox) (done outcome, err error) {
+		ctx, unwatch := s.stages.watch(ctx, sb.ID)
+		defer unwatch()
 		defer func() {
 			// Recusada depois de o ambiente sair, ela não volta a ser só uma suspensa.
 			_, lost := errors.AsType[*LossError](err)

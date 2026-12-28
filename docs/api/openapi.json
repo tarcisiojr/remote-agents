@@ -9613,6 +9613,16 @@
           "split": {
             "type": "string"
           },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "node",
+              "disks",
+              "image",
+              "login",
+              "starting"
+            ]
+          },
           "links": {
             "type": "array",
             "items": {
@@ -10092,6 +10102,16 @@
           },
           "split": {
             "type": "string"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "node",
+              "disks",
+              "image",
+              "login",
+              "starting"
+            ]
           }
         },
         "required": [

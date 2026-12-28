@@ -58,8 +58,8 @@ const (
 	// slotAbandoned é quando a vaga tomada que não tem sandbox não terá mais: passa com folga
 	// de slotClaim.
 	slotAbandoned = 5 * time.Minute
-	// slotPreparing é quanto se espera uma vaga ficar pronta. É bem mais que uma sandbox
-	// espera: ninguém está esperando, e conectar os discos já passou de quatro minutos.
+	// slotPreparing é quanto se espera uma vaga ficar pronta. É bem mais que uma sandbox espera
+	// sem nada andar: ninguém está esperando, e conectar os discos já passou de quatro minutos.
 	slotPreparing = 15 * time.Minute
 	// slotSettled é por quanto tempo uma vaga precisa durar para as falhas de antes não contarem.
 	// É bem mais do que um autoscaler espera para tirar um nó ocioso, 10 minutos na maioria:

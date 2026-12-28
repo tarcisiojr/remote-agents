@@ -17,7 +17,7 @@ const (
 	// partSession é a sessão do agente de uma parte. O nome é fixo: o agentd recusa a
 	// segunda, e uma réplica que caiu depois de abri-la não abre outra.
 	partSession = "parte"
-	// readyTimeout é quanto uma sandbox tem para subir e o agente abrir.
+	// readyTimeout é quanto uma sandbox tem para subir e o agente abrir, além de ExtraStart.
 	readyTimeout = 15 * time.Minute
 	// releaseAfter deixa o agente que terminou dizer a última palavra antes de a sandbox
 	// desligar.
@@ -227,7 +227,7 @@ func (s *Service) follow(ctx context.Context, sp cp.Split, p cp.SplitPart, now v
 
 // late desiste de quem não ficou pronta a tempo.
 func (s *Service) late(ctx context.Context, sp cp.Split, p cp.SplitPart) error {
-	if p.State != cp.PartStarting || p.Paused || p.StartedAt == nil || s.now().Sub(*p.StartedAt) < readyTimeout {
+	if p.State != cp.PartStarting || p.Paused || p.StartedAt == nil || s.now().Sub(*p.StartedAt) < readyTimeout+s.svc.ExtraStart() {
 		return nil
 	}
 	reason := "a sandbox não ficou pronta a tempo"

@@ -397,6 +397,7 @@ func (d *Docker) Start(ctx context.Context, ref string, size Size) error {
 
 // start liga o container cujo volume já foi conferido.
 func (d *Docker) start(ctx context.Context, ref string) error {
+	ReportStage(ctx, StageStarting)
 	return d.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(ref)+"/start", nil, nil)
 }
 

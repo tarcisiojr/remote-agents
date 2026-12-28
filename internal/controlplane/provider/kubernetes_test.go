@@ -560,7 +560,7 @@ func TestKubernetesFalhas(t *testing.T) {
 
 	k, fake := setupKube(t)
 	fake.waiting = "ImagePullBackOff"
-	if ref, err := k.Create(ctx, kubeSpec); ref == "" || err == nil || !strings.Contains(err.Error(), "ImagePullBackOff: detalhe") {
+	if ref, err := k.Create(ctx, kubeSpec); ref == "" || err == nil || !strings.Contains(err.Error(), "(ImagePullBackOff)") || strings.Contains(err.Error(), "detalhe") {
 		t.Fatalf("imagem ausente: %q %v", ref, err)
 	}
 	k, fake = setupKube(t)
@@ -572,7 +572,7 @@ func TestKubernetesFalhas(t *testing.T) {
 	k, fake = setupKube(t)
 	fake.noRoom = true
 	k.cfg.StartTimeout = 500 * time.Millisecond // ao menos uma consulta precisa ser respondida
-	if _, err := k.Create(ctx, kubeSpec); err == nil || !strings.Contains(err.Error(), "não tem espaço para a sandbox (Insufficient memory)") {
+	if _, err := k.Create(ctx, kubeSpec); err == nil || !strings.Contains(err.Error(), "não tem espaço para a sandbox") || strings.Contains(err.Error(), "Insufficient") {
 		t.Fatalf("sem espaço: %v", err)
 	}
 	k.cfg.TokenFile = "/nao/existe"

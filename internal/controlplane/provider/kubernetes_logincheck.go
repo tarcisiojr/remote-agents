@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -206,7 +205,7 @@ func (t *terminated) checkedLogins() ([]protocol.SavedLogin, error) {
 }
 
 // loginProblem é a conferência que não aprovou, ou que não vai terminar.
-func (p podStatus) loginProblem() error {
+func (p podStatus) loginProblem(ctx context.Context) error {
 	state, _ := p.loginState()
 	if t := state.Terminated; t != nil {
 		if t.ExitCode == 0 {
@@ -216,7 +215,7 @@ func (p podStatus) loginProblem() error {
 		return err
 	}
 	if w := state.Waiting; w != nil && fatalWait(w.Reason) {
-		return fmt.Errorf("%w: %s: %s", ErrLoginUnread, w.Reason, w.Message)
+		return fmt.Errorf("%w: %w", ErrLoginUnread, startRefusal(ctx, w.Reason, w.Message))
 	}
 	return nil
 }
@@ -288,8 +287,7 @@ func (k *Kubernetes) denials(ctx context.Context, uid string) (counts map[string
 		}
 	}
 	counts, messages = map[string]int{}, map[string]string{}
-	selector := url.QueryEscape("involvedObject.uid=" + uid)
-	if uid == "" || k.do(ctx, http.MethodGet, k.core("events", "")+"?fieldSelector="+selector, nil, &events) != nil {
+	if uid == "" || k.do(ctx, http.MethodGet, k.podEvents(uid), nil, &events) != nil {
 		return counts, messages // sem saber, vale o prazo
 	}
 	for _, e := range events.Items {

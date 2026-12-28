@@ -477,13 +477,3 @@ func TestFalhasDoClusterNaConferencia(t *testing.T) {
 		t.Errorf("suspender: %v", err)
 	}
 }
-
-func TestPrazoDeInicioContaAConferencia(t *testing.T) {
-	want := slotVacated + slotPlaced + slotUndone + 3*time.Minute + loginsTimeout + loginWithdrawn
-	if got := StartBudget(3 * time.Minute); got != want {
-		t.Errorf("%v, esperado %v", got, want)
-	}
-	if got, want := StartBudget(5*time.Minute), 9*time.Minute; got != want {
-		t.Errorf("a troca de sandbox confere num pod auxiliar: %v, esperado %v", got, want)
-	}
-}

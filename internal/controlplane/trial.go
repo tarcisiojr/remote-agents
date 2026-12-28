@@ -91,7 +91,7 @@ func (s *Service) StartTrial(ctx context.Context, t Trial) (Sandbox, error) {
 		return Sandbox{}, err
 	}
 	s.Audit(ctx, platformUser, "sandbox.create", sb.ID, "teste do blueprint="+bp.ID+", com a conta de "+t.User.Name)
-	s.async(ctx, func(ctx context.Context) { s.provision(ctx, t.User, sb, bp, false) })
+	s.asyncStart(ctx, func(ctx context.Context) { s.provision(ctx, t.User, sb, bp, false) })
 	return sb, nil
 }
 

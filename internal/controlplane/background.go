@@ -27,8 +27,8 @@ func (b *Background) GoFrom(parent context.Context, limit time.Duration, fn func
 	}()
 }
 
-// OperationTimeout é o prazo de uma operação de ciclo de vida inteira: criar, retomar,
-// suspender, trocar ou apagar uma sandbox.
+// OperationTimeout é o prazo de uma operação de ciclo de vida inteira, como suspender ou apagar
+// uma sandbox. As que ligam uma têm mais onde o provider precisa (startTimeout).
 const OperationTimeout = 11 * time.Minute
 
 // endingTimeout é o prazo para gravar como uma operação terminou.

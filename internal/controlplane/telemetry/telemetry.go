@@ -52,7 +52,7 @@ const (
 )
 
 var (
-	operationBuckets = []float64{.5, 1, 2.5, 5, 10, 20, 30, 60, 120, 300, 600}
+	operationBuckets = []float64{.5, 1, 2.5, 5, 10, 20, 30, 60, 120, 300, 600, 1200}
 
 	deliveryBuckets = []float64{.05, .1, .25, .5, 1, 2.5, 5, 10}
 

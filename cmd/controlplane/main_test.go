@@ -147,25 +147,22 @@ func TestRitmoDasRotinas(t *testing.T) {
 	}
 }
 
-func TestPrazoParaIniciarNoCluster(t *testing.T) {
+func TestPrazosParaIniciarNoCluster(t *testing.T) {
 	t.Setenv("CP_PROVIDER", "kubernetes")
-	for value, want := range map[string]time.Duration{"": 3 * time.Minute, "1m": time.Minute, "5m": 5 * time.Minute, "59s": 0, "5m1s": 0, "7m": 0, "0": 0, "-3m": 0, "5": 0} {
-		t.Setenv("CP_KUBE_START_TIMEOUT", value)
-		if got, err := startTimeout(); got != want || (err == nil) != (want > 0) {
-			t.Errorf("%q: %v %v", value, got, err)
+	const standard = provider.DefaultStartLimit
+	for value, want := range map[string][2]time.Duration{
+		" ": {3 * time.Minute, standard}, "1m ": {time.Minute, standard}, "5m ": {5 * time.Minute, standard}, "5m 5m": {5 * time.Minute, 5 * time.Minute}, " 30m": {3 * time.Minute, 30 * time.Minute},
+		"59s ": {}, "5m1s ": {}, "7m ": {}, "0 ": {}, "-3m ": {}, "5 ": {}, " 30m1s": {}, " 2m": {}, "4m 3m": {}, " 0": {}, " 15": {},
+	} {
+		start, limit, _ := strings.Cut(value, " ")
+		t.Setenv("CP_KUBE_START_TIMEOUT", start)
+		t.Setenv("CP_KUBE_START_LIMIT", limit)
+		valid := want[0] > 0
+		if gotStart, gotLimit, err := startTimeouts(); gotStart != want[0] || gotLimit != want[1] || (err == nil) != valid {
+			t.Errorf("%q: %v %v %v", value, gotStart, gotLimit, err)
 		}
-		if _, err := computeProvider(); want == 0 && (err == nil || !strings.Contains(err.Error(), "CP_KUBE_START_TIMEOUT")) {
+		if _, err := computeProvider(); !valid && (err == nil || !strings.Contains(err.Error(), "CP_KUBE_START_")) {
 			t.Errorf("%q deveria impedir de iniciar: %v", value, err)
-		}
-	}
-}
-
-// Os dois prazos crescem juntos: conferir cada um não mostra que a soma passou.
-func TestPrazoParaIniciarCabeNaOperacao(t *testing.T) {
-	const rest = time.Minute // o que ela faz além de conferir o login e esperar o pod
-	for _, start := range []time.Duration{provider.DefaultStartTimeout, maxStartTimeout} {
-		if total := provider.StartBudget(start) + rest; total > cp.OperationTimeout {
-			t.Errorf("início em %v: a operação levaria %v, e o prazo dela é %v", start, total, cp.OperationTimeout)
 		}
 	}
 }

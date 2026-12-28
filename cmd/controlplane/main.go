@@ -18,7 +18,8 @@
 //	CP_RELAY_CA_FILE (CA do Relay, repassada às sandboxes),
 //	CP_KUBE_NAMESPACE, CP_KUBE_RUNTIME_CLASS, CP_KUBE_STORAGE_CLASS, CP_KUBE_SNAPSHOT_CLASS, CP_KUBE_*_SIZE,
 //	CP_KUBE_LOGIN_STORAGE_CLASS (a do volume de login; vazia, vale CP_KUBE_STORAGE_CLASS),
-//	CP_KUBE_LOGIN_ACCESS_MODE, CP_KUBE_START_TIMEOUT (espera pela sandbox, de 1m a 5m; 3m),
+//	CP_KUBE_LOGIN_ACCESS_MODE, CP_KUBE_START_TIMEOUT (espera pela sandbox sem nada andar, de 1m a 5m; 3m),
+//	CP_KUBE_START_LIMIT (espera ao todo, até 30m; 15m),
 //	CP_KUBE_DOCKER_IMAGE (dockerd das sandboxes com Docker; exige CP_KUBE_RUNTIME_CLASS)
 //
 // Acesso das sandboxes (ver docs/operations/chave-dos-agentes.md):
@@ -225,6 +226,10 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	startBudget := time.Duration(0)
+	if slow, ok := prov.(interface{ StartBudget() time.Duration }); ok {
+		startBudget = slow.StartBudget()
+	}
 	prov = measures.Provider(prov) // depois de saber o tipo dele
 	agentImages, err := cp.ParseAgentImages(os.Getenv("CP_AGENT_IMAGES"))
 	if err != nil {
@@ -274,6 +279,7 @@ func run(log *slog.Logger) error {
 		IdleTimeout:    limits.idleTimeout,
 		AuditMinDays:   limits.auditMinDays,
 		LostAfter:      limits.lostAfter,
+		StartBudget:    startBudget,
 	}
 	library := blueprints.NewLibrary(store, catalog.Blueprints, log)
 	svc := cp.NewService(cfg, store, prov, relay, userSecrets, library, log)
@@ -658,7 +664,7 @@ func computeProvider() (provider.Provider, error) {
 		if err != nil {
 			return nil, err
 		}
-		start, err := startTimeout()
+		start, limit, err := startTimeouts()
 		if err != nil {
 			return nil, err
 		}
@@ -682,6 +688,7 @@ func computeProvider() (provider.Provider, error) {
 			LoginStorageClass: os.Getenv("CP_KUBE_LOGIN_STORAGE_CLASS"),
 			SlotPriorityClass: os.Getenv("CP_KUBE_SLOT_PRIORITY_CLASS"),
 			StartTimeout:      start,
+			StartLimit:        limit,
 			DockerImage:       os.Getenv("CP_KUBE_DOCKER_IMAGE"),
 			DockerSize:        os.Getenv("CP_KUBE_DOCKER_SIZE"),
 			Registry:          os.Getenv("CP_KUBE_REGISTRY"),
@@ -717,17 +724,23 @@ func intBetween(name string, fallback, low, high int) (int, error) {
 	return n, nil
 }
 
-// maxStartTimeout deixa o início e a conferência do login, que cresce com ele, caberem em
-// cp.OperationTimeout.
-const maxStartTimeout = 5 * time.Minute
+// Os maiores prazos para uma sandbox iniciar: sem nada andar, e ao todo.
+const (
+	maxStartTimeout = 5 * time.Minute
+	maxStartLimit   = 30 * time.Minute
+)
 
-// startTimeout lê quanto se espera uma sandbox iniciar no cluster.
-func startTimeout() (time.Duration, error) {
-	d, err := time.ParseDuration(env("CP_KUBE_START_TIMEOUT", provider.DefaultStartTimeout.String()))
-	if err != nil || d < time.Minute || d > maxStartTimeout {
-		return 0, errors.New("CP_KUBE_START_TIMEOUT precisa ser uma duração de 1m a 5m")
+// startTimeouts lê quanto se espera uma sandbox iniciar no cluster: sem nada andar, e ao todo.
+func startTimeouts() (stall, limit time.Duration, err error) {
+	stall, err = time.ParseDuration(env("CP_KUBE_START_TIMEOUT", provider.DefaultStartTimeout.String()))
+	if err != nil || stall < time.Minute || stall > maxStartTimeout {
+		return 0, 0, errors.New("CP_KUBE_START_TIMEOUT precisa ser uma duração de 1m a 5m")
 	}
-	return d, nil
+	limit, err = time.ParseDuration(env("CP_KUBE_START_LIMIT", provider.DefaultStartLimit.String()))
+	if err != nil || limit < stall || limit > maxStartLimit {
+		return 0, 0, errors.New("CP_KUBE_START_LIMIT precisa ser uma duração de CP_KUBE_START_TIMEOUT a 30m")
+	}
+	return stall, limit, nil
 }
 
 // digestPattern é o fim de uma imagem fixada pelo conteúdo.

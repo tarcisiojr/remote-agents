@@ -16,6 +16,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 
 	cp "remote-agents/internal/controlplane"
+	"remote-agents/internal/controlplane/provider"
 	"remote-agents/internal/controlplane/webcookie"
 	"remote-agents/internal/controlplane/webhooks"
 )
@@ -248,6 +249,7 @@ var known = map[reflect.Type]*jsonschema.Schema{
 	reflect.TypeFor[cp.DeliveryError]():   enum(cp.ErrorAddress, cp.ErrorNoAnswer, cp.ErrorTLS, cp.ErrorRejected, cp.ErrorPlatform),
 	reflect.TypeFor[cp.AgentLoginState](): enum(cp.AgentLoginApart, cp.AgentLoginUnchecked, cp.AgentLoginNone, cp.AgentLoginUnknown, cp.AgentLoginKnown, cp.AgentLoginAsked),
 	reflect.TypeFor[cp.Loss]():            enum(cp.LossContainer, cp.LossHome, cp.LossWorkspace),
+	reflect.TypeFor[provider.Stage]():     enum(provider.Stages...),
 	reflect.TypeFor[cp.SandboxState]():    enum(cp.StateProvisioning, cp.StateRunning, cp.StateSuspending, cp.StateSuspended, cp.StateResuming, cp.StateDeleting, cp.StateFailed),
 }
 

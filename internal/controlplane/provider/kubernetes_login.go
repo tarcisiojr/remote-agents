@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -58,16 +57,25 @@ func (k *Kubernetes) explainHeld(ctx context.Context, pod string, onlyLogin bool
 	if !errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
+	if reason := k.heldReason(ctx, pod, onlyLogin); reason != nil {
+		return fmt.Errorf("%w: %w", reason, err)
+	}
+	return err
+}
+
+// heldReason diz se o pod espera um volume conectado a outro nó; nil, não ou não se sabe. Tem um
+// prazo próprio, porque o de quem pergunta costuma já ter acabado.
+func (k *Kubernetes) heldReason(ctx context.Context, pod string, onlyLogin bool) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), eventsTimeout)
 	defer cancel()
 	name, held := k.heldVolume(ctx, pod)
 	switch {
 	case !held:
-		return err
+		return nil
 	case onlyLogin || name == loginVolume:
-		return fmt.Errorf("%w: %w", errLoginHeld, err)
+		return errLoginHeld
 	}
-	return fmt.Errorf("%w: %w", errVolumeHeld, err)
+	return errVolumeHeld
 }
 
 // heldVolume diz se o pod espera um volume conectado a outro nó, e o nome dele no pod, se
@@ -89,8 +97,7 @@ func (k *Kubernetes) heldVolume(ctx context.Context, name string) (volume string
 		Items []struct{ Reason, Message string }
 	}
 	// Pelo uid: o pod de antes tinha o mesmo nome, e os eventos dele ainda estão lá.
-	selector := url.QueryEscape("involvedObject.uid=" + pod.Metadata.UID)
-	if k.do(ctx, http.MethodGet, k.core("events", "")+"?fieldSelector="+selector, nil, &events) != nil {
+	if k.do(ctx, http.MethodGet, k.podEvents(pod.Metadata.UID), nil, &events) != nil {
 		return "", false
 	}
 	waiting, attached := map[string]bool{}, map[string]bool{}
@@ -140,13 +147,12 @@ func (k *Kubernetes) loginOwner(ctx context.Context, volume string) (owner strin
 	return claim.Metadata.Labels[labelPrefix+"owner"], err == nil, err
 }
 
-// StartBudget é o máximo que uma sandbox leva para ligar, com esse prazo de início. Criar pode
-// perder uma vaga pronta e confere o login no próprio pod; a troca de sandbox não usa vagas e
-// confere num pod auxiliar. Precisa caber no prazo da operação inteira, que é de quem chama.
-func StartBudget(start time.Duration) time.Duration {
-	k := NewKubernetes(KubernetesConfig{StartTimeout: start}, nil)
-	create := k.slotVacated + k.slotPlaced + k.slotUndone + start + k.loginCheck + loginWithdrawn
-	return max(create, k.loginsWait()+start)
+// StartBudget é o máximo que uma sandbox leva para ligar, com os prazos de k. Criar pode perder uma
+// vaga pronta e confere o login no próprio pod; a troca de sandbox não usa vagas e confere num
+// pod auxiliar. Quem chama dá à operação inteira mais que isto.
+func (k *Kubernetes) StartBudget() time.Duration {
+	create := k.slotVacated + k.slotPlaced + k.slotUndone + k.cfg.StartLimit + loginWithdrawn
+	return max(create, k.loginsWait()+k.cfg.StartLimit)
 }
 
 // loginsWait é quanto o pod auxiliar espera. Ele também pode ser o primeiro num nó recém

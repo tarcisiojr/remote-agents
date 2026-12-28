@@ -39,9 +39,6 @@ const (
 	loginVolume   = "login" // o nome do volume de login no pod da sandbox
 )
 
-// DefaultStartTimeout é quanto se espera uma sandbox iniciar no cluster.
-const DefaultStartTimeout = 3 * time.Minute
-
 // KubernetesConfig descreve onde e como criar as sandboxes.
 type KubernetesConfig struct {
 	URL       string // ex.: https://kubernetes.default.svc
@@ -87,8 +84,11 @@ type KubernetesConfig struct {
 	// SlotPriorityClass é a prioridade do lugar de uma vaga pronta, abaixo da de uma sandbox:
 	// é o que o faz ceder. Vazia, ele tem a mesma.
 	SlotPriorityClass string
-	// StartTimeout limita a espera pelo pod pronto. Zero usa DefaultStartTimeout.
+	// StartTimeout é quanto se espera pelo pod pronto sem nada andar. Zero usa
+	// DefaultStartTimeout.
 	StartTimeout time.Duration
+	// StartLimit é quanto se espera ao todo. Zero usa DefaultStartLimit.
+	StartLimit time.Duration
 }
 
 // Kubernetes implementa Provider: cada sandbox é um StatefulSet de uma réplica,
@@ -101,8 +101,10 @@ type Kubernetes struct {
 	noRoom time.Duration
 	// slotVacated, slotPlaced e slotUndone são os prazos das constantes de mesmo nome.
 	slotVacated, slotPlaced, slotUndone time.Duration
-	// loginCheck é quanto a conferência do login soma ao prazo de iniciar.
+	// loginCheck é quanto a conferência do login soma ao prazo sem nada andar.
 	loginCheck time.Duration
+	// eventsEvery e apiPatience são as constantes de mesmo nome.
+	eventsEvery, apiPatience time.Duration
 	// lookup resolve um nome na rede do control plane.
 	lookup func(ctx context.Context, network, host string) ([]netip.Addr, error)
 	// registry é de quem usa o registry; parar o registry o pede só para si.
@@ -122,8 +124,11 @@ func NewKubernetes(cfg KubernetesConfig, client *http.Client) *Kubernetes {
 	if cfg.StartTimeout == 0 {
 		cfg.StartTimeout = DefaultStartTimeout
 	}
+	if cfg.StartLimit == 0 {
+		cfg.StartLimit = DefaultStartLimit
+	}
 	cfg.LoginStorageClass = cmp.Or(cfg.LoginStorageClass, cfg.StorageClass)
-	return &Kubernetes{cfg: cfg, client: client, poll: 500 * time.Millisecond, noRoom: webEditorNoRoom, slotVacated: slotVacated, slotPlaced: slotPlaced, slotUndone: slotUndone, loginCheck: loginsTimeout, lookup: net.DefaultResolver.LookupNetIP}
+	return &Kubernetes{cfg: cfg, client: client, poll: 500 * time.Millisecond, noRoom: webEditorNoRoom, slotVacated: slotVacated, slotPlaced: slotPlaced, slotUndone: slotUndone, loginCheck: loginsTimeout, eventsEvery: eventsEvery, apiPatience: apiPatience, lookup: net.DefaultResolver.LookupNetIP}
 }
 
 // NewKubernetesInCluster usa a service account do pod do control plane.
@@ -205,7 +210,7 @@ func (k *Kubernetes) send(ctx context.Context, method, path, media string, body,
 	}
 	resp, err := k.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("kubernetes %s %s: %w", method, path, err)
+		return &unreachableError{method, path, err}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
@@ -217,29 +222,15 @@ func (k *Kubernetes) send(ctx context.Context, method, path, media string, body,
 		case status.Reason == "AlreadyExists":
 			return fmt.Errorf("%w: %s", errAlreadyExists, path)
 		}
-		return fmt.Errorf("kubernetes %s %s: %d %s", method, path, resp.StatusCode, status.Message)
+		return &statusError{method, path, status.Message, resp.StatusCode}
 	}
 	if out == nil {
 		return nil
 	}
-	return json.NewDecoder(resp.Body).Decode(out)
-}
-
-// waitFor repete check até ele terminar, falhar ou o contexto acabar.
-func (k *Kubernetes) waitFor(ctx context.Context, what string, check func() (bool, error)) error {
-	ticker := time.NewTicker(k.poll)
-	defer ticker.Stop()
-	for {
-		done, err := check()
-		if err != nil || done {
-			return err
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("esperando %s: %w", what, ctx.Err())
-		case <-ticker.C:
-		}
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return &unreachableError{method, path, err} // a resposta foi cortada
 	}
+	return nil
 }
 
 // ensureClaim cria o disco de uma sandbox; se já existir, usa o que está lá.
@@ -630,6 +621,7 @@ type terminated struct {
 
 type containerState struct {
 	Waiting    *struct{ Reason, Message string }
+	Running    *struct{}
 	Terminated *terminated
 }
 
@@ -641,6 +633,7 @@ type containerStatus struct {
 
 type podStatus struct {
 	Metadata struct {
+		UID               string
 		DeletionTimestamp string
 		Annotations       map[string]string
 	}
@@ -660,65 +653,6 @@ func fatalWait(reason string) bool {
 		return true
 	}
 	return false
-}
-
-// waitReady espera o pod; erros que não se resolvem sozinhos falham na hora.
-//
-// Com a conferência do login, só vale o pod que nasceu dela. O StatefulSet não troca sozinho um
-// que está parado numa conferência antiga: por isso ele é apagado aqui.
-func (k *Kubernetes) waitReady(ctx context.Context, ref string, born birth) error {
-	limit := k.cfg.StartTimeout
-	if born.check != nil {
-		limit += k.loginCheck
-	}
-	ctx, cancel := context.WithTimeout(ctx, limit)
-	defer cancel()
-	noRoom := ""
-	err := k.waitFor(ctx, "a sandbox iniciar", func() (bool, error) {
-		var pod podStatus
-		err := k.do(ctx, http.MethodGet, k.core("pods", ref+"-0"), nil, &pod)
-		if errors.Is(err, ErrNotFound) {
-			return false, k.deniedNow(ctx, born)
-		}
-		if err != nil {
-			return false, err
-		}
-		noRoom = ""
-		if pod.Metadata.DeletionTimestamp != "" {
-			return false, nil // é o anterior, que ainda está saindo
-		}
-		if born.check != nil {
-			if pod.Metadata.Annotations[loginCheckStamp] != born.check.stamp {
-				err := k.do(ctx, http.MethodDelete, k.core("pods", ref+"-0"), nil, nil)
-				if errors.Is(err, ErrNotFound) {
-					err = nil
-				}
-				return false, err
-			}
-			if err := pod.loginProblem(); err != nil {
-				return false, err
-			}
-		}
-		for _, c := range pod.Status.Conditions {
-			if c.Type == "PodScheduled" && c.Reason == "Unschedulable" {
-				noRoom = c.Message
-			}
-		}
-		ready := len(pod.Status.ContainerStatuses) > 0
-		for _, c := range pod.Status.ContainerStatuses {
-			ready = ready && c.Ready
-			if w := c.State.Waiting; w != nil {
-				if fatalWait(w.Reason) {
-					return false, fmt.Errorf("a sandbox não iniciou: %s: %s", w.Reason, w.Message)
-				}
-			}
-		}
-		return ready, nil
-	})
-	if err != nil && noRoom != "" {
-		return fmt.Errorf("o cluster não tem espaço para a sandbox (%s): %w", noRoom, err)
-	}
-	return k.explainHeld(ctx, ref+"-0", false, err)
 }
 
 func (k *Kubernetes) waitGone(ctx context.Context, pod string) error {

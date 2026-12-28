@@ -46,6 +46,16 @@ type Provider struct {
 	// Checked é o que a conferência de cada container leu, e Started, os agentes que ligaram.
 	Checked map[string][]protocol.SavedLogin
 	Started []string
+	// Stage é a etapa que ele diz ao começar a ligar uma sandbox.
+	Stage provider.Stage
+	// Deadline, se houver, recebe quanto falta para o prazo de create, start e stop.
+	Deadline func(call string, left time.Duration)
+}
+
+func (f *Provider) deadline(ctx context.Context, call string) {
+	if until, ok := ctx.Deadline(); ok && f.Deadline != nil {
+		f.Deadline(call, time.Until(until))
+	}
 }
 
 // ChecksLogins é Checks.
@@ -149,7 +159,9 @@ func (f *Provider) setUp(ref string, up bool) {
 	f.Up[ref] = up
 }
 
-func (f *Provider) Create(_ context.Context, s provider.Spec) (string, error) {
+func (f *Provider) Create(ctx context.Context, s provider.Spec) (string, error) {
+	f.deadline(ctx, "create")
+	provider.ReportStage(ctx, f.Stage)
 	if err := f.Record("create " + s.SandboxID); err != nil {
 		return "", err
 	}
@@ -194,7 +206,8 @@ func (f *Provider) missing(name string) error {
 }
 
 // Recreate cobra o workspace, como os de verdade, e dá uma referência nova.
-func (f *Provider) Recreate(_ context.Context, s provider.Spec) (string, error) {
+func (f *Provider) Recreate(ctx context.Context, s provider.Spec) (string, error) {
+	provider.ReportStage(ctx, f.Stage)
 	if err := f.Record("recreate " + s.SandboxID); err != nil {
 		return "", err
 	}
@@ -250,7 +263,9 @@ func (f *Provider) Stopped(_ context.Context, ref string) (bool, error) {
 	return !f.Up[ref], nil
 }
 
-func (f *Provider) Start(_ context.Context, ref string, size provider.Size) error {
+func (f *Provider) Start(ctx context.Context, ref string, size provider.Size) error {
+	f.deadline(ctx, "start")
+	provider.ReportStage(ctx, f.Stage)
 	if err := f.missing(ref); err != nil {
 		return err
 	}
@@ -261,7 +276,8 @@ func (f *Provider) Start(_ context.Context, ref string, size provider.Size) erro
 	return f.Record("start " + ref)
 }
 
-func (f *Provider) Stop(_ context.Context, ref string) error {
+func (f *Provider) Stop(ctx context.Context, ref string) error {
+	f.deadline(ctx, "stop")
 	if err := f.missing(ref); err != nil {
 		return err
 	}
@@ -312,8 +328,12 @@ func (f *Provider) VolumeSize(_ context.Context, _, name string) (int64, error) 
 	return 3 << 30, f.Record("size " + name)
 }
 
-// SavedLogins devolve Logins, por volume. Não entra em Calls: roda antes de tudo o que liga.
+// SavedLogins devolve Logins, por volume. Não entra em Calls, só em Hook: roda antes de tudo o
+// que liga.
 func (f *Provider) SavedLogins(_ context.Context, _, volume string) ([]protocol.SavedLogin, error) {
+	if f.Hook != nil {
+		f.Hook("logins " + volume)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.Logins[volume], f.Fail["logins"]

@@ -91,11 +91,11 @@ func (s *Service) MoveSandbox(ctx context.Context, user User, id, blueprintID st
 	s.Audit(ctx, user, "sandbox.move", moved.ID, fmt.Sprintf("de %s para blueprint=%s", old.ID, bp.ID))
 	s.yieldReserves(ctx, moved)
 	created, err := s.store.GetSandbox(ctx, moved.ID)
-	s.async(ctx, func(ctx context.Context) {
+	s.asyncStart(ctx, func(ctx context.Context) {
 		err := s.move(ctx, user, old, moved, bp, agentContinues, !widens)
 		if done != nil {
 			// Voltar à anterior e continuar a tarefa é outra operação, com o próprio prazo.
-			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), OperationTimeout)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.startTimeout())
 			defer cancel()
 			current, getErr := s.store.GetSandbox(ctx, moved.ID)
 			if getErr != nil {
@@ -143,6 +143,8 @@ func (s *Service) move(ctx context.Context, user User, old, moved Sandbox, bp Bl
 		err = s.prov.CopyVolume(ctx, s.cfg.SandboxImage, HomeVolume(old.ID), HomeVolume(moved.ID))
 	}
 	var ref string
+	watched, unwatch := s.stages.watch(ctx, moved.ID)
+	defer unwatch()
 	if err == nil {
 		spec.TemplateVolume, spec.Env[MovedEnv] = WorkspaceVolume(old.ID), old.ID
 		if agentContinues {
@@ -150,11 +152,11 @@ func (s *Service) move(ctx context.Context, user User, old, moved Sandbox, bp Bl
 		}
 		// De novo, com a anterior já parada: ela mesma poderia ter trocado o login depois da
 		// primeira vez, na hora em que escolheu pedir a troca.
-		err = s.checkLogins(ctx, moved)
+		err = s.checkLogins(watched, moved)
 	}
 	if err == nil {
 		s.reserveResources(ctx, moved.ID, spec.CPUs, spec.MemoryMB)
-		ref, err = s.create(ctx, spec)
+		ref, err = s.create(watched, spec)
 	}
 	s.measure(StateProvisioning, start, err)
 	s.finish(ctx, moved.ID, StateProvisioning, ref, err)

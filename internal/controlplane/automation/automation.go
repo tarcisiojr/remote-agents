@@ -114,7 +114,7 @@ type Service struct {
 func New(d Deps) *Service {
 	return &Service{
 		keys: d.Keys, svc: d.Sandboxes, blueprints: d.Blueprints, store: d.Store, sessions: d.Sessions, typist: d.Typist, accounts: d.Accounts, scm: d.SCM, profiles: d.Profiles, playbooks: d.Playbooks, log: d.Log, PublicURL: d.PublicURL,
-		ReadyTimeout: 15 * time.Minute, PollInterval: 2 * time.Second, SettleTime: 8 * time.Second, ReviewRetry: time.Minute, FixSettle: 15 * time.Second, FixTimeout: 2 * time.Minute, fixTurns: make(chan struct{}, maxFixesAtOnce),
+		ReadyTimeout: 15*time.Minute + d.Sandboxes.ExtraStart(), PollInterval: 2 * time.Second, SettleTime: 8 * time.Second, ReviewRetry: time.Minute, FixSettle: 15 * time.Second, FixTimeout: 2 * time.Minute, fixTurns: make(chan struct{}, maxFixesAtOnce),
 	}
 }
 

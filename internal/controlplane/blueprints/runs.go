@@ -22,7 +22,7 @@ import (
 
 // Prazos de uma rodada. Os da preparação e dos comandos são do agentd.
 const (
-	trialLimit    = 40 * time.Minute // desde a criação da sandbox de teste
+	trialLimit    = 40 * time.Minute // desde a criação da sandbox de teste, além de ExtraStart
 	longWait      = 24 * time.Hour   // à espera de uma vaga, até avisar
 	maxAttempts   = 2                // sandboxes que caem antes de responder
 	activeEvery   = 5 * time.Second  // entre as passadas, com uma rodada andando
@@ -360,8 +360,8 @@ func (s *Service) try(ctx context.Context, run cp.BlueprintRun, about subject, t
 	case cp.StateFailed, cp.StateSuspended:
 		return s.again(ctx, run, *trial, fail)
 	}
-	if s.now().Sub(trial.CreatedAt) > trialLimit {
-		return fail(fmt.Sprintf("o teste passou de %d minutos", int(trialLimit.Minutes())), "")
+	if limit := trialLimit + s.sandboxes.ExtraStart(); s.now().Sub(trial.CreatedAt) > limit {
+		return fail(fmt.Sprintf("o teste passou de %d minutos", int(limit.Minutes())), "")
 	}
 	if trial.State != cp.StateRunning {
 		return nil

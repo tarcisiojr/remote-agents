@@ -302,10 +302,14 @@ func TestCopyVolumeFalha(t *testing.T) {
 
 func TestCicloStartStopDelete(t *testing.T) {
 	d, fake := setup(t)
-	ctx := context.Background()
+	var stages []Stage
+	ctx := WithStages(context.Background(), func(s Stage) { stages = append(stages, s) })
 	ref, _ := d.Create(ctx, spec())
 	if err := d.Start(ctx, ref, Size{}); err != nil { // já rodando: 304 conta como sucesso
 		t.Fatal(err)
+	}
+	if !slices.Equal(stages, []Stage{StageStarting, StageStarting}) {
+		t.Errorf("etapas ao criar e ao ligar: %v", stages)
 	}
 	if err := d.Stop(ctx, ref); err != nil {
 		t.Fatal(err)

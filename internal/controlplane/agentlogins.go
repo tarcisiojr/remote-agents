@@ -150,7 +150,9 @@ func (s *Service) checkLogins(ctx context.Context, sb Sandbox) error {
 	if !policy.Sandbox.ConfirmLogin.Value {
 		return nil
 	}
+	provider.ReportStage(ctx, provider.StageLogin)
 	saved, err := s.prov.SavedLogins(ctx, s.cfg.SandboxImage, LoginVolume(sb.OwnerID))
+	provider.ReportStage(ctx, provider.StageUnknown)
 	if err != nil {
 		return fmt.Errorf("%w: %w", errLoginUnread, err)
 	}
