@@ -5,6 +5,7 @@ import os
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.request
 
 import kube
@@ -172,11 +173,28 @@ def take_over(what, how, limit, undo=None, during=None, app="controlplane", meas
     return old
 
 
+def patient(check, seconds=10):
+    """Repete check enquanto a reserva pede para tentar de novo (503), como o Service leva um
+    instante para seguir o rótulo. Depois de seconds, a recusa é uma falha."""
+    until = time.time() + seconds
+
+    def again():
+        try:
+            return check()
+        except urllib.error.HTTPError as e:
+            if e.code != 503 or time.time() > until:
+                raise
+            log("a reserva ainda recebeu um pedido; tentando de novo")
+            return None
+    return again
+
+
 def alive(state, what):
     """A sandbox continua ligada, com a mesma sessão, e o terminal responde."""
     sid = state["sandbox"]
-    wait(f"{what}: a plataforma atende", answers)  # o Service leva um instante para seguir o rótulo
-    wait(f"{what}: a sandbox continua com a sessão", lambda: (s := in_state(sid, "running")) and any(x["name"] == "obra" for x in s["sessions"]))
+    wait(f"{what}: a plataforma atende", answers)
+    wait(f"{what}: a sandbox continua com a sessão",
+         patient(lambda: (s := in_state(sid, "running")) and any(x["name"] == "obra" for x in s["sessions"])))
     out = kubectl("-n", "ra-exec", "get", "pod", state["pod"], "-o", "jsonpath={.metadata.uid} {.status.containerStatuses[0].restartCount}").stdout
     check(f"{what}: a sandbox é a mesma", out == state["uid"], out)
 
