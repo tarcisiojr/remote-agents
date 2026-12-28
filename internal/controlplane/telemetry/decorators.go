@@ -126,6 +126,10 @@ func (p *prov) DeleteVolume(ctx context.Context, name string) error {
 	return p.done("delete_volume", p.inner.DeleteVolume(ctx, name))
 }
 
+func (p *prov) DeleteLeftovers(ctx context.Context, sandboxID string, volumes []string) error {
+	return p.done("delete_leftovers", p.inner.DeleteLeftovers(ctx, sandboxID, volumes))
+}
+
 func (p *prov) VolumeExists(ctx context.Context, name string) (bool, error) {
 	found, err := p.inner.VolumeExists(ctx, name)
 	return found, p.done("volume_exists", err)

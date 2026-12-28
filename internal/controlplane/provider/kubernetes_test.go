@@ -115,8 +115,14 @@ func (f *fakeKube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodGet && (path == "statefulsets" || path == "pods") {
 		items := []any{}
+		target, copies := strings.CutPrefix(r.URL.Query().Get("labelSelector"), helperTarget+"=")
 		for p, o := range f.objects {
 			if strings.HasPrefix(p, path+"/") {
+				if meta, _ := o["metadata"].(map[string]any); copies {
+					if labels, _ := meta["labels"].(map[string]any); labels[helperTarget] != target {
+						continue
+					}
+				}
 				items = append(items, o)
 			}
 		}

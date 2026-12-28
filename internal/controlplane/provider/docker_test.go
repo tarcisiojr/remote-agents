@@ -95,6 +95,20 @@ func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case call == "GET /containers/json":
+		var filters struct{ Label []string }
+		_ = json.Unmarshal([]byte(r.URL.Query().Get("filters")), &filters)
+		found := []map[string]any{}
+		for id, c := range f.containers {
+			labels, _ := c["Labels"].(map[string]any)
+			if !slices.ContainsFunc(filters.Label, func(want string) bool {
+				name, value, _ := strings.Cut(want, "=")
+				return labels[name] != value
+			}) {
+				found = append(found, map[string]any{"Id": id})
+			}
+		}
+		_ = json.NewEncoder(w).Encode(found)
 	case f.missingID != "" && strings.Contains(r.URL.Path, f.missingID):
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"message":"no such container"}`))

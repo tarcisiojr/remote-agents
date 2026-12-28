@@ -121,6 +121,8 @@ func (d *Docker) do(ctx context.Context, method, path string, body, out any) err
 }
 
 func (d *Docker) createVolume(ctx context.Context, name string, labels map[string]string) error {
+	ctx, cancel := uncut(ctx)
+	defer cancel()
 	return d.do(ctx, http.MethodPost, "/volumes/create", map[string]any{"Name": name, "Labels": d.labels(labels)}, nil)
 }
 
@@ -301,6 +303,8 @@ func (d *Docker) createContainer(ctx context.Context, query string, body any) (s
 	var created struct {
 		ID string `json:"Id"`
 	}
+	ctx, cancel := uncut(ctx)
+	defer cancel()
 	err := d.do(ctx, http.MethodPost, "/containers/create"+query, body, &created)
 	return created.ID, err
 }
@@ -398,6 +402,8 @@ func (d *Docker) Start(ctx context.Context, ref string, size Size) error {
 // start liga o container cujo volume já foi conferido.
 func (d *Docker) start(ctx context.Context, ref string) error {
 	ReportStage(ctx, StageStarting)
+	ctx, cancel := uncut(ctx)
+	defer cancel()
 	return d.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(ref)+"/start", nil, nil)
 }
 
@@ -412,6 +418,33 @@ func (d *Docker) Delete(ctx context.Context, ref string) error {
 
 func (d *Docker) DeleteVolume(ctx context.Context, name string) error {
 	return d.do(ctx, http.MethodDelete, "/volumes/"+url.PathEscape(name), nil, nil)
+}
+
+// DeleteLeftovers apaga os containers que copiavam para volumes. Todo container que falta apagar
+// tem o nome da sandbox, e Find o acha.
+func (d *Docker) DeleteLeftovers(ctx context.Context, _ string, volumes []string) error {
+	for _, volume := range volumes {
+		labels := []string{}
+		for name, value := range d.labels(map[string]string{helperTarget: volume}) {
+			labels = append(labels, name+"="+value)
+		}
+		filters, err := json.Marshal(map[string][]string{"label": labels})
+		if err != nil {
+			return err
+		}
+		var left []struct {
+			ID string `json:"Id"`
+		}
+		if err := d.do(ctx, http.MethodGet, "/containers/json?all=1&filters="+url.QueryEscape(string(filters)), nil, &left); err != nil {
+			return fmt.Errorf("procurando as cópias interrompidas: %w", err)
+		}
+		for _, c := range left {
+			if err := d.Delete(ctx, c.ID); err != nil && !errors.Is(err, ErrNotFound) {
+				return fmt.Errorf("apagando uma cópia interrompida: %w", err)
+			}
+		}
+	}
+	return nil
 }
 
 // VolumeExists informa se o volume existe.
@@ -588,12 +621,16 @@ func (d *Docker) runHelperThen(ctx context.Context, image, from, to, script stri
 			return d.createOver(ctx, from, query, body)
 		}
 	}
+	labels := map[string]string{labelPrefix + "helper": "true"}
+	if to != "" {
+		labels[helperTarget] = to
+	}
 	body := map[string]any{
 		"Image":      image,
 		"User":       "0:0",
 		"Entrypoint": []string{"sh", "-c"},
 		"Cmd":        []string{script},
-		"Labels":     d.labels(map[string]string{labelPrefix + "helper": "true"}),
+		"Labels":     d.labels(labels),
 		"HostConfig": host,
 	}
 	id, err := create(ctx, "", body)

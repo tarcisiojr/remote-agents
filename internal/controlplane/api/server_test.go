@@ -55,14 +55,15 @@ func (nopProvider) Create(_ context.Context, s provider.Spec) (string, error) {
 func (n nopProvider) Recreate(ctx context.Context, s provider.Spec) (string, error) {
 	return n.Create(ctx, s)
 }
-func (nopProvider) VolumeExists(context.Context, string) (bool, error) { return true, nil }
-func (nopProvider) Stopped(context.Context, string) (bool, error)      { return false, nil }
-func (nopProvider) Find(_ context.Context, id string) (string, error)  { return "ref-" + id, nil }
-func (nopProvider) Start(context.Context, string, provider.Size) error { return nil }
-func (nopProvider) Stop(context.Context, string) error                 { return nil }
-func (nopProvider) Delete(context.Context, string) error               { return nil }
-func (nopProvider) DeleteVolume(context.Context, string) error         { return nil }
-func (nopProvider) Running(context.Context, string) (bool, error)      { return true, nil }
+func (nopProvider) VolumeExists(context.Context, string) (bool, error)      { return true, nil }
+func (nopProvider) Stopped(context.Context, string) (bool, error)           { return false, nil }
+func (nopProvider) Find(_ context.Context, id string) (string, error)       { return "ref-" + id, nil }
+func (nopProvider) Start(context.Context, string, provider.Size) error      { return nil }
+func (nopProvider) Stop(context.Context, string) error                      { return nil }
+func (nopProvider) Delete(context.Context, string) error                    { return nil }
+func (nopProvider) DeleteVolume(context.Context, string) error              { return nil }
+func (nopProvider) DeleteLeftovers(context.Context, string, []string) error { return nil }
+func (nopProvider) Running(context.Context, string) (bool, error)           { return true, nil }
 func (nopProvider) CopyVolume(context.Context, string, string, string) error {
 	return nil
 }

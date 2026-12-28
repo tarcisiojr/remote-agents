@@ -166,6 +166,9 @@ func (f *Provider) setUp(ref string, up bool) {
 
 func (f *Provider) Create(ctx context.Context, s provider.Spec) (string, error) {
 	f.deadline(ctx, "create")
+	if err := canceled(ctx); err != nil {
+		return "", err
+	}
 	if f.Stage != "" {
 		provider.ReportStage(ctx, f.Stage)
 	}
@@ -190,7 +193,16 @@ func (f *Provider) Create(ctx context.Context, s provider.Spec) (string, error) 
 	defer f.mu.Unlock()
 	delete(f.Gone, ref)
 	f.Specs, f.Named[s.SandboxID] = append(f.Specs, s), ref
-	return ref, refused
+	return ref, cmp.Or(refused, canceled(ctx))
+}
+
+// canceled é o que os providers de verdade devolvem se a operação é cancelada enquanto esperam: o
+// que já foi pedido fica criado. Um prazo vencido não conta aqui, e quem o testa usa Fail.
+func canceled(ctx context.Context) error {
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return ctx.Err()
+	}
+	return nil
 }
 
 // Remove apaga por fora da plataforma um container ou um volume.
@@ -214,6 +226,9 @@ func (f *Provider) missing(name string) error {
 
 // Recreate cobra o workspace, como os de verdade, e dá uma referência nova.
 func (f *Provider) Recreate(ctx context.Context, s provider.Spec) (string, error) {
+	if err := canceled(ctx); err != nil {
+		return "", err
+	}
 	if f.Stage != "" {
 		provider.ReportStage(ctx, f.Stage)
 	}
@@ -231,7 +246,7 @@ func (f *Provider) Recreate(ctx context.Context, s provider.Spec) (string, error
 	delete(f.Gone, s.HomeVolume)
 	delete(f.Gone, ref)
 	f.Specs, f.Named[s.SandboxID] = append(f.Specs, s), ref
-	return ref, refused
+	return ref, cmp.Or(refused, canceled(ctx))
 }
 
 // Find devolve o container de Named que ainda existe.
@@ -274,6 +289,9 @@ func (f *Provider) Stopped(_ context.Context, ref string) (bool, error) {
 
 func (f *Provider) Start(ctx context.Context, ref string, size provider.Size) error {
 	f.deadline(ctx, "start")
+	if err := canceled(ctx); err != nil {
+		return err
+	}
 	if f.Stage != "" {
 		provider.ReportStage(ctx, f.Stage)
 	}
@@ -284,7 +302,7 @@ func (f *Provider) Start(ctx context.Context, ref string, size provider.Size) er
 	f.mu.Lock()
 	f.Size = size
 	f.mu.Unlock()
-	return f.Record("start " + ref)
+	return cmp.Or(f.Record("start "+ref), canceled(ctx))
 }
 
 func (f *Provider) Stop(ctx context.Context, ref string) error {
@@ -308,6 +326,11 @@ func (f *Provider) DeleteVolume(_ context.Context, name string) error {
 	return f.Record("delvol " + name)
 }
 
+// DeleteLeftovers só anota a chamada.
+func (f *Provider) DeleteLeftovers(_ context.Context, sandboxID string, _ []string) error {
+	return f.Record("leftovers " + sandboxID)
+}
+
 func (f *Provider) Running(_ context.Context, ref string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -317,11 +340,11 @@ func (f *Provider) Running(_ context.Context, ref string) (bool, error) {
 // InstantCopy diz se a cópia é instantânea.
 func (f *Provider) InstantCopy() bool { return f.Instant }
 
-func (f *Provider) CopyVolume(_ context.Context, _, from, to string) error {
+func (f *Provider) CopyVolume(ctx context.Context, _, from, to string) error {
 	if f.missing(from) != nil {
 		return provider.ErrVolumeMissing
 	}
-	return f.Record("copy " + from + " " + to)
+	return cmp.Or(f.Record("copy "+from+" "+to), canceled(ctx))
 }
 
 func (f *Provider) SnapshotVolume(_ context.Context, _, from, to string) error {

@@ -196,6 +196,11 @@ func (k *Kubernetes) send(ctx context.Context, method, path, media string, body,
 		}
 		rd = bytes.NewReader(buf)
 	}
+	if method != http.MethodGet {
+		var cancel context.CancelFunc
+		ctx, cancel = uncut(ctx)
+		defer cancel()
+	}
 	req, err := http.NewRequestWithContext(ctx, method, k.cfg.URL+path, rd)
 	if err != nil {
 		return err
@@ -768,6 +773,36 @@ func (k *Kubernetes) DeleteVolume(ctx context.Context, name string) error {
 	return err
 }
 
+// DeleteLeftovers apaga os pods que copiavam para volumes e os Secrets de uma sandbox sem
+// StatefulSet: eles são criados antes dele. O snapshot de uma cópia sai com o volume.
+func (k *Kubernetes) DeleteLeftovers(ctx context.Context, sandboxID string, volumes []string) error {
+	for _, volume := range volumes {
+		var left struct {
+			Items []struct{ Metadata struct{ Name string } }
+		}
+		if err := k.do(ctx, http.MethodGet, k.core("pods", "")+"?labelSelector="+url.QueryEscape(helperTarget+"="+volume), nil, &left); err != nil {
+			return fmt.Errorf("procurando as cópias interrompidas: %w", err)
+		}
+		for _, pod := range left.Items {
+			if err := k.do(ctx, http.MethodDelete, k.core("pods", pod.Metadata.Name), object{"gracePeriodSeconds": 1}, nil); err != nil && !errors.Is(err, ErrNotFound) {
+				return fmt.Errorf("apagando uma cópia interrompida: %w", err)
+			}
+		}
+	}
+	switch _, err := k.Find(ctx, sandboxID); {
+	case err == nil || errors.Is(err, ErrNameTaken): // são de quem está lá
+		return nil
+	case !errors.Is(err, ErrNotFound):
+		return err
+	}
+	ref := containerName(sandboxID)
+	err := k.do(ctx, http.MethodDelete, k.core("secrets", ref), nil, nil)
+	if errors.Is(err, ErrNotFound) {
+		err = nil
+	}
+	return errors.Join(err, k.dropLoginSecret(ctx, ref))
+}
+
 // copySnapshot é o snapshot de onde nasce a cópia instantânea chamada volume.
 func copySnapshot(volume string) string { return "ra-copy-" + volume }
 
@@ -859,6 +894,9 @@ func (k *Kubernetes) copyVolume(ctx context.Context, image, from, to, size strin
 		code, err := k.cloneVolume(ctx, image, from, to, size, labels, check)
 		if err == nil {
 			return copyResult(code)
+		}
+		if ctx.Err() != nil {
+			return err
 		}
 		slog.WarnContext(ctx, "cópia instantânea falhou; copiando os arquivos", "origem", from, "erro", err)
 		if err := k.dropClaim(ctx, to); err != nil {
@@ -969,12 +1007,16 @@ func (k *Kubernetes) runHelperOutput(ctx context.Context, image, script, from, t
 		"volumeMounts": mounts,
 		"resources":    helperResources(),
 	}, volumes)
+	labels := map[string]string{labelPrefix + "helper": "copy-volume"}
+	if loginOwner == "" { // sem to, ele confere uma cópia que já nasceu pronta
+		labels[helperTarget] = cmp.Or(to, from)
+	}
 	pod["restartPolicy"] = "Never"
 	pod["activeDeadlineSeconds"] = helperTimeoutSec
 	k.preferLoginNode(pod, loginOwner)
 	err := k.do(ctx, http.MethodPost, k.core("pods", ""), object{
 		"apiVersion": "v1", "kind": "Pod",
-		"metadata": object{"name": name, "labels": map[string]string{labelPrefix + "helper": "copy-volume"}}, "spec": pod,
+		"metadata": object{"name": name, "labels": labels}, "spec": pod,
 	}, nil)
 	if err != nil {
 		return 0, "", err

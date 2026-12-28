@@ -82,7 +82,9 @@ func plainly(ctx context.Context, err error) error {
 		}
 		text = "o cluster não respondeu à plataforma. Tente de novo em alguns minutos; se continuar, quem administra precisa ver o registro do control plane"
 	}
-	slog.WarnContext(ctx, "a API do cluster falhou ao ligar ou desligar uma sandbox", "erro", err)
+	if !errors.Is(ctx.Err(), context.Canceled) { // cancelada, não foi a API que falhou
+		slog.WarnContext(ctx, "a API do cluster falhou ao ligar ou desligar uma sandbox", "erro", err)
+	}
 	return &clusterError{text, err}
 }
 

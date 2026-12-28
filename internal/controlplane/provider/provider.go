@@ -153,6 +153,10 @@ type Provider interface {
 	// Delete remove o container (os volumes ficam; ver DeleteVolume).
 	Delete(ctx context.Context, ref string) error
 	DeleteVolume(ctx context.Context, name string) error
+	// DeleteLeftovers apaga o que uma criação interrompida deixou da sandbox fora do container e
+	// dos volumes, e que prenderia estes: as cópias para volumes, que são os dela, e os segredos.
+	// Chame depois de Delete. Não ter nada a apagar não é erro.
+	DeleteLeftovers(ctx context.Context, sandboxID string, volumes []string) error
 	// VolumeExists só diz false quando o provider respondeu que o volume não existe.
 	// O que está sendo removido devolve ErrRemoving, e o que nasceu vazio no lugar
 	// dele, ErrVolumeReplaced.
