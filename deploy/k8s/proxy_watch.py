@@ -25,7 +25,7 @@ def note(what, got, started=None):
 
 
 def tunnel(host):
-    """O código do proxy e, se ele abriu, a conexão com o destino."""
+    """O código do proxy e, se ele abriu, a conexão com o destino, ainda sem TLS."""
     raw = socket.create_connection(PROXY, timeout=15)
     raw.sendall(f"CONNECT {host}:443 HTTP/1.1\r\nHost: {host}:443\r\n\r\n".encode())
     head = b""
@@ -38,7 +38,11 @@ def tunnel(host):
     if code != "200":
         raw.close()
         return code, None
-    return code, TLS.wrap_socket(raw, server_hostname=host)
+    return code, raw
+
+
+def secure(raw, host):
+    return TLS.wrap_socket(raw, server_hostname=host)
 
 
 def ask(conn, host):
@@ -55,12 +59,16 @@ def ask(conn, host):
 def short(what, host):
     started = time.time()
     try:
-        code, conn = tunnel(host)
-        if conn:
-            conn.close()
-        note(what, code, started)
+        code, raw = tunnel(host)
     except OSError as err:
         note(what, f"erro: {err}", started)
+        return
+    note(what, code, started)
+    if raw:
+        try:
+            secure(raw, host).close()
+        except OSError as err:  # o proxy abriu: pode ser só a internet
+            note(f"{what}, depois de aberto", f"erro: {err}", started)
 
 
 def steady(what, host):
@@ -78,7 +86,8 @@ def steady(what, host):
 def long(host):
     what = f"longa {host}"
     try:
-        _, conn = tunnel(host)
+        _, raw = tunnel(host)
+        conn = secure(raw, host)
         while not STOP.exists():
             ask(conn, host)
             note(what, "ok")

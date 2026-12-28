@@ -244,11 +244,13 @@ def swapped(left):
 def draining(sid):
     """O proxy antigo termina as conexões dele, mas um destino desligado ainda as corta."""
     expect("o proxy antigo espera as conexões abertas", len(proxies(leaving=True)) == len(proxies(leaving=False)) == 1, proxies(leaving=True))
-    before = len(seen(sid)[f"longa {ALLOWED}"])
+    log = seen(sid)
+    before, alive = (log[f"longa {host}"].count("ok") for host in (ALLOWED, SWITCHED_OFF))
+    wait("nele, a conexão do destino ainda responde", lambda: seen(sid)[f"longa {SWITCHED_OFF}"].count("ok") > alive, 15)
     call("DELETE", f"/api/v1/network/hosts/{SWITCHED_OFF}")
     wait("nele, o destino desligado é cortado", lambda: seen(sid)[f"longa {SWITCHED_OFF}"][-1].startswith("erro"), 60)
     call("POST", "/api/v1/network/hosts", {"host": SWITCHED_OFF})
-    wait("e a outra conexão continua", lambda: len(seen(sid)[f"longa {ALLOWED}"]) > before + 3, 30)
+    wait("e a outra conexão continua", lambda: seen(sid)[f"longa {ALLOWED}"].count("ok") > before + 3, 30)
     expect("no proxy antigo", len(proxies(leaving=True)) == 1)
 
 
