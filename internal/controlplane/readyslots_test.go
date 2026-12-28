@@ -863,6 +863,35 @@ func TestVagasQueOBancoNaoConhece(t *testing.T) {
 }
 
 // Sem saber como está o cluster ou o banco, nada é desfeito, e a rodada seguinte continua.
+// O cluster voltou de uma cópia de quando a sandbox ainda era uma vaga: os volumes têm o trabalho
+// de alguém, e só o banco sabe disso.
+func TestVagaDeUmClusterMaisAntigoQueOBanco(t *testing.T) {
+	ctx := context.Background()
+	for _, want := range []int{0, 1} {
+		e := setupReadySlots(t, 1)
+		e.ready()
+		id := e.mustCreate().ID
+		disks := e.cluster.Left(id)
+		if len(disks) != 2 {
+			t.Fatalf("a sandbox tem os dois discos: %v", disks)
+		}
+		e.Prov.Remove("ref-" + id)
+		back := func(live map[string]provider.Slot) {
+			live[id] = provider.Slot{ID: id, Node: "no-1", Whole: true, Ready: true, Unused: true}
+		}
+		e.cluster.Change(back)
+		e.restart(want)
+		if e.db.Fail("GetSandbox"); e.Svc.KeepReadySlots(ctx) == nil {
+			t.Error("sem saber de quem são os discos, a falha precisa aparecer")
+		}
+		e.db.Fail()
+		e.keep()
+		if left := e.cluster.Left(id); !slices.Equal(left, disks) {
+			t.Errorf("com %d vagas, só os pods saem: %v, eram %v", want, left, disks)
+		}
+	}
+}
+
 func TestFalhasDaConferenciaDasVagas(t *testing.T) {
 	ctx := context.Background()
 	for _, step := range []string{"slots", "find", "delvol", "drop"} {

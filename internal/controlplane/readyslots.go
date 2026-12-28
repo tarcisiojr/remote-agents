@@ -460,8 +460,18 @@ func (s *Service) undoSlot(ctx context.Context, slot ReadySlot) error {
 }
 
 // eraseSlot apaga a vaga do cluster. Com volumes, também os discos, que ninguém usou: se há uma
-// sandbox com o nome dela, que o banco pode ter esquecido ao voltar de um backup, eles ficam.
+// sandbox com o nome dela, no banco ou no cluster, eles ficam. Um dos dois pode ter voltado de um
+// backup e esquecido que a vaga foi usada.
 func (s *Service) eraseSlot(ctx context.Context, id string, volumes bool) error {
+	if volumes {
+		_, err := s.store.GetSandbox(ctx, id)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		if volumes = err != nil; !volumes {
+			s.log.WarnContext(ctx, "os discos da vaga pronta ficaram: são de uma sandbox do banco", "vaga", id)
+		}
+	}
 	if err := s.slots.runner.DropSlot(ctx, id); err != nil || !volumes {
 		return err
 	}
