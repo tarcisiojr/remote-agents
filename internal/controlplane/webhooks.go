@@ -289,7 +289,7 @@ type WebhookStore interface {
 	// e no fim, e passa a contar o que falta. Se volta, recebe o período que faltou.
 	//
 	// SetWebhookPolicy, ao desligar, descarta o resto da fila.
-	SetWebhookPolicy(ctx context.Context, p WebhookPolicy, e AuditEntry) (WebhookChange, error)
+	SetWebhookPolicy(ctx context.Context, p WebhookPolicy, seen string, e AuditEntry) (WebhookChange, error)
 	// CreateWebhook devolve ErrConflict se a pessoa já tem limit webhooks. A
 	// conferência e a criação são uma coisa só.
 	CreateWebhook(ctx context.Context, w Webhook, limit int) error

@@ -94,7 +94,7 @@ func (p APITokenPolicy) Expiry(t APIToken) time.Time {
 type APITokenStore interface {
 	// APITokenPolicy devolve DefaultAPITokenPolicy se ninguém escolheu outra.
 	APITokenPolicy(ctx context.Context) (APITokenPolicy, error)
-	SetAPITokenPolicy(ctx context.Context, p APITokenPolicy) error
+	SetAPITokenPolicy(ctx context.Context, p APITokenPolicy, seen string) error
 	// CreateAPIToken devolve ErrConflict se a pessoa já tem um token com o nome
 	// ou já tem limit tokens. A conferência e a criação são uma coisa só.
 	CreateAPIToken(ctx context.Context, t APIToken, secret string, limit int) error

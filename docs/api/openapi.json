@@ -42,25 +42,6 @@
       }
     },
     "schemas": {
-      "APITokenPolicy": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "maxDays": {
-            "type": "integer"
-          },
-          "loginDays": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "enabled",
-          "maxDays",
-          "loginDays"
-        ]
-      },
       "AccessFactorStatus": {
         "type": "object",
         "properties": {
@@ -5002,6 +4983,57 @@
           "eventsPerHour"
         ]
       },
+      "LimitsBodyInput": {
+        "type": "object",
+        "properties": {
+          "idleSuspend": {
+            "type": "integer"
+          },
+          "doneSuspend": {
+            "type": "integer"
+          },
+          "doneKeep": {
+            "type": "integer"
+          },
+          "keepSuspended": {
+            "type": "integer"
+          },
+          "keepOnMax": {
+            "type": "integer"
+          },
+          "sandboxesPerUser": {
+            "type": "integer"
+          },
+          "runningPerUser": {
+            "type": "integer"
+          },
+          "pinnedPerUser": {
+            "type": "integer"
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SizeInput"
+            }
+          },
+          "agentTokenTTL": {
+            "type": "integer"
+          },
+          "printKeep": {
+            "type": "integer"
+          },
+          "notesPerHour": {
+            "type": "integer"
+          },
+          "eventsPerHour": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "LimitsEffect": {
         "type": "object",
         "properties": {
@@ -5092,12 +5124,16 @@
           },
           "usage": {
             "$ref": "#/components/schemas/Usage"
+          },
+          "revision": {
+            "type": "string"
           }
         },
         "required": [
           "limits",
           "defaults",
-          "usage"
+          "usage",
+          "revision"
         ]
       },
       "Link": {
@@ -7405,6 +7441,9 @@
               "null",
               "integer"
             ]
+          },
+          "revision": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -8077,7 +8116,7 @@
           "mcpSeconds"
         ]
       },
-      "ProfilePolicyInput": {
+      "ProfilePolicyView": {
         "type": "object",
         "properties": {
           "personalSkills": {
@@ -8118,6 +8157,72 @@
           },
           "mcpSeconds": {
             "type": "integer"
+          },
+          "revision": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "personalSkills",
+          "commands",
+          "maxFileKb",
+          "maxFiles",
+          "maxSkills",
+          "maxLevelKb",
+          "personalPlaybooks",
+          "maxPlaybooks",
+          "personalMcp",
+          "mcpLogins",
+          "maxMcpServers",
+          "maxMcpKb",
+          "mcpSeconds",
+          "revision"
+        ]
+      },
+      "ProfilePolicyViewInput": {
+        "type": "object",
+        "properties": {
+          "personalSkills": {
+            "type": "boolean"
+          },
+          "commands": {
+            "type": "boolean"
+          },
+          "maxFileKb": {
+            "type": "integer"
+          },
+          "maxFiles": {
+            "type": "integer"
+          },
+          "maxSkills": {
+            "type": "integer"
+          },
+          "maxLevelKb": {
+            "type": "integer"
+          },
+          "personalPlaybooks": {
+            "type": "boolean"
+          },
+          "maxPlaybooks": {
+            "type": "integer"
+          },
+          "personalMcp": {
+            "type": "boolean"
+          },
+          "mcpLogins": {
+            "type": "boolean"
+          },
+          "maxMcpServers": {
+            "type": "integer"
+          },
+          "maxMcpKb": {
+            "type": "integer"
+          },
+          "mcpSeconds": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -12209,7 +12314,7 @@
           "maintainersEdit"
         ]
       },
-      "TeamProfilePolicy": {
+      "TeamProfilePolicyView": {
         "type": "object",
         "properties": {
           "personalSkills": {
@@ -12226,6 +12331,9 @@
           },
           "mcpLogins": {
             "type": "boolean"
+          },
+          "revision": {
+            "type": "string"
           }
         },
         "required": [
@@ -12233,10 +12341,11 @@
           "commands",
           "personalPlaybooks",
           "personalMcp",
-          "mcpLogins"
+          "mcpLogins",
+          "revision"
         ]
       },
-      "TeamProfilePolicyInput": {
+      "TeamProfilePolicyViewInput": {
         "type": "object",
         "properties": {
           "personalSkills": {
@@ -12253,6 +12362,9 @@
           },
           "mcpLogins": {
             "type": "boolean"
+          },
+          "revision": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -12550,6 +12662,29 @@
         "required": [
           "value",
           "origin"
+        ]
+      },
+      "TokenPolicyView": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "maxDays": {
+            "type": "integer"
+          },
+          "loginDays": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "maxDays",
+          "loginDays",
+          "revision"
         ]
       },
       "TokensCreateRequestInput": {
@@ -13558,7 +13693,7 @@
           "data"
         ]
       },
-      "WebhookPolicy": {
+      "WebhookPolicyView": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -13569,14 +13704,18 @@
             "items": {
               "type": "string"
             }
+          },
+          "revision": {
+            "type": "string"
           }
         },
         "required": [
           "enabled",
-          "hosts"
+          "hosts",
+          "revision"
         ]
       },
-      "WebhookPolicyInput": {
+      "WebhookPolicyViewInput": {
         "type": "object",
         "properties": {
           "enabled": {
@@ -13587,6 +13726,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "revision": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -20749,6 +20891,17 @@
       "delete": {
         "description": "Só pelo navegador: não aceita token de API.",
         "operationId": "deleteLimits",
+        "parameters": [
+          {
+            "description": "A revisão lida; se outra pessoa mudou os limites desde então, a resposta é 409 `revision_changed`",
+            "in": "query",
+            "name": "revision",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": "No Content"
@@ -20802,13 +20955,13 @@
         ]
       },
       "put": {
-        "description": "Campo ausente fica como está.\n\nSó pelo navegador: não aceita token de API.",
+        "description": "Campo ausente fica como está. Mande em `revision` a que você leu: se outra pessoa mudou as regras desde então, a resposta é 409 `revision_changed`, e nada muda. Sem ela, grava sem conferir.\n\nSó pelo navegador: não aceita token de API.",
         "operationId": "putLimits",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LimitsInput"
+                "$ref": "#/components/schemas/LimitsBodyInput"
               }
             }
           },
@@ -25647,7 +25800,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProfilePolicy"
+                  "$ref": "#/components/schemas/ProfilePolicyView"
                 }
               }
             },
@@ -25671,7 +25824,7 @@
         ]
       },
       "put": {
-        "description": "Só pelo navegador: não aceita token de API.",
+        "description": "Mande em `revision` a que você leu: se outra pessoa mudou as regras desde então, a resposta é 409 `revision_changed`, e nada muda. Sem ela, grava sem conferir.\n\nSó pelo navegador: não aceita token de API.",
         "operationId": "putProfilePolicy",
         "requestBody": {
           "content": {
@@ -25679,7 +25832,7 @@
               "schema": {
                 "allOf": [
                   {
-                    "$ref": "#/components/schemas/ProfilePolicyInput"
+                    "$ref": "#/components/schemas/ProfilePolicyViewInput"
                   },
                   {
                     "required": [
@@ -34392,7 +34545,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TeamProfilePolicy"
+                  "$ref": "#/components/schemas/TeamProfilePolicyView"
                 }
               }
             },
@@ -34416,7 +34569,7 @@
         ]
       },
       "put": {
-        "description": "Só pelo navegador: não aceita token de API.",
+        "description": "Mande em `revision` a que você leu: se outra pessoa mudou as regras desde então, a resposta é 409 `revision_changed`, e nada muda. Sem ela, grava sem conferir.\n\nSó pelo navegador: não aceita token de API.",
         "operationId": "putTeamsByIdProfilePolicy",
         "parameters": [
           {
@@ -34434,7 +34587,7 @@
               "schema": {
                 "allOf": [
                   {
-                    "$ref": "#/components/schemas/TeamProfilePolicyInput"
+                    "$ref": "#/components/schemas/TeamProfilePolicyViewInput"
                   },
                   {
                     "required": [
@@ -35138,7 +35291,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/APITokenPolicy"
+                  "$ref": "#/components/schemas/TokenPolicyView"
                 }
               }
             },
@@ -35162,7 +35315,7 @@
         ]
       },
       "put": {
-        "description": "`loginDays` é obrigatório: 0 deixa de exigir login recente de quem entra por um provedor.\n\nSó pelo navegador: não aceita token de API.",
+        "description": "`loginDays` é obrigatório: 0 deixa de exigir login recente de quem entra por um provedor. Mande em `revision` a que você leu: se outra pessoa mudou as regras desde então, a resposta é 409 `revision_changed`, e nada muda. Sem ela, grava sem conferir.\n\nSó pelo navegador: não aceita token de API.",
         "operationId": "putTokenPolicy",
         "requestBody": {
           "content": {
@@ -37115,7 +37268,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WebhookPolicy"
+                  "$ref": "#/components/schemas/WebhookPolicyView"
                 }
               }
             },
@@ -37139,7 +37292,7 @@
         ]
       },
       "put": {
-        "description": "Desligar para as entregas na hora e descarta as que esperavam.\n\nSó pelo navegador: não aceita token de API.",
+        "description": "Desligar para as entregas na hora e descarta as que esperavam. Mande em `revision` a que você leu: se outra pessoa mudou as regras desde então, a resposta é 409 `revision_changed`, e nada muda. Sem ela, grava sem conferir.\n\nSó pelo navegador: não aceita token de API.",
         "operationId": "putWebhookPolicy",
         "requestBody": {
           "content": {
@@ -37147,7 +37300,7 @@
               "schema": {
                 "allOf": [
                   {
-                    "$ref": "#/components/schemas/WebhookPolicyInput"
+                    "$ref": "#/components/schemas/WebhookPolicyViewInput"
                   },
                   {
                     "required": [
@@ -37166,7 +37319,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WebhookPolicy"
+                  "$ref": "#/components/schemas/WebhookPolicyView"
                 }
               }
             },

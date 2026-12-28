@@ -15,7 +15,7 @@ import (
 func suspendIdle(t *testing.T, e cptest.Env, idle time.Duration) (int, error) {
 	t.Helper()
 	ctx := context.Background()
-	if err := e.Store.SetLimits(ctx, &cp.Limits{IdleSuspend: int64(idle / time.Second)}); err != nil {
+	if err := e.Store.SetLimits(ctx, &cp.Limits{IdleSuspend: int64(idle / time.Second)}, ""); err != nil {
 		t.Fatal(err)
 	}
 	return e.Svc.SuspendIdle(ctx)
@@ -86,7 +86,7 @@ func TestWatchIdle(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	// Negativo só para o teste: põe tudo no passado.
-	_ = e.Store.SetLimits(ctx, &cp.Limits{IdleSuspend: -1})
+	_ = e.Store.SetLimits(ctx, &cp.Limits{IdleSuspend: -1}, "")
 	go func() { e.Svc.WatchIdle(ctx, time.Millisecond); close(done) }()
 	deadline := time.Now().Add(5 * time.Second)
 	for {

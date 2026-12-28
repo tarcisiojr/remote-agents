@@ -25,7 +25,7 @@ func TestWebhooksDeSaida(t *testing.T) {
 		return out
 	}
 	create := `{"name":"CI","url":"https://hooks.example.com/chave-secreta","scope":"personal","events":["sandbox.created","task.failed"]}`
-	if out := call(dona, "GET", "/webhook-policy", "", 200); out != "{\"enabled\":false,\"hosts\":[]}\n" {
+	if out := call(dona, "GET", "/webhook-policy", "", 200); !strings.HasPrefix(out, `{"enabled":false,"hosts":[],"revision":"`) {
 		t.Errorf("regras de fábrica: %q", out)
 	}
 	call(dona, "POST", "/webhooks", create, http.StatusConflict)

@@ -384,7 +384,7 @@ func TestCadaMotivoDaFilaDoQuadroAvisa(t *testing.T) {
 		t.Fatalf("o limite da pessoa, uma vez: %d", n)
 	}
 	l := f.Svc.DefaultLimits()
-	if err := f.Store.SetLimits(ctx, &l); err != nil {
+	if err := f.Store.SetLimits(ctx, &l, ""); err != nil {
 		t.Fatal(err)
 	}
 	sb, err := f.Svc.CreateSandbox(ctx, f.Ana, cp.CreateSandboxRequest{Blueprint: "linux-claude", TeamID: "t1"})

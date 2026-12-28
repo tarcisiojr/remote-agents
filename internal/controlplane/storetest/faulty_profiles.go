@@ -10,16 +10,16 @@ func (f *Faulty) ProfilePolicy(ctx context.Context) (cp.ProfilePolicy, error) {
 	return query(f, "ProfilePolicy", func() (cp.ProfilePolicy, error) { return f.Store.ProfilePolicy(ctx) })
 }
 
-func (f *Faulty) SetProfilePolicy(ctx context.Context, p cp.ProfilePolicy) error {
-	return run(f, "SetProfilePolicy", func() error { return f.Store.SetProfilePolicy(ctx, p) })
+func (f *Faulty) SetProfilePolicy(ctx context.Context, p cp.ProfilePolicy, seen string) error {
+	return run(f, "SetProfilePolicy", func() error { return f.Store.SetProfilePolicy(ctx, p, seen) })
 }
 
 func (f *Faulty) TeamProfilePolicy(ctx context.Context, teamID string) (cp.TeamProfilePolicy, error) {
 	return query(f, "TeamProfilePolicy", func() (cp.TeamProfilePolicy, error) { return f.Store.TeamProfilePolicy(ctx, teamID) })
 }
 
-func (f *Faulty) SetTeamProfilePolicy(ctx context.Context, teamID string, p cp.TeamProfilePolicy) error {
-	return run(f, "SetTeamProfilePolicy", func() error { return f.Store.SetTeamProfilePolicy(ctx, teamID, p) })
+func (f *Faulty) SetTeamProfilePolicy(ctx context.Context, teamID string, p cp.TeamProfilePolicy, seen string) error {
+	return run(f, "SetTeamProfilePolicy", func() error { return f.Store.SetTeamProfilePolicy(ctx, teamID, p, seen) })
 }
 
 func (f *Faulty) ListProfileItems(ctx context.Context, refs []cp.ProfileRef, files bool) ([]cp.ProfileItem, error) {

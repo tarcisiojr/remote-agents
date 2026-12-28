@@ -28,13 +28,21 @@ type lastTeam struct {
 func (s *Store) WebhookPolicy(context.Context) (cp.WebhookPolicy, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return cp.WebhookPolicy{Enabled: s.webhookPolicy.Enabled, Hosts: append([]string{}, s.webhookPolicy.Hosts...)}, nil
+	return s.readWebhookPolicy(), nil
+}
+
+// readWebhookPolicy lê as regras com o mu travado.
+func (s *Store) readWebhookPolicy() cp.WebhookPolicy {
+	return cp.WebhookPolicy{Enabled: s.webhookPolicy.Enabled, Hosts: append([]string{}, s.webhookPolicy.Hosts...)}
 }
 
 // SetWebhookPolicy troca as regras; ao desligar, descarta a fila.
-func (s *Store) SetWebhookPolicy(_ context.Context, p cp.WebhookPolicy, e cp.AuditEntry) (cp.WebhookChange, error) {
+func (s *Store) SetWebhookPolicy(_ context.Context, p cp.WebhookPolicy, seen string, e cp.AuditEntry) (cp.WebhookChange, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := cp.CheckRevision(seen, s.readWebhookPolicy()); err != nil {
+		return cp.WebhookChange{}, err
+	}
 	return s.changeWebhooks(e, func() {
 		s.webhookPolicy = cp.WebhookPolicy{Enabled: p.Enabled, Hosts: slices.Clone(p.Hosts)}
 		if !p.Enabled {

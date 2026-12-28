@@ -26,7 +26,7 @@ func testAPITokens(t *testing.T, s cp.Store) {
 	policy, err := s.APITokenPolicy(ctx)
 	check("regras de fábrica", err == nil && policy == cp.DefaultAPITokenPolicy && !policy.Enabled)
 	for _, p := range []cp.APITokenPolicy{{Enabled: true, MaxDays: 10, LoginDays: 7}, {MaxDays: 20}} {
-		must(s.SetAPITokenPolicy(ctx, p))
+		must(s.SetAPITokenPolicy(ctx, p, ""))
 		policy, err = s.APITokenPolicy(ctx)
 		check("regras trocadas", err == nil && policy == p)
 	}
@@ -142,8 +142,8 @@ func (f *Faulty) APITokenPolicy(ctx context.Context) (cp.APITokenPolicy, error) 
 	return query(f, "APITokenPolicy", func() (cp.APITokenPolicy, error) { return f.Store.APITokenPolicy(ctx) })
 }
 
-func (f *Faulty) SetAPITokenPolicy(ctx context.Context, p cp.APITokenPolicy) error {
-	return run(f, "SetAPITokenPolicy", func() error { return f.Store.SetAPITokenPolicy(ctx, p) })
+func (f *Faulty) SetAPITokenPolicy(ctx context.Context, p cp.APITokenPolicy, seen string) error {
+	return run(f, "SetAPITokenPolicy", func() error { return f.Store.SetAPITokenPolicy(ctx, p, seen) })
 }
 
 func (f *Faulty) CreateAPIToken(ctx context.Context, t cp.APIToken, secret string, limit int) error {

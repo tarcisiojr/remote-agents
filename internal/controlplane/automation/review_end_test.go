@@ -269,7 +269,7 @@ func TestLimitePorHoraValeParaAsQueComecamJuntas(t *testing.T) {
 	e, ctx := setupReview(t, cp.TriggerReview{}), context.Background()
 	limits, _ := e.Svc.Limits(ctx)
 	limits.EventsPerHour, limits.RunningPerUser = 2, 0
-	if err := e.Store.SetLimits(ctx, &limits); err != nil {
+	if err := e.Store.SetLimits(ctx, &limits, ""); err != nil {
 		t.Fatal(err)
 	}
 	e.BuildAuto(slowCount{e.Store}, cptest.Accounts{Username: "ana"})
@@ -292,7 +292,7 @@ func TestVagaContadaComoNaCriacao(t *testing.T) {
 	e, ctx := setupReview(t, cp.TriggerReview{}), context.Background()
 	limits, _ := e.Svc.Limits(ctx)
 	limits.RunningPerUser = 1
-	if err := e.Store.SetLimits(ctx, &limits); err != nil {
+	if err := e.Store.SetLimits(ctx, &limits, ""); err != nil {
 		t.Fatal(err)
 	}
 	e.fail("GetChange", errors.New("não deveria ler a mudança"))
@@ -302,7 +302,7 @@ func TestVagaContadaComoNaCriacao(t *testing.T) {
 
 	// Com duas e uma ligada, falta a de folga.
 	limits.RunningPerUser = 2
-	if err := e.Store.SetLimits(ctx, &limits); err != nil {
+	if err := e.Store.SetLimits(ctx, &limits, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.Svc.CreateSandbox(ctx, e.Ana, cp.CreateSandboxRequest{Blueprint: "linux-claude"}); err != nil {

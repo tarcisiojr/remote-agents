@@ -12,16 +12,17 @@ func (s *Service) Policy(ctx context.Context) (cp.ProfilePolicy, error) {
 	return s.store.ProfilePolicy(ctx)
 }
 
-// SetPolicy troca as regras da organização. O que já existe e não cabe nelas
-// fica guardado, mas uma skill com comandos deixa de ser entregue.
-func (s *Service) SetPolicy(ctx context.Context, user cp.User, p cp.ProfilePolicy) error {
+// SetPolicy troca as regras da organização; com seen, só se ainda são as dessa revisão.
+// O que já existe e não cabe nelas fica guardado, mas uma skill com comandos deixa de
+// ser entregue.
+func (s *Service) SetPolicy(ctx context.Context, user cp.User, p cp.ProfilePolicy, seen string) error {
 	if err := cp.Authorize(user, cp.ManageOrganization, cp.OrgWide); err != nil {
 		return err
 	}
 	if err := p.Check(); err != nil {
 		return err
 	}
-	if err := s.store.SetProfilePolicy(ctx, p); err != nil {
+	if err := s.store.SetProfilePolicy(ctx, p, seen); err != nil {
 		return err
 	}
 	s.sandboxes.Audit(ctx, user, "profile.policy", "", fmt.Sprintf("organização, personalSkills=%t, commands=%t, maxFileKb=%d, maxFiles=%d, maxSkills=%d, maxLevelKb=%d, personalPlaybooks=%t, maxPlaybooks=%d, personalMcp=%t, maxMcpServers=%d, maxMcpKb=%d, mcpSeconds=%d, mcpLogins=%t",
@@ -38,12 +39,13 @@ func (s *Service) TeamPolicy(ctx context.Context, user cp.User, teamID string) (
 	return s.store.TeamProfilePolicy(ctx, teamID)
 }
 
-// SetTeamPolicy troca a escolha do time, que só restringe a da organização.
-func (s *Service) SetTeamPolicy(ctx context.Context, user cp.User, teamID string, p cp.TeamProfilePolicy) error {
+// SetTeamPolicy troca a escolha do time, que só restringe a da organização;
+// com seen, só se ainda é a dessa revisão.
+func (s *Service) SetTeamPolicy(ctx context.Context, user cp.User, teamID string, p cp.TeamProfilePolicy, seen string) error {
 	if err := cp.Authorize(user, cp.EditTeam, cp.Resource{TeamID: teamID}); err != nil {
 		return err
 	}
-	if err := s.store.SetTeamProfilePolicy(ctx, teamID, p); err != nil {
+	if err := s.store.SetTeamProfilePolicy(ctx, teamID, p, seen); err != nil {
 		return err
 	}
 	s.sandboxes.Audit(ctx, user, "profile.policy", teamID, fmt.Sprintf("time, personalSkills=%t, commands=%t, personalPlaybooks=%t, personalMcp=%t, mcpLogins=%t", p.PersonalSkills, p.Commands, p.PersonalPlaybooks, p.PersonalMCP, p.MCPLogins))

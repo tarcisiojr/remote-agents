@@ -35,15 +35,23 @@ func (d *profileData) dropTeam(id string) {
 func (s *Store) ProfilePolicy(context.Context) (cp.ProfilePolicy, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.profiles.policy == nil {
-		return cp.DefaultProfilePolicy, nil
-	}
-	return *s.profiles.policy, nil
+	return s.profiles.organization(), nil
 }
 
-func (s *Store) SetProfilePolicy(_ context.Context, p cp.ProfilePolicy) error {
+// organization são as regras da organização, com o mu travado.
+func (d *profileData) organization() cp.ProfilePolicy {
+	if d.policy == nil {
+		return cp.DefaultProfilePolicy
+	}
+	return *d.policy
+}
+
+func (s *Store) SetProfilePolicy(_ context.Context, p cp.ProfilePolicy, seen string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := cp.CheckRevision(seen, s.profiles.organization()); err != nil {
+		return err
+	}
 	s.profiles.policy = &p
 	return nil
 }
@@ -51,6 +59,11 @@ func (s *Store) SetProfilePolicy(_ context.Context, p cp.ProfilePolicy) error {
 func (s *Store) TeamProfilePolicy(_ context.Context, teamID string) (cp.TeamProfilePolicy, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.readTeamProfilePolicy(teamID)
+}
+
+// readTeamProfilePolicy lê a escolha do time com o mu travado.
+func (s *Store) readTeamProfilePolicy(teamID string) (cp.TeamProfilePolicy, error) {
 	if _, ok := s.teams[teamID]; !ok {
 		return cp.DefaultTeamProfilePolicy, cp.ErrNotFound
 	}
@@ -60,11 +73,15 @@ func (s *Store) TeamProfilePolicy(_ context.Context, teamID string) (cp.TeamProf
 	return cp.DefaultTeamProfilePolicy, nil
 }
 
-func (s *Store) SetTeamProfilePolicy(_ context.Context, teamID string, p cp.TeamProfilePolicy) error {
+func (s *Store) SetTeamProfilePolicy(_ context.Context, teamID string, p cp.TeamProfilePolicy, seen string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.teams[teamID]; !ok {
-		return cp.ErrNotFound
+	now, err := s.readTeamProfilePolicy(teamID)
+	if err != nil {
+		return err
+	}
+	if err := cp.CheckRevision(seen, now); err != nil {
+		return err
 	}
 	s.profiles.teamPolicy[teamID] = p
 	return nil

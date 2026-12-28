@@ -406,7 +406,7 @@ func TestVagaSoServeAQuemCabeNela(t *testing.T) {
 			t.Fatal(err)
 		}
 		limits.Sizes = sizes
-		if err := e.Svc.SetLimits(ctx, e.Admin, &limits); err != nil {
+		if err := e.Svc.SetLimits(ctx, e.Admin, &limits, ""); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -18,10 +18,10 @@ func (s *Server) tokenRoutes(mux *http.ServeMux) {
 			body: tokens.CreateRequest{}, needs: []string{"name", "scopes"}, status: http.StatusCreated, out: createdToken{},
 		},
 		route{pattern: "DELETE /api/v1/tokens/{id}", summary: "Revoga um token de API", handler: s.handleRevokeToken},
-		route{pattern: "GET /api/v1/token-policy", summary: "Mostra as regras dos tokens de API", handler: s.handleTokenPolicy, out: cp.APITokenPolicy{}},
+		route{pattern: "GET /api/v1/token-policy", summary: "Mostra as regras dos tokens de API", handler: s.handleTokenPolicy, out: tokenPolicyView{}},
 		route{
 			pattern: "PUT /api/v1/token-policy", summary: "Muda as regras dos tokens de API", handler: s.handleSetTokenPolicy, action: cp.ManageAccess,
-			note: "`loginDays` é obrigatório: 0 deixa de exigir login recente de quem entra por um provedor.",
+			note: "`loginDays` é obrigatório: 0 deixa de exigir login recente de quem entra por um provedor. " + revisionNote,
 			body: policyBody{}, needs: []string{"enabled", "maxDays", "loginDays"},
 		},
 		route{pattern: "GET /api/v1/access/tokens", summary: "Lista os tokens de API de todos", handler: s.handleListAllTokens, action: cp.ManageAccess, list: &tokenList, out: tokens.Token{}},
@@ -34,10 +34,16 @@ type createdToken struct {
 	Secret string `json:"secret"`
 }
 
+type tokenPolicyView struct {
+	cp.APITokenPolicy
+	Revision string `json:"revision"`
+}
+
 type policyBody struct {
-	Enabled   bool `json:"enabled"`
-	MaxDays   int  `json:"maxDays"`
-	LoginDays *int `json:"loginDays"`
+	Enabled   bool   `json:"enabled"`
+	MaxDays   int    `json:"maxDays"`
+	LoginDays *int   `json:"loginDays"`
+	Revision  string `json:"revision,omitempty"`
 }
 
 func (s *Server) handleListTokens(w http.ResponseWriter, r *http.Request) {
@@ -76,7 +82,8 @@ func (s *Server) handleRevokeToken(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleTokenPolicy(w http.ResponseWriter, r *http.Request) {
-	respond(w, http.StatusOK)(s.tokens.Policy(r.Context()))
+	p, err := s.tokens.Policy(r.Context())
+	respond(w, http.StatusOK)(tokenPolicyView{p, p.Revision()}, err)
 }
 
 func (s *Server) handleSetTokenPolicy(w http.ResponseWriter, r *http.Request) {
@@ -90,7 +97,7 @@ func (s *Server) handleSetTokenPolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	policy := cp.APITokenPolicy{Enabled: req.Enabled, MaxDays: req.MaxDays, LoginDays: *req.LoginDays}
-	if err := s.tokens.SetPolicy(r.Context(), UserFrom(r), policy); err != nil {
+	if err := s.tokens.SetPolicy(r.Context(), UserFrom(r), policy, req.Revision); err != nil {
 		writeDomainError(w, err)
 		return
 	}

@@ -35,7 +35,7 @@ func TestAplicarPerfil(t *testing.T) {
 	}
 
 	// Outra pessoa muda uma regra de tokens depois da comparação.
-	if err := e.Store.SetAPITokenPolicy(ctx, cp.APITokenPolicy{Enabled: true, MaxDays: 30}); err != nil {
+	if err := e.Store.SetAPITokenPolicy(ctx, cp.APITokenPolicy{Enabled: true, MaxDays: 30}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.ApplyPolicy(ctx, e.Admin, restricted, seen.Revision); !errors.Is(err, cp.ErrPolicyChanged) {

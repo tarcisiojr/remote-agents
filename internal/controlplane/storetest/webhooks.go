@@ -39,7 +39,7 @@ func newHooks(t *testing.T, s cp.Store) hooks {
 
 // SetPolicy, UpdateHook e deleteHook fazem a mudança com um registro qualquer.
 func SetPolicy(s cp.WebhookStore, p cp.WebhookPolicy) error {
-	_, err := s.SetWebhookPolicy(ctx, p, cp.AuditEntry{Actor: "Ops", Action: "webhook.policy"})
+	_, err := s.SetWebhookPolicy(ctx, p, "", cp.AuditEntry{Actor: "Ops", Action: "webhook.policy"})
 	return err
 }
 
@@ -517,8 +517,8 @@ func (f *Faulty) WebhookPolicy(ctx context.Context) (cp.WebhookPolicy, error) {
 	return query(f, "WebhookPolicy", func() (cp.WebhookPolicy, error) { return f.Store.WebhookPolicy(ctx) })
 }
 
-func (f *Faulty) SetWebhookPolicy(ctx context.Context, p cp.WebhookPolicy, e cp.AuditEntry) (cp.WebhookChange, error) {
-	return query(f, "SetWebhookPolicy", func() (cp.WebhookChange, error) { return f.Store.SetWebhookPolicy(ctx, p, e) })
+func (f *Faulty) SetWebhookPolicy(ctx context.Context, p cp.WebhookPolicy, seen string, e cp.AuditEntry) (cp.WebhookChange, error) {
+	return query(f, "SetWebhookPolicy", func() (cp.WebhookChange, error) { return f.Store.SetWebhookPolicy(ctx, p, seen, e) })
 }
 
 func (f *Faulty) CreateWebhook(ctx context.Context, w cp.Webhook, limit int) error {

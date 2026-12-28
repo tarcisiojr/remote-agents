@@ -12,8 +12,12 @@ import (
 
 // APITokenPolicy devolve as regras dos tokens de API.
 func (s *Store) APITokenPolicy(ctx context.Context) (cp.APITokenPolicy, error) {
+	return apiTokenPolicy(ctx, s.pool)
+}
+
+func apiTokenPolicy(ctx context.Context, db querier) (cp.APITokenPolicy, error) {
 	var p cp.APITokenPolicy
-	err := s.pool.QueryRow(ctx, "SELECT enabled, max_days, login_days FROM api_token_policy").Scan(&p.Enabled, &p.MaxDays, &p.LoginDays)
+	err := db.QueryRow(ctx, "SELECT enabled, max_days, login_days FROM api_token_policy").Scan(&p.Enabled, &p.MaxDays, &p.LoginDays)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return cp.DefaultAPITokenPolicy, nil
 	}
@@ -21,8 +25,28 @@ func (s *Store) APITokenPolicy(ctx context.Context) (cp.APITokenPolicy, error) {
 }
 
 // SetAPITokenPolicy troca as regras.
-func (s *Store) SetAPITokenPolicy(ctx context.Context, p cp.APITokenPolicy) error {
-	return setAPITokenPolicy(ctx, s.pool, p)
+func (s *Store) SetAPITokenPolicy(ctx context.Context, p cp.APITokenPolicy, seen string) error {
+	return s.inTx(ctx, func(tx pgx.Tx) error {
+		if err := lockAPITokenPolicy(ctx, tx); err != nil {
+			return err
+		}
+		now, err := apiTokenPolicy(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if err := cp.CheckRevision(seen, now); err != nil {
+			return err
+		}
+		return setAPITokenPolicy(ctx, tx, p)
+	})
+}
+
+// lockAPITokenPolicy trava as regras até a transação acabar. A linha pode ainda não
+// existir: só a trava da tabela impede que outro pedido a crie entre a conferência e a
+// gravação.
+func lockAPITokenPolicy(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, "LOCK TABLE api_token_policy IN SHARE ROW EXCLUSIVE MODE")
+	return err
 }
 
 func setAPITokenPolicy(ctx context.Context, db querier, p cp.APITokenPolicy) error {

@@ -23,9 +23,12 @@ func (s *Store) APITokenPolicy(context.Context) (cp.APITokenPolicy, error) {
 }
 
 // SetAPITokenPolicy troca as regras.
-func (s *Store) SetAPITokenPolicy(_ context.Context, p cp.APITokenPolicy) error {
+func (s *Store) SetAPITokenPolicy(_ context.Context, p cp.APITokenPolicy, seen string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := cp.CheckRevision(seen, s.tokenPolicy); err != nil {
+		return err
+	}
 	s.tokenPolicy = p
 	return nil
 }

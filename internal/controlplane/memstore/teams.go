@@ -97,11 +97,7 @@ func (s *Store) SetOrganization(_ context.Context, o cp.Organization) error {
 
 // securityRules lê as regras com o mu travado.
 func (s *Store) securityRules() cp.SecurityRules {
-	r := cp.SecurityRules{TeamPolicy: s.org.Policy, APITokens: s.tokenPolicy, Profiles: cp.DefaultProfilePolicy}
-	if s.profiles.policy != nil {
-		r.Profiles = *s.profiles.policy
-	}
-	return r
+	return cp.SecurityRules{TeamPolicy: s.org.Policy, APITokens: s.tokenPolicy, Profiles: s.profiles.organization()}
 }
 
 // SecurityRules devolve as regras de segurança da organização.

@@ -41,11 +41,11 @@ func (s *Server) eventHookRoutes(mux *http.ServeMux) {
 			pattern: "POST /api/v1/webhooks/{id}/deliveries/{deliveryId}/resend", summary: "Envia de novo uma entrega que terminou", handler: s.handleResendDelivery,
 			note: "O evento vai com o mesmo `id` e o mesmo corpo.", status: http.StatusAccepted, out: cp.Delivery{},
 		},
-		route{pattern: "GET /api/v1/webhook-policy", summary: "Mostra as regras dos webhooks de saída", handler: s.handleWebhookPolicy, out: cp.WebhookPolicy{}},
+		route{pattern: "GET /api/v1/webhook-policy", summary: "Mostra as regras dos webhooks de saída", handler: s.handleWebhookPolicy, out: webhookPolicyView{}},
 		route{
 			pattern: "PUT /api/v1/webhook-policy", summary: "Muda as regras dos webhooks de saída", handler: s.handleSetWebhookPolicy, action: cp.ManageWebhooks,
-			note: "Desligar para as entregas na hora e descarta as que esperavam.",
-			body: cp.WebhookPolicy{}, needs: []string{"enabled", "hosts"}, out: cp.WebhookPolicy{},
+			note: "Desligar para as entregas na hora e descarta as que esperavam. " + revisionNote,
+			body: webhookPolicyView{}, needs: []string{"enabled", "hosts"}, out: webhookPolicyView{},
 		},
 	)
 }
@@ -104,14 +104,22 @@ func (s *Server) handleResendDelivery(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusAccepted)(s.webhooks.Resend(r.Context(), UserFrom(r), r.PathValue("id"), r.PathValue("deliveryId")))
 }
 
+// webhookPolicyView são as regras com a revisão: a lida ou, ao gravar, a que a pessoa viu.
+type webhookPolicyView struct {
+	cp.WebhookPolicy
+	Revision string `json:"revision"`
+}
+
 func (s *Server) handleWebhookPolicy(w http.ResponseWriter, r *http.Request) {
-	respond(w, http.StatusOK)(s.webhooks.Policy(r.Context()))
+	p, err := s.webhooks.Policy(r.Context())
+	respond(w, http.StatusOK)(webhookPolicyView{p, p.Revision()}, err)
 }
 
 func (s *Server) handleSetWebhookPolicy(w http.ResponseWriter, r *http.Request) {
-	var req cp.WebhookPolicy
+	var req webhookPolicyView
 	if DecodeJSON(w, r, &req) {
-		respond(w, http.StatusOK)(s.webhooks.SetPolicy(r.Context(), UserFrom(r), req))
+		p, err := s.webhooks.SetPolicy(r.Context(), UserFrom(r), req.WebhookPolicy, req.Revision)
+		respond(w, http.StatusOK)(webhookPolicyView{p, p.Revision()}, err)
 	}
 }
 

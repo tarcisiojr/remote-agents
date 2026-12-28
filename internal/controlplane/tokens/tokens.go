@@ -199,15 +199,15 @@ func (s *Service) Policy(ctx context.Context) (cp.APITokenPolicy, error) {
 	return s.store.APITokenPolicy(ctx)
 }
 
-// SetPolicy troca as regras da organização.
-func (s *Service) SetPolicy(ctx context.Context, user cp.User, p cp.APITokenPolicy) error {
+// SetPolicy troca as regras da organização; com seen, só se ainda são as dessa revisão.
+func (s *Service) SetPolicy(ctx context.Context, user cp.User, p cp.APITokenPolicy, seen string) error {
 	if err := cp.Authorize(user, cp.ManageAccess, cp.OrgWide); err != nil {
 		return err
 	}
 	if err := p.Check(); err != nil {
 		return err
 	}
-	if err := s.store.SetAPITokenPolicy(ctx, p); err != nil {
+	if err := s.store.SetAPITokenPolicy(ctx, p, seen); err != nil {
 		return err
 	}
 	state := "desligados"

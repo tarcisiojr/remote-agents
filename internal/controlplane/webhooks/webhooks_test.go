@@ -195,7 +195,7 @@ func setup(t *testing.T) *env {
 		defer e.clockMu.Unlock()
 		return e.clock
 	}
-	_, err := e.SetPolicy(ctx, e.ops, cp.WebhookPolicy{Enabled: true})
+	_, err := e.SetPolicy(ctx, e.ops, cp.WebhookPolicy{Enabled: true}, "")
 	e.must(err)
 	return e
 }
@@ -378,12 +378,12 @@ func TestRegrasDaOrganizacao(t *testing.T) {
 		return list[0].Blocked
 	}
 	e.check("nada bloqueado", blocked() == "")
-	_, err := e.SetPolicy(ctx, e.ana, cp.WebhookPolicy{})
+	_, err := e.SetPolicy(ctx, e.ana, cp.WebhookPolicy{}, "")
 	e.check("só a administração muda as regras", errors.Is(err, cp.ErrForbidden))
-	_, err = e.SetPolicy(ctx, e.ops, cp.WebhookPolicy{Hosts: []string{"exa mple"}})
+	_, err = e.SetPolicy(ctx, e.ops, cp.WebhookPolicy{Hosts: []string{"exa mple"}}, "")
 	e.check("destino inválido", errors.Is(err, cp.ErrInvalidInput))
 
-	p, err := e.SetPolicy(ctx, e.ops, cp.WebhookPolicy{Enabled: true, Hosts: []string{"*.Example.com"}})
+	p, err := e.SetPolicy(ctx, e.ops, cp.WebhookPolicy{Enabled: true, Hosts: []string{"*.Example.com"}}, "")
 	e.check("destinos", err == nil && slices.Equal(p.Hosts, []string{".example.com"}))
 	e.check("destino fora da lista", blocked() == BlockHost)
 	e.sandbox("sbx-1", e.ana, "")
@@ -392,7 +392,7 @@ func TestRegrasDaOrganizacao(t *testing.T) {
 	_, err = e.Create(ctx, e.ana, CreateRequest{Name: "x", URL: "https://outro.example.org", Scope: cp.WebhookPersonal, Events: cp.EventTypes})
 	e.check("nem se cria", errors.Is(err, cp.ErrInvalidInput))
 
-	_, err = e.SetPolicy(ctx, e.ops, cp.WebhookPolicy{})
+	_, err = e.SetPolicy(ctx, e.ops, cp.WebhookPolicy{}, "")
 	e.check("desligados", err == nil && blocked() == BlockPolicy)
 	_, err = e.Create(ctx, e.ana, CreateRequest{Name: "x", URL: "https://a.example.com", Scope: cp.WebhookPersonal, Events: cp.EventTypes})
 	e.check("não se cria", errors.Is(err, cp.ErrConflict))
@@ -499,7 +499,7 @@ func TestEditarWebhook(t *testing.T) {
 		_, err := update(req)
 		e.check(what, errors.Is(err, cp.ErrInvalidInput))
 	}
-	_, err = e.SetPolicy(ctx, e.ops, cp.WebhookPolicy{Enabled: true, Hosts: []string{"example.com"}})
+	_, err = e.SetPolicy(ctx, e.ops, cp.WebhookPolicy{Enabled: true, Hosts: []string{"example.com"}}, "")
 	e.must(err)
 	got, err = update(UpdateRequest{State: &active})
 	e.check("o destino que saiu da lista não impede de editar", err == nil && got.Blocked == BlockHost)

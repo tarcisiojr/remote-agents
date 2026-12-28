@@ -26,7 +26,7 @@ func oneRunning(t *testing.T, a cptest.AutoEnv) {
 	t.Helper()
 	l := a.Svc.DefaultLimits()
 	l.RunningPerUser = 1
-	if err := a.Store.SetLimits(context.Background(), &l); err != nil {
+	if err := a.Store.SetLimits(context.Background(), &l, ""); err != nil {
 		t.Fatal(err)
 	}
 }

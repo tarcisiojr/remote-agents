@@ -289,7 +289,7 @@ func TestQuemEsperaUmaVagaNaoSeguraAsOutras(t *testing.T) {
 		// Com uma sandbox aberta, a Ana não tem vaga de sobra; o Admin, sim.
 		limits := e.Svc.DefaultLimits()
 		limits.RunningPerUser = 2
-		if err := e.Svc.SetLimits(ctx, e.Admin, &limits); err != nil {
+		if err := e.Svc.SetLimits(ctx, e.Admin, &limits, ""); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := e.Svc.CreateSandbox(ctx, e.Ana, cp.CreateSandboxRequest{Title: "Ocupa", Blueprint: "linux-claude"}); err != nil {

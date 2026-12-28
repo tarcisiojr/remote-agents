@@ -1014,7 +1014,7 @@ func TestLoginRecente(t *testing.T) {
 		t.Errorf("a conta própria não é de um provedor: %v", err)
 	}
 	policy.LoginDays = 0
-	c.must(c.Store.SetAPITokenPolicy(ctx, policy))
+	c.must(c.Store.SetAPITokenPolicy(ctx, policy, ""))
 	if out := c.pass(); len(out) != 1 {
 		t.Errorf("0 não exige: %+v", out)
 	}

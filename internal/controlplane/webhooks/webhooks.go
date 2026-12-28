@@ -520,8 +520,8 @@ func (s *Service) Policy(ctx context.Context) (cp.WebhookPolicy, error) {
 	return s.store.WebhookPolicy(ctx)
 }
 
-// SetPolicy troca as regras da organização.
-func (s *Service) SetPolicy(ctx context.Context, user cp.User, p cp.WebhookPolicy) (cp.WebhookPolicy, error) {
+// SetPolicy troca as regras da organização; com seen, só se ainda são as dessa revisão.
+func (s *Service) SetPolicy(ctx context.Context, user cp.User, p cp.WebhookPolicy, seen string) (cp.WebhookPolicy, error) {
 	if err := cp.Authorize(user, cp.ManageWebhooks, cp.OrgWide); err != nil {
 		return cp.WebhookPolicy{}, err
 	}
@@ -535,7 +535,7 @@ func (s *Service) SetPolicy(ctx context.Context, user cp.User, p cp.WebhookPolic
 	if len(p.Hosts) > 0 {
 		hosts = "só para " + strings.Join(p.Hosts, " ")
 	}
-	change, err := s.store.SetWebhookPolicy(ctx, p, cp.NewAudit(user, "webhook.policy", "", state+", "+hosts))
+	change, err := s.store.SetWebhookPolicy(ctx, p, seen, cp.NewAudit(user, "webhook.policy", "", state+", "+hosts))
 	if err != nil {
 		return cp.WebhookPolicy{}, err
 	}

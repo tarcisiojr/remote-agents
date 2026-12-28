@@ -85,9 +85,7 @@ func (s *Store) SecurityRules(ctx context.Context) (cp.SecurityRules, error) {
 // quem nunca a escolheu continua sem escolha.
 func (s *Store) SetSecurityRules(ctx context.Context, r cp.SecurityRules, seen string, audit cp.AuditEntry) error {
 	return s.inTx(ctx, func(tx pgx.Tx) error {
-		// A linha das regras dos tokens pode ainda não existir: só a trava da tabela
-		// impede que outro pedido a crie entre a conferência e a gravação.
-		if _, err := tx.Exec(ctx, "LOCK TABLE api_token_policy IN SHARE ROW EXCLUSIVE MODE"); err != nil {
+		if err := lockAPITokenPolicy(ctx, tx); err != nil {
 			return err
 		}
 		now, err := securityRules(ctx, tx, "FOR UPDATE OF o")

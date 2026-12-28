@@ -83,7 +83,7 @@ func TestEditorPelaAPI(t *testing.T) {
 			t.Errorf("código errado: %d %s", status, body)
 		}
 	}
-	if err := h.store.SetAPITokenPolicy(ctx, cp.APITokenPolicy{Enabled: true, MaxDays: 90}); err != nil {
+	if err := h.store.SetAPITokenPolicy(ctx, cp.APITokenPolicy{Enabled: true, MaxDays: 90}, ""); err != nil {
 		t.Fatal(err)
 	}
 	_, body = do(t, c, http.MethodPost, h.ts.URL+"/api/v1/tokens", `{"name":"CI","scopes":["sandboxes:write"],"expiresInDays":1}`, csrf)

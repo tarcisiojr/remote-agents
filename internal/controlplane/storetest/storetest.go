@@ -20,6 +20,7 @@ import (
 func Run(t *testing.T, newStore func(t *testing.T) cp.Store) {
 	t.Run("usuarios", func(t *testing.T) { testUsers(t, newStore(t)) })
 	t.Run("times", func(t *testing.T) { testTeams(t, newStore(t)) })
+	t.Run("revisões das políticas", func(t *testing.T) { testRevisions(t, newStore(t)) })
 	t.Run("formas de login", func(t *testing.T) { testLogins(t, newStore(t)) })
 	t.Run("grupos do login", func(t *testing.T) { testLoginGroups(t, newStore(t)) })
 	t.Run("último administrador que entra", func(t *testing.T) { testLastAdminWhoEnters(t, newStore(t)) })
@@ -1041,14 +1042,14 @@ func testLimits(t *testing.T, s cp.Store) {
 		NotesPerHour: 4, EventsPerHour: 5, Sizes: []cp.Size{{Name: "Pequeno", CPUs: 1, MemoryMB: 1024}},
 	}
 	for _, l := range []*cp.Limits{nil, {SandboxesPerUser: 1}, &want} { // a segunda gravação substitui a primeira
-		if err := s.SetLimits(ctx, l); err != nil {
+		if err := s.SetLimits(ctx, l, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if got, err := s.Limits(ctx); err != nil || got == nil || !reflect.DeepEqual(*got, want) {
 		t.Fatalf("Limits: %+v %v", got, err)
 	}
-	if err := s.SetLimits(ctx, nil); err != nil {
+	if err := s.SetLimits(ctx, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := s.Limits(ctx); err != nil || got != nil {

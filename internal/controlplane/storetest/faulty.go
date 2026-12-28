@@ -102,8 +102,8 @@ func (f *Faulty) ListNetworkBlocks(ctx context.Context) ([]cp.NetworkBlock, erro
 	return query(f, "ListNetworkBlocks", func() ([]cp.NetworkBlock, error) { return f.Store.ListNetworkBlocks(ctx) })
 }
 
-func (f *Faulty) SetLimits(ctx context.Context, l *cp.Limits) error {
-	return run(f, "SetLimits", func() error { return f.Store.SetLimits(ctx, l) })
+func (f *Faulty) SetLimits(ctx context.Context, l *cp.Limits, seen string) error {
+	return run(f, "SetLimits", func() error { return f.Store.SetLimits(ctx, l, seen) })
 }
 
 func (f *Faulty) CustomAgents(ctx context.Context) ([]cp.Agent, error) {

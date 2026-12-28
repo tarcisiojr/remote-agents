@@ -45,7 +45,7 @@ func setup(t *testing.T) env {
 	s := New(db, audit, slog.New(slog.NewTextHandler(logs, nil)))
 	clock := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return clock }
-	if err := s.SetPolicy(ctx, ops, cp.APITokenPolicy{Enabled: true, MaxDays: 90}); err != nil {
+	if err := s.SetPolicy(ctx, ops, cp.APITokenPolicy{Enabled: true, MaxDays: 90}, ""); err != nil {
 		t.Fatal(err)
 	}
 	return env{Service: s, db: db, audit: audit, logs: logs, clock: &clock, ana: ana, ops: ops}
@@ -124,7 +124,7 @@ func TestPedidoDeTokenInvalido(t *testing.T) {
 // A validade padrão não passa da máxima da organização.
 func TestValidadePadraoCurta(t *testing.T) {
 	e := setup(t)
-	if err := e.SetPolicy(ctx, e.ops, cp.APITokenPolicy{Enabled: true, MaxDays: 7}); err != nil {
+	if err := e.SetPolicy(ctx, e.ops, cp.APITokenPolicy{Enabled: true, MaxDays: 7}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if token, _ := e.create(t, CreateRequest{Name: "CI"}); token.ExpiresAt.Sub(token.CreatedAt) != 7*24*time.Hour {
@@ -155,7 +155,7 @@ func TestTokenRecusadoNaHora(t *testing.T) {
 	}
 	policy := func(p cp.APITokenPolicy) {
 		t.Helper()
-		if err := e.SetPolicy(ctx, e.ops, p); err != nil {
+		if err := e.SetPolicy(ctx, e.ops, p, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -214,7 +214,7 @@ func TestTokenEsperaLoginRecente(t *testing.T) {
 	}
 	days := func(n int) {
 		t.Helper()
-		if err := e.SetPolicy(ctx, e.ops, cp.APITokenPolicy{Enabled: true, MaxDays: 90, LoginDays: n}); err != nil {
+		if err := e.SetPolicy(ctx, e.ops, cp.APITokenPolicy{Enabled: true, MaxDays: 90, LoginDays: n}, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -333,23 +333,23 @@ func TestQuemRevogaETrocaAsRegras(t *testing.T) {
 	if err := e.Revoke(ctx, e.ana, b.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.SetPolicy(ctx, e.ana, cp.APITokenPolicy{Enabled: true, MaxDays: 5}); !errors.Is(err, cp.ErrForbidden) {
+	if err := e.SetPolicy(ctx, e.ana, cp.APITokenPolicy{Enabled: true, MaxDays: 5}, ""); !errors.Is(err, cp.ErrForbidden) {
 		t.Errorf("regras por quem não administra: %v", err)
 	}
 	for _, days := range []int{0, -1, 366} {
-		if err := e.SetPolicy(ctx, e.ops, cp.APITokenPolicy{Enabled: true, MaxDays: days}); !errors.Is(err, cp.ErrInvalidInput) {
+		if err := e.SetPolicy(ctx, e.ops, cp.APITokenPolicy{Enabled: true, MaxDays: days}, ""); !errors.Is(err, cp.ErrInvalidInput) {
 			t.Errorf("máximo de %d dias: %v", days, err)
 		}
 	}
 	for _, days := range []int{-1, 366} {
-		if err := e.SetPolicy(ctx, e.ops, cp.APITokenPolicy{Enabled: true, MaxDays: 90, LoginDays: days}); !errors.Is(err, cp.ErrInvalidInput) {
+		if err := e.SetPolicy(ctx, e.ops, cp.APITokenPolicy{Enabled: true, MaxDays: 90, LoginDays: days}, ""); !errors.Is(err, cp.ErrInvalidInput) {
 			t.Errorf("login a cada %d dias: %v", days, err)
 		}
 	}
 	if p, err := e.Policy(ctx); err != nil || p != (cp.APITokenPolicy{Enabled: true, MaxDays: 90}) {
 		t.Errorf("as regras não deveriam ter mudado: %+v %v", p, err)
 	}
-	if err := e.SetPolicy(ctx, e.ops, cp.APITokenPolicy{MaxDays: 365, LoginDays: 15}); err != nil {
+	if err := e.SetPolicy(ctx, e.ops, cp.APITokenPolicy{MaxDays: 365, LoginDays: 15}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := e.Create(ctx, e.ana, CreateRequest{Name: "x", Scopes: []cp.Scope{cp.TasksRead}}); !errors.Is(err, cp.ErrConflict) {
@@ -407,7 +407,7 @@ func TestBancoForaDoAr(t *testing.T) {
 		{"APITokenPolicy", create}, {"ListAPITokens", create}, {"CreateAPIToken", create},
 		{"APITokenPolicy", list}, {"ListAPITokens", list},
 		{"DeleteAPIToken", func() error { return e.Revoke(ctx, e.ana, token.ID) }},
-		{"SetAPITokenPolicy", func() error { return e.SetPolicy(ctx, e.ops, cp.APITokenPolicy{MaxDays: 1}) }},
+		{"SetAPITokenPolicy", func() error { return e.SetPolicy(ctx, e.ops, cp.APITokenPolicy{MaxDays: 1}, "") }},
 	} {
 		e.db.Fail(c.fail)
 		// Uma falha do banco não é uma recusa: quem chama precisa tentar de novo.

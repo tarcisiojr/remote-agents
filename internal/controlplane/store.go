@@ -441,7 +441,9 @@ type ConnectionStore interface {
 type LimitStore interface {
 	// Limits devolve nil quando valem os padrões, e SetLimits com nil volta a eles.
 	Limits(ctx context.Context) (*Limits, error)
-	SetLimits(ctx context.Context, l *Limits) error
+	// SetLimits devolve ErrRevisionChanged se os guardados não têm mais a revisão seen;
+	// vazia, grava sem conferir. As demais políticas com seen seguem a mesma regra.
+	SetLimits(ctx context.Context, l *Limits, seen string) error
 }
 
 // AgentStore guarda os agentes homologados pelo administrador.

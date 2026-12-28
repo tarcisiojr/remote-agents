@@ -300,8 +300,8 @@ func testSecurityRules(t *testing.T, s cp.Store) {
 
 	// Uma mudança em qualquer das partes, por outra tela, recusa quem viu a de antes.
 	for name, change := range map[string]func() error{
-		"tokens":      func() error { return s.SetAPITokenPolicy(ctx, cp.DefaultAPITokenPolicy) },
-		"skills":      func() error { return s.SetProfilePolicy(ctx, cp.DefaultProfilePolicy) },
+		"tokens":      func() error { return s.SetAPITokenPolicy(ctx, cp.DefaultAPITokenPolicy, "") },
+		"skills":      func() error { return s.SetProfilePolicy(ctx, cp.DefaultProfilePolicy, "") },
 		"organização": func() error { return s.SetOrganization(ctx, cp.Organization{Name: "Acme"}) },
 	} {
 		seen := read()

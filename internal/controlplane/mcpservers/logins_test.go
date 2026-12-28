@@ -58,7 +58,7 @@ func (e *loginEnv) rules(t *testing.T, change func(*cp.ProfilePolicy)) {
 		t.Fatal(err)
 	}
 	change(&p)
-	if err := e.Store.SetProfilePolicy(ctx, p); err != nil {
+	if err := e.Store.SetProfilePolicy(ctx, p, ""); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -345,12 +345,15 @@ func TestServidorMudaDuranteAAutorizacao(t *testing.T) {
 			r.ClientID = new("x")
 			_, _ = e.change(e.Admin, srv.ID, r)
 		},
-		"saindo":    func(e *loginEnv, srv cp.MCPServer) { srv.Ready = false; _ = e.Store.UpdateMCPServer(ctx, srv) },
-		"cofre":     func(e *loginEnv, _ cp.MCPServer) { e.vault.write = errors.New("fora") },
-		"banco":     func(e *loginEnv, _ cp.MCPServer) { e.db.Fail("PutMCPLogin") },
-		"registro":  func(e *loginEnv, _ cp.MCPServer) { e.db.FailAfter("PutMCPLogin", 1) },
-		"leitura":   func(e *loginEnv, _ cp.MCPServer) { e.db.Fail("GetMCPLogin") },
-		"desligado": func(e *loginEnv, _ cp.MCPServer) { p := cp.DefaultProfilePolicy; _ = e.Store.SetProfilePolicy(ctx, p) },
+		"saindo":   func(e *loginEnv, srv cp.MCPServer) { srv.Ready = false; _ = e.Store.UpdateMCPServer(ctx, srv) },
+		"cofre":    func(e *loginEnv, _ cp.MCPServer) { e.vault.write = errors.New("fora") },
+		"banco":    func(e *loginEnv, _ cp.MCPServer) { e.db.Fail("PutMCPLogin") },
+		"registro": func(e *loginEnv, _ cp.MCPServer) { e.db.FailAfter("PutMCPLogin", 1) },
+		"leitura":  func(e *loginEnv, _ cp.MCPServer) { e.db.Fail("GetMCPLogin") },
+		"desligado": func(e *loginEnv, _ cp.MCPServer) {
+			p := cp.DefaultProfilePolicy
+			_ = e.Store.SetProfilePolicy(ctx, p, "")
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := setupLogin(t)
@@ -449,7 +452,9 @@ func TestOCorteENaHora(t *testing.T) {
 	for name, cut := range map[string]func(e *loginEnv, srv cp.MCPServer) error{
 		"pessoa bloqueada": func(e *loginEnv, _ cp.MCPServer) error { return e.Store.SetUserAccess(ctx, e.Ana.ID, e.Ana.Role, true) },
 		"servidor apagado": func(e *loginEnv, srv cp.MCPServer) error { return e.Delete(ctx, e.Admin, srv.ID) },
-		"regra desligada":  func(e *loginEnv, _ cp.MCPServer) error { return e.Store.SetProfilePolicy(ctx, cp.DefaultProfilePolicy) },
+		"regra desligada": func(e *loginEnv, _ cp.MCPServer) error {
+			return e.Store.SetProfilePolicy(ctx, cp.DefaultProfilePolicy, "")
+		},
 		"destino retirado": func(e *loginEnv, _ cp.MCPServer) error { e.net.hosts = nil; return nil },
 		"outro endereço": func(e *loginEnv, srv cp.MCPServer) error {
 			r := oauthRequest("docs")

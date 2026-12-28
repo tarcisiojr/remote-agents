@@ -65,7 +65,7 @@ func (f *forgotten) keep(d time.Duration) {
 	f.t.Helper()
 	l := f.Svc.DefaultLimits()
 	l.KeepSuspended = int64(d / time.Second)
-	if err := f.Store.SetLimits(context.Background(), &l); err != nil {
+	if err := f.Store.SetLimits(context.Background(), &l, ""); err != nil {
 		f.t.Fatal(err)
 	}
 }

@@ -305,7 +305,7 @@ func TestAgendamentoComPlaybookMudaDeTime(t *testing.T) {
 		a.Team(t, id, map[*cp.User]cp.TeamRole{&a.Ana: cp.TeamMember, &a.Bia: cp.TeamMaintainer})
 	}
 	s, own := withPlaybook(t, a)
-	if err := s.SetTeamPolicy(ctx, a.Admin, "fechado", cp.TeamProfilePolicy{PersonalSkills: true}); err != nil {
+	if err := s.SetTeamPolicy(ctx, a.Admin, "fechado", cp.TeamProfilePolicy{PersonalSkills: true}, ""); err != nil {
 		t.Fatal(err)
 	}
 	ofTeam, err := s.CreatePlaybook(ctx, a.Bia, cp.ProfileRef{Level: cp.ProfileTeam, TeamID: "aberto"}, playbookOf(playbookText))

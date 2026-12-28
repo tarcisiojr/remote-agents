@@ -129,7 +129,7 @@ func TestWorkspaceDoTimeNaoSaiDele(t *testing.T) {
 				e, gil, _, sb := teamCopy(t)
 				limits := e.Svc.DefaultLimits()
 				limits.SandboxesPerUser = 5 // a troca que falhou deixa a anterior
-				if err := e.Store.SetLimits(ctx, &limits); err != nil {
+				if err := e.Store.SetLimits(ctx, &limits, ""); err != nil {
 					t.Fatal(err)
 				}
 				b, err := copyIt(e, c.change(t, &e, sb.ID))

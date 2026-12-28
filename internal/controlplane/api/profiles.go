@@ -56,15 +56,15 @@ func (s *Server) profileRoutes(mux *http.ServeMux) {
 			pattern: "GET /api/v1/profile-preview", summary: "Mostra o que o agente de uma sandbox nova receberia", handler: s.handleProfilePreview,
 			query: []param{{name: "teamId", about: "Time da sandbox; vazio, pessoal"}, {name: "blueprint", about: "Id do blueprint; vazio, o padrão"}}, out: profiles.Preview{},
 		},
-		route{pattern: "GET /api/v1/profile-policy", summary: "Mostra as regras da organização para os perfis", handler: s.handleProfilePolicy, out: cp.ProfilePolicy{}},
+		route{pattern: "GET /api/v1/profile-policy", summary: "Mostra as regras da organização para os perfis", handler: s.handleProfilePolicy, out: profilePolicyView{}},
 		route{
 			pattern: "PUT /api/v1/profile-policy", summary: "Troca as regras da organização para os perfis", handler: s.handleSetProfilePolicy, action: cp.ManageOrganization,
-			body: cp.ProfilePolicy{}, needs: []string{"personalSkills", "commands", "maxFileKb", "maxFiles", "maxSkills", "maxLevelKb", "personalPlaybooks", "maxPlaybooks", "personalMcp", "maxMcpServers", "maxMcpKb", "mcpSeconds", "mcpLogins"},
+			note: revisionNote, body: profilePolicyView{}, needs: []string{"personalSkills", "commands", "maxFileKb", "maxFiles", "maxSkills", "maxLevelKb", "personalPlaybooks", "maxPlaybooks", "personalMcp", "maxMcpServers", "maxMcpKb", "mcpSeconds", "mcpLogins"},
 		},
-		route{pattern: "GET /api/v1/teams/{id}/profile-policy", summary: "Mostra o que o time restringe nos perfis", handler: s.handleTeamProfilePolicy, out: cp.TeamProfilePolicy{}},
+		route{pattern: "GET /api/v1/teams/{id}/profile-policy", summary: "Mostra o que o time restringe nos perfis", handler: s.handleTeamProfilePolicy, out: teamProfilePolicyView{}},
 		route{
 			pattern: "PUT /api/v1/teams/{id}/profile-policy", summary: "Restringe os perfis nas sandboxes do time", handler: s.handleSetTeamProfilePolicy,
-			body: cp.TeamProfilePolicy{}, needs: []string{"personalSkills", "commands", "personalPlaybooks", "personalMcp", "mcpLogins"},
+			note: revisionNote, body: teamProfilePolicyView{}, needs: []string{"personalSkills", "commands", "personalPlaybooks", "personalMcp", "mcpLogins"},
 		},
 		route{pattern: "GET /api/v1/sandboxes/{id}/profile", summary: "Mostra o perfil em vigor na sandbox e se há um novo", handler: s.handleSandboxProfile, out: profiles.SandboxView{}},
 		route{pattern: "POST /api/v1/sandboxes/{id}/profile", summary: "Aplica o perfil de agora na sandbox ligada", handler: s.handleApplyProfile, status: http.StatusOK, out: profiles.SandboxView{}},
@@ -327,25 +327,39 @@ func (s *Server) handleProfilePreview(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusOK)(s.profiles.Preview(r.Context(), UserFrom(r), q.Get("teamId"), q.Get("blueprint")))
 }
 
+// profilePolicyView são as regras com a revisão: a lida ou, ao gravar, a que a pessoa viu.
+type profilePolicyView struct {
+	cp.ProfilePolicy
+	Revision string `json:"revision"`
+}
+
+// teamProfilePolicyView é o mesmo, para a escolha do time.
+type teamProfilePolicyView struct {
+	cp.TeamProfilePolicy
+	Revision string `json:"revision"`
+}
+
 func (s *Server) handleProfilePolicy(w http.ResponseWriter, r *http.Request) {
-	respond(w, http.StatusOK)(s.profiles.Policy(r.Context()))
+	p, err := s.profiles.Policy(r.Context())
+	respond(w, http.StatusOK)(profilePolicyView{p, p.Revision()}, err)
 }
 
 func (s *Server) handleSetProfilePolicy(w http.ResponseWriter, r *http.Request) {
-	var p cp.ProfilePolicy
+	var p profilePolicyView
 	if DecodeJSON(w, r, &p) {
-		respondEmpty(w, s.profiles.SetPolicy(r.Context(), UserFrom(r), p))
+		respondEmpty(w, s.profiles.SetPolicy(r.Context(), UserFrom(r), p.ProfilePolicy, p.Revision))
 	}
 }
 
 func (s *Server) handleTeamProfilePolicy(w http.ResponseWriter, r *http.Request) {
-	respond(w, http.StatusOK)(s.profiles.TeamPolicy(r.Context(), UserFrom(r), r.PathValue("id")))
+	p, err := s.profiles.TeamPolicy(r.Context(), UserFrom(r), r.PathValue("id"))
+	respond(w, http.StatusOK)(teamProfilePolicyView{p, p.Revision()}, err)
 }
 
 func (s *Server) handleSetTeamProfilePolicy(w http.ResponseWriter, r *http.Request) {
-	var p cp.TeamProfilePolicy
+	var p teamProfilePolicyView
 	if DecodeJSON(w, r, &p) {
-		respondEmpty(w, s.profiles.SetTeamPolicy(r.Context(), UserFrom(r), r.PathValue("id"), p))
+		respondEmpty(w, s.profiles.SetTeamPolicy(r.Context(), UserFrom(r), r.PathValue("id"), p.TeamProfilePolicy, p.Revision))
 	}
 }
 

@@ -30,7 +30,7 @@ func TestLoginNosServidoresMCPPelaAPI(t *testing.T) {
 	call(admin, "POST", "/profiles/organization/mcp-servers", body, 409, "as regras não aceitam")
 	policy := cp.DefaultProfilePolicy
 	policy.MCPLogins = true
-	if err := h.store.SetProfilePolicy(ctx, policy); err != nil {
+	if err := h.store.SetProfilePolicy(ctx, policy, ""); err != nil {
 		t.Fatal(err)
 	}
 	call(admin, "POST", "/profiles/organization/mcp-servers", body, 201, `"auth":"oauth"`)
@@ -107,7 +107,7 @@ func TestConectarPelaAPI(t *testing.T) {
 	h := newFullHarness(t)
 	policy := cp.DefaultProfilePolicy
 	policy.MCPLogins = true
-	if err := h.store.SetProfilePolicy(context.Background(), policy); err != nil {
+	if err := h.store.SetProfilePolicy(context.Background(), policy, ""); err != nil {
 		t.Fatal(err)
 	}
 	login := cptest.NewMCPLogin(time.Now)

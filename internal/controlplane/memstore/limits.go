@@ -18,9 +18,12 @@ func (s *Store) Limits(context.Context) (*cp.Limits, error) {
 }
 
 // SetLimits guarda os valores; nil volta aos padrões.
-func (s *Store) SetLimits(_ context.Context, l *cp.Limits) error {
+func (s *Store) SetLimits(_ context.Context, l *cp.Limits, seen string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := cp.CheckRevision(seen, s.limits); err != nil {
+		return err
+	}
 	if l == nil {
 		s.limits = nil
 		return nil

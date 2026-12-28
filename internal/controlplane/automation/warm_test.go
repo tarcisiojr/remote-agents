@@ -128,7 +128,7 @@ func TestReservaQueNaoSobeDaLugarASandboxNova(t *testing.T) {
 func TestReservaNoLimiteDeSandboxes(t *testing.T) {
 	a := cptest.SetupAuto(t, cptest.Accounts{Username: "ana"})
 	ctx := context.Background()
-	_ = a.Store.SetLimits(ctx, &cp.Limits{DoneSuspend: -1, DoneKeep: -1, SandboxesPerUser: 1, NotesPerHour: 5})
+	_ = a.Store.SetLimits(ctx, &cp.Limits{DoneSuspend: -1, DoneKeep: -1, SandboxesPerUser: 1, NotesPerHour: 5}, "")
 	tr, _ := cptest.NewTrigger(t, a)
 	setWarm(t, a, tr.ID, 2)
 	if err := a.Auto.KeepWarm(ctx); err == nil || len(pooled(t, a, tr.ID)) != 1 {

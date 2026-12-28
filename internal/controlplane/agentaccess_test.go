@@ -803,7 +803,7 @@ func TestAValidadeEADaPoliticaDoTime(t *testing.T) {
 	a.Team(t, "team-a", map[*cp.User]cp.TeamRole{&a.Ana: cp.TeamMember})
 	limits := a.Svc.DefaultLimits()
 	limits.AgentTokenTTL = 1800
-	if err := a.Svc.SetLimits(ctx, a.Admin, &limits); err != nil {
+	if err := a.Svc.SetLimits(ctx, a.Admin, &limits, ""); err != nil {
 		t.Fatal(err)
 	}
 	team, _ := a.Store.GetTeam(ctx, "team-a")
@@ -829,7 +829,7 @@ func TestAValidadeEADaPoliticaDoTime(t *testing.T) {
 	}
 	for _, bad := range []int64{0, 59, 86401} {
 		limits.AgentTokenTTL = bad
-		if err := a.Svc.SetLimits(ctx, a.Admin, &limits); !errors.Is(err, cp.ErrInvalidInput) {
+		if err := a.Svc.SetLimits(ctx, a.Admin, &limits, ""); !errors.Is(err, cp.ErrInvalidInput) {
 			t.Errorf("%d s: %v", bad, err)
 		}
 	}

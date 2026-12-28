@@ -402,7 +402,7 @@ func TestRevisaoSemVagaEspera(t *testing.T) {
 	e := setupReview(t, cp.TriggerReview{})
 	limits, _ := e.Svc.Limits(context.Background())
 	limits.RunningPerUser = 1
-	if err := e.Store.SetLimits(context.Background(), &limits); err != nil {
+	if err := e.Store.SetLimits(context.Background(), &limits, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.Svc.CreateSandbox(context.Background(), e.Ana, cp.CreateSandboxRequest{Blueprint: "linux-claude"}); err != nil {
@@ -411,7 +411,7 @@ func TestRevisaoSemVagaEspera(t *testing.T) {
 	e.open("c1111111aaaa")
 	e.state(cp.ReviewWaiting, "vaga")
 	limits.RunningPerUser = 5
-	if err := e.Store.SetLimits(context.Background(), &limits); err != nil {
+	if err := e.Store.SetLimits(context.Background(), &limits, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.Auto.Reviews(context.Background()); err != nil {

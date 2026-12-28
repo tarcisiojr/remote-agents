@@ -197,7 +197,7 @@ func bearer(token string) map[string]string {
 func issue(t *testing.T, store cp.Store, user cp.User, scopes ...cp.Scope) string {
 	t.Helper()
 	ctx := context.Background()
-	if err := store.SetAPITokenPolicy(ctx, cp.APITokenPolicy{Enabled: true, MaxDays: 90}); err != nil {
+	if err := store.SetAPITokenPolicy(ctx, cp.APITokenPolicy{Enabled: true, MaxDays: 90}, ""); err != nil {
 		t.Fatal(err)
 	}
 	list, _ := store.ListAPITokens(ctx, user.ID)
@@ -303,7 +303,7 @@ func TestTokenDePontaAPonta(t *testing.T) {
 	if status, body := do(t, admin, http.MethodPut, v1+"/token-policy", `{"enabled":true,"maxDays":30,"loginDays":30}`, csrf); status != http.StatusNoContent {
 		t.Fatalf("ligar: %d %s", status, body)
 	}
-	if status, body := do(t, c, http.MethodGet, v1+"/token-policy", "", nil); status != http.StatusOK || body != `{"enabled":true,"maxDays":30,"loginDays":30}`+"\n" {
+	if status, body := do(t, c, http.MethodGet, v1+"/token-policy", "", nil); status != http.StatusOK || !strings.HasPrefix(body, `{"enabled":true,"maxDays":30,"loginDays":30,"revision":"`) {
 		t.Fatalf("regras: %d %s", status, body)
 	}
 	if status, _ := do(t, c, http.MethodPost, v1+"/tokens", create, nil); status != http.StatusForbidden {
@@ -459,9 +459,9 @@ func TestMudancasValemNoPedidoSeguinte(t *testing.T) {
 	get("/audit", 401, "bloqueado")
 	access(cp.RoleAdmin, false)
 	get("/audit", 200, "results")
-	_ = h.store.SetAPITokenPolicy(ctx, cp.APITokenPolicy{MaxDays: 90})
+	_ = h.store.SetAPITokenPolicy(ctx, cp.APITokenPolicy{MaxDays: 90}, "")
 	get("/audit", 401, "desligou")
-	_ = h.store.SetAPITokenPolicy(ctx, cp.APITokenPolicy{Enabled: true, MaxDays: 0})
+	_ = h.store.SetAPITokenPolicy(ctx, cp.APITokenPolicy{Enabled: true, MaxDays: 0}, "")
 	get("/audit", 401, "venceu")
 }
 

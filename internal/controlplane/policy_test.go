@@ -131,7 +131,7 @@ func TestCatalogoDeTamanhosInvalido(t *testing.T) {
 	} {
 		l := e.Svc.DefaultLimits()
 		l.Sizes = sizes
-		if err := e.Svc.SetLimits(ctx, e.Admin, &l); !errors.Is(err, cp.ErrInvalidInput) {
+		if err := e.Svc.SetLimits(ctx, e.Admin, &l, ""); !errors.Is(err, cp.ErrInvalidInput) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

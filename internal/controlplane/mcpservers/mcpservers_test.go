@@ -493,7 +493,7 @@ func TestOQueCadaSandboxRecebe(t *testing.T) {
 	// O time só fecha; a organização fecha para todos.
 	closed := cp.DefaultTeamProfilePolicy
 	closed.PersonalMCP = false
-	if err := e.Store.SetTeamProfilePolicy(ctx, "time", closed); err != nil {
+	if err := e.Store.SetTeamProfilePolicy(ctx, "time", closed, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := gets(cp.Sandbox{TeamID: "time"}, e.Ana); got != orgDocs.ID+" "+teamOnly.ID {
@@ -504,7 +504,7 @@ func TestOQueCadaSandboxRecebe(t *testing.T) {
 	}
 	policy := cp.DefaultProfilePolicy
 	policy.PersonalMCP = false
-	if err := e.Store.SetProfilePolicy(ctx, policy); err != nil {
+	if err := e.Store.SetProfilePolicy(ctx, policy, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := gets(cp.Sandbox{}, e.Ana); got != orgDocs.ID {
@@ -890,7 +890,7 @@ func TestPedidosAoMesmoTempo(t *testing.T) {
 	e := setup(t)
 	policy := cp.DefaultProfilePolicy
 	policy.MCPSeconds = 5
-	if err := e.Store.SetProfilePolicy(ctx, policy); err != nil {
+	if err := e.Store.SetProfilePolicy(ctx, policy, ""); err != nil {
 		t.Fatal(err)
 	}
 	srv, sb := e.create(t, e.lead, team, request("docs")), e.sandbox(t, "time")

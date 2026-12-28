@@ -444,7 +444,7 @@ func TestPing(t *testing.T) {
 	_, err = e.Resend(ctx, e.bia, w.ID, "whd-nao")
 	e.check("entrega que não existe", errors.Is(err, cp.ErrNotFound))
 	e.db.Fail("SetWebhookPolicy")
-	_, err = e.SetPolicy(ctx, e.ops, cp.WebhookPolicy{})
+	_, err = e.SetPolicy(ctx, e.ops, cp.WebhookPolicy{}, "")
 	e.check("regras não gravadas", errors.Is(err, storetest.ErrInjected))
 }
 

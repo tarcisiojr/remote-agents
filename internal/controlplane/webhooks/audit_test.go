@@ -218,7 +218,7 @@ func TestParadaDaCopiaDeixaRastroNela(t *testing.T) {
 		return func(e *env, id string) error { _, err := e.Update(ctx, e.ops, id, req); return err }
 	}
 	policy := func(p cp.WebhookPolicy) func(*env, string) error {
-		return func(e *env, _ string) error { _, err := e.SetPolicy(ctx, e.ops, p); return err }
+		return func(e *env, _ string) error { _, err := e.SetPolicy(ctx, e.ops, p, ""); return err }
 	}
 	on := policy(cp.WebhookPolicy{Enabled: true})
 	for name, c := range map[string]struct {

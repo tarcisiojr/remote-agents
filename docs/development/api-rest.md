@@ -180,6 +180,7 @@ pode mudar. `details` aparece quando se sabe qual campo foi recusado.
 | 409 | `agent_missing`, `session_exists` | A sandbox não tem o agente da sessão, com o que fazer na mensagem; ou já existe uma sessão com esse nome |
 | 409 | `conflict`, `invalid_state`, `not_running` | O estado atual não permite, ou mudou desde que se leu |
 | 409 | `state_changed` | A sandbox não está mais no estado em que você a viu, informado em `state`, ou terminou de ligar enquanto você a cancelava. Nada foi feito: leia-a de novo antes de repetir |
+| 409 | `revision_changed` | As regras não são mais as da `revision` enviada: alguém as mudou. Nada foi gravado: leia-as de novo antes de repetir |
 | 409 | `second_factor_needed` | A regra nova exigiria de você um segundo fator que você ainda não tem: ligue o seu antes |
 | 403, 429 | `suggest_not_allowed`, `too_many_suggestions` | O convite é só para ver; ou há 3 sugestões suas esperando, 10 na sessão ou 20 na última hora |
 | 409 | `agent_busy`, `agent_waiting`, `agent_unknown`, `draft` | A sugestão não foi digitada e continua esperando: o agente trabalha, pede uma resposta, não se sabe o que ele faz, ou o dono digitou algo na linha |
@@ -198,6 +199,16 @@ pode mudar. `details` aparece quando se sabe qual campo foi recusado.
 | 429 | `too_many_attempts` | Tentativas demais |
 | 500 | `internal` | Falha da plataforma, sem detalhes |
 | 502 | `secrets_unavailable`, `agent_error` | O cofre, o servidor de código ou a sandbox não respondeu |
+
+### Gravar sem desfazer o que outra pessoa mudou
+
+Os limites, as regras dos tokens, dos webhooks e dos perfis (da organização e do
+time) são gravados inteiros. A leitura traz uma `revision`, que muda com o
+conteúdo; mande-a de volta no `PUT` (ou em `?revision=`, no `DELETE /limits`). Se
+alguém mudou as regras nesse meio-tempo, a resposta é `409`, com o código
+`revision_changed`, e nada é gravado: leia de novo e refaça a sua mudança. De duas
+gravações simultâneas com a mesma `revision`, só uma vale. Sem o campo, vale a
+última gravação, como antes. Não interprete o valor: ele só serve para comparar.
 
 Toda resposta traz `X-Request-Id`. Quem chama pode enviar o próprio, em formato
 UUID. O mesmo número aparece nos registros do control plane e do Relay, em tudo o
@@ -231,8 +242,8 @@ Endereços relativos a `/api/v1`.
 | `GET /tokens` | Tokens de API da pessoa, sem o valor. `expired` diz se venceu; `expiresAt` já conta a validade máxima da organização |
 | `POST /tokens` | Cria: `name`, `scopes` e `expiresInDays` (30, se faltar). O valor vem só aqui, em `secret`. 409 se a organização desligou os tokens, se o nome se repete ou no limite de 20 |
 | `DELETE /tokens/{id}` | Revoga um token próprio; o administrador, o de qualquer pessoa |
-| `GET /token-policy` | Regras dos tokens: `enabled`, `maxDays` e `loginDays` (de quantos em quantos dias quem entra por um provedor precisa entrar; 0 não exige) |
-| `PUT /token-policy` | Altera (administrador), com os três campos; vale na hora para os que já existem |
+| `GET /token-policy` | Regras dos tokens: `enabled`, `maxDays` e `loginDays` (de quantos em quantos dias quem entra por um provedor precisa entrar; 0 não exige), com a [`revision`](#gravar-sem-desfazer-o-que-outra-pessoa-mudou) |
+| `PUT /token-policy` | Altera (administrador), com os três campos; vale na hora para os que já existem. Aceita `revision` |
 | `GET /access/tokens` | Tokens de todos (administrador) |
 | `GET /webhooks` | [Webhooks de saída](webhooks.md) da pessoa, dos times de que é maintainer e, para o administrador, de todos. O `url` só aparece para quem criou; os outros veem o `host`. `blocked` diz por que um webhook ligado não recebe nada: `policy`, `host` ou `access` |
 | `POST /webhooks` | Cria: `name`, `url` (`https`), `scope` (`personal`; `team`, com `teamId`, por um maintainer; `organization`, pelo administrador), `events` e, para nascer pausado, `state: "paused"`. O segredo vem só aqui, em `secret`. 409 se a organização desligou os webhooks ou no limite de 20 por pessoa |
@@ -242,8 +253,8 @@ Endereços relativos a `/api/v1`.
 | `POST /webhooks/{id}/ping` | Pede uma entrega de teste (202) |
 | `GET /webhooks/{id}/deliveries` | Entregas dos últimos 7 dias, com o corpo enviado; nunca traz o que o destino respondeu |
 | `POST /webhooks/{id}/deliveries/{deliveryId}/resend` | Envia de novo uma entrega que terminou, com o mesmo `id` e o mesmo corpo (202) |
-| `GET /webhook-policy` | Regras dos webhooks: `enabled` e `hosts` (destinos aceitos; vazio aceita qualquer um da internet) |
-| `PUT /webhook-policy` | Altera (administrador); desligar descarta o que esperava na fila |
+| `GET /webhook-policy` | Regras dos webhooks: `enabled` e `hosts` (destinos aceitos; vazio aceita qualquer um da internet), com a `revision` |
+| `PUT /webhook-policy` | Altera (administrador); desligar descarta o que esperava na fila. Aceita `revision` |
 | `GET /sandboxes` | Lista |
 | `POST /sandboxes` | Cria (202); `teamId` a põe num time, e `connectionId` escolhe a conta de código (vazio, a do repositório; ver `GET /connections/match`; um token de API não usa a de um time). `size` escolhe um dos tamanhos permitidos (vazio, o do blueprint). 409 `running_limit` se não há vaga entre as ligadas. `prompt`, só pelo navegador, guarda o pedido da primeira sessão, e `playbookId` conta o uso do [playbook](../operations/playbooks.md) de onde ele veio e guarda o agente que ele sugere. 422 se o playbook é de outro time |
 | `GET /sandboxes/{id}` | Detalhe; aceita `_expand` |
@@ -432,13 +443,13 @@ Endereços relativos a `/api/v1`.
 | `GET /connections/{id}/repositories` | Procura, com o token da conta, os repositórios que ela alcança: `search` (até 100 caracteres), `page` e `teamId`. Responde `{items: [{name, url, allowed}], nextPage}`; `allowed` diz se as listas o liberam. Uma página pode vir vazia e ainda ter `nextPage`. Só o dono, e só pelo navegador |
 | `POST /connections/{id}/repositories/impact` | O que usa a conta e perderia o repositório com a lista enviada, no formato de `usage`; não muda nada |
 | `GET /connections/{id}/permissions` | Confere ao vivo o que o token permite (`{kind, permissions: [{key, state, detail}]}`, com `state` `granted`, `missing` ou `unknown`). Num token fine-grained do GitHub, sonda os repositórios das automações da pessoa que usam a conta com pedidos incompletos, que não criam nada |
-| `GET /limits` | Tempos, limites e catálogo de tamanhos (administrador). `usage` conta as sandboxes ligadas, suspensas, com data para serem apagadas (`scheduled`) e guardadas por terem, ou poderem ter, trabalho não enviado (`held`) |
+| `GET /limits` | Tempos, limites e catálogo de tamanhos (administrador). `usage` conta as sandboxes ligadas, suspensas, com data para serem apagadas (`scheduled`) e guardadas por terem, ou poderem ter, trabalho não enviado (`held`). `revision` é a dos valores |
 | `POST /limits/preview` | O efeito dos valores enviados, sem salvar: quantas seriam suspensas (`suspended`), avisadas e apagadas em 7 dias (`deleted`), apagadas sem aviso por serem de tarefas concluídas, com tudo enviado, no prazo que já valia (`silent`), guardadas mesmo assim (`held`), que mudariam de recursos ao retomar (`resized`), e quantas pessoas já têm mais ligadas que o limite (`overRunning`) |
 | `GET /policy` | Os valores em vigor para quem pede, cada um com a origem (`installation`, `organization` ou `team`). Com `teamId`, os do time. `authorship` é a [identificação do agente no git](../operations/autoria-no-git.md). Traz também o que vale das outras regras: `maintainersEdit`, `webhooks`, `git`, `sandbox`, `teamAccounts`, `boardMovers` e `sharing`. `budget` só vem quando o time atingiu o orçamento e impede novas sandboxes: o mês e `returnsOn`, o dia em que volta |
 | `GET /policy/docker` | Quantas sandboxes têm Docker, `{"sandboxes": 3}` (administrador). Com `teamId`, só as do time. Elas o mantêm se a regra o proibir; as de reserva não contam |
 | `GET /policy/web-editor` | Quantos editores no navegador estão abertos, `{"editors": 2}` (administrador), e `missing` (`domain` ou `image`) se falta algo na instalação para oferecê-los. Com `teamId`, só os do time. Eles são encerrados se a regra os proibir |
-| `PUT /limits` | Altera. O campo ausente fica como está; `sizes`, se vier, substitui o catálogo inteiro, e `[]` o esvazia |
-| `DELETE /limits` | Volta ao padrão |
+| `PUT /limits` | Altera. O campo ausente fica como está; `sizes`, se vier, substitui o catálogo inteiro, e `[]` o esvazia. Aceita `revision` |
+| `DELETE /limits` | Volta ao padrão. Aceita `?revision=` |
 | `GET /agents` | Agentes que a plataforma conhece, com os homologados e o padrão marcados (todos veem, para escolher na sessão). `withoutImage`, só para quem administra, diz que a instalação não tem a imagem daquele agente da plataforma |
 | `PUT /agents` | Homologa: `enabled` (ids) e `default` (administrador) |
 | `DELETE /agents` | Volta aos da instalação: os que vêm com a plataforma, com o Claude Code como padrão |
@@ -563,10 +574,10 @@ nível faz está em [Perfis e skills](../operations/perfis-e-skills.md).
 | `DELETE /mcp-servers/{id}/login` | Desfaz a sua conexão; `revocation` diz o que houve no servidor de login (`revoked`, `failed` ou `manual`) |
 | `GET /mcp-logins` | As suas conexões, também as de servidores que você não recebe mais |
 | `GET /profile-preview` | O que o agente de uma sandbox nova receberia, com `teamId` e `blueprint` |
-| `GET /profile-policy` | Regras da organização para os perfis |
-| `PUT /profile-policy` | Altera (administrador). Todas as regras são obrigatórias, inclusive as dos playbooks (`personalPlaybooks`, `maxPlaybooks`) e as dos servidores MCP (`personalMcp`, `maxMcpServers`, `maxMcpKb`, `mcpSeconds`, `mcpLogins`) |
-| `GET /teams/{id}/profile-policy` | O que o time restringe |
-| `PUT /teams/{id}/profile-policy` | Altera (administrador) |
+| `GET /profile-policy` | Regras da organização para os perfis, com a `revision` |
+| `PUT /profile-policy` | Altera (administrador). Todas as regras são obrigatórias, inclusive as dos playbooks (`personalPlaybooks`, `maxPlaybooks`) e as dos servidores MCP (`personalMcp`, `maxMcpServers`, `maxMcpKb`, `mcpSeconds`, `mcpLogins`). Aceita `revision` |
+| `GET /teams/{id}/profile-policy` | O que o time restringe, com a `revision` |
+| `PUT /teams/{id}/profile-policy` | Altera (administrador). Aceita `revision` |
 | `GET /sandboxes/{id}/profile` | O que a sandbox recebeu e se há perfil novo (`outdated`) |
 | `POST /sandboxes/{id}/profile` | Aplica o perfil de agora na sandbox ligada; vale para as sessões abertas depois |
 

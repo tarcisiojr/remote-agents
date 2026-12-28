@@ -16,7 +16,7 @@ func setLimits(t *testing.T, e cptest.Env, change func(l *cp.Limits)) {
 	t.Helper()
 	l := e.Svc.DefaultLimits()
 	change(&l)
-	if err := e.Svc.SetLimits(context.Background(), e.Admin, &l); err != nil {
+	if err := e.Svc.SetLimits(context.Background(), e.Admin, &l, ""); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -292,7 +292,7 @@ func TestEfeitoDosLimitesAntesDeSalvar(t *testing.T) {
 	if u, err := e.Svc.LimitsUsage(ctx, e.Admin); err != nil || u != (cp.Usage{Running: 2, Suspended: 3}) {
 		t.Fatalf("uso: %+v %v", u, err)
 	}
-	if err := e.Svc.SetLimits(ctx, e.Admin, &l); err != nil {
+	if err := e.Svc.SetLimits(ctx, e.Admin, &l, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.Svc.ReclaimSuspended(ctx); err != nil {

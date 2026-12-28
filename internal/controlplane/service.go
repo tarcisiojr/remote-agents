@@ -265,6 +265,7 @@ type Service struct {
 	// lastBeat é a última batida do uso antes de a plataforma subir; ver StartUsage.
 	lastBeat time.Time
 	sumMu    sync.Mutex
+	limitsMu sync.Mutex // uma mudança dos limites por vez
 	slots    readySlots
 	starts   starts
 	sum      *teamSum // a soma do gasto em andamento; nil, nenhuma

@@ -335,10 +335,10 @@ func TestRegras(t *testing.T) {
 	e := setup(t, nil)
 	policy := cp.DefaultProfilePolicy
 	policy.Commands = true
-	if err := e.SetPolicy(ctx, e.lead, policy); !errors.Is(err, cp.ErrForbidden) {
+	if err := e.SetPolicy(ctx, e.lead, policy, ""); !errors.Is(err, cp.ErrForbidden) {
 		t.Errorf("maintainer mudando a organização: %v", err)
 	}
-	if err := e.SetPolicy(ctx, e.Admin, policy); err != nil || e.lastAudit(t).Action != "profile.policy" {
+	if err := e.SetPolicy(ctx, e.Admin, policy, ""); err != nil || e.lastAudit(t).Action != "profile.policy" {
 		t.Fatal(err)
 	}
 	for _, bad := range []func(*cp.ProfilePolicy){
@@ -347,7 +347,7 @@ func TestRegras(t *testing.T) {
 	} {
 		p := policy
 		bad(&p)
-		if err := e.SetPolicy(ctx, e.Admin, p); !errors.Is(err, cp.ErrInvalidInput) {
+		if err := e.SetPolicy(ctx, e.Admin, p, ""); !errors.Is(err, cp.ErrInvalidInput) {
 			t.Errorf("%+v: %v", p, err)
 		}
 	}
@@ -358,10 +358,10 @@ func TestRegras(t *testing.T) {
 	}
 	// O time fecha o que a organização abriu; só quem administra decide.
 	closed := cp.TeamProfilePolicy{}
-	if err := e.SetTeamPolicy(ctx, e.lead, "time", closed); err == nil {
+	if err := e.SetTeamPolicy(ctx, e.lead, "time", closed, ""); err == nil {
 		t.Error("o maintainer não muda as regras do time")
 	}
-	if err := e.SetTeamPolicy(ctx, e.Admin, "time", closed); err != nil {
+	if err := e.SetTeamPolicy(ctx, e.Admin, "time", closed, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := e.TeamPolicy(ctx, e.Ana, "time"); err != nil || got != closed {
@@ -382,7 +382,7 @@ func TestRegras(t *testing.T) {
 		t.Errorf("pessoal: %+v %v", p.Skills, err)
 	}
 	policy.PersonalSkills, policy.MaxSkills = false, 1
-	if err := e.SetPolicy(ctx, e.Admin, policy); err != nil {
+	if err := e.SetPolicy(ctx, e.Admin, policy, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := e.Policy(ctx); got != policy {
@@ -738,8 +738,8 @@ func TestFalhasDoBanco(t *testing.T) {
 		"Delete":           func() error { return e.Delete(ctx, e.lead, i.ID) },
 		"Dismiss":          func() error { return e.Dismiss(ctx, e.Ana, i.ID, true) },
 		"Import":           func() error { _, err := e.Import(ctx, e.lead, ref, nil); return err },
-		"SetPolicy":        func() error { return e.SetPolicy(ctx, e.Admin, cp.DefaultProfilePolicy) },
-		"SetTeamPolicy":    func() error { return e.SetTeamPolicy(ctx, e.Admin, "time", cp.DefaultTeamProfilePolicy) },
+		"SetPolicy":        func() error { return e.SetPolicy(ctx, e.Admin, cp.DefaultProfilePolicy, "") },
+		"SetTeamPolicy":    func() error { return e.SetTeamPolicy(ctx, e.Admin, "time", cp.DefaultTeamProfilePolicy, "") },
 		"Preview":          func() error { _, err := e.Preview(ctx, e.Ana, "time", ""); return err },
 		"ForSandbox":       func() error { _, err := e.ForSandbox(ctx, sb.ID); return err },
 		"Applied":          func() error { return e.Applied(ctx, sb.ID, protocol.ProfileResult{Hash: bundle.Hash}) },
@@ -824,7 +824,7 @@ func TestPlaybooksDoPerfil(t *testing.T) {
 	}
 
 	// O time proíbe os pessoais, e só nele.
-	if err := e.SetTeamPolicy(ctx, e.Admin, "time", cp.TeamProfilePolicy{PersonalSkills: true}); err != nil {
+	if err := e.SetTeamPolicy(ctx, e.Admin, "time", cp.TeamProfilePolicy{PersonalSkills: true}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.Render(ctx, e.Ana, own.ID, profiles.RenderRequest{TeamID: "time"}); !errors.Is(err, cp.ErrInvalidInput) {

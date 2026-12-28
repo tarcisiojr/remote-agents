@@ -29,7 +29,7 @@ func TestDonoBloqueadoParaOQuadro(t *testing.T) {
 		f.drag(7, colQueue, "ana")
 		oneRunning(t, f.AutoEnv)
 		f.drag(8, colQueue, "ana") // espera a vez
-		if err := f.Store.SetLimits(context.Background(), nil); err != nil {
+		if err := f.Store.SetLimits(context.Background(), nil, ""); err != nil {
 			t.Fatal(err)
 		}
 		f.block(true)

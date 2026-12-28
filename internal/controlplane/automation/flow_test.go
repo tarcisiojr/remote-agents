@@ -537,7 +537,7 @@ func TestLimiteTotalDeSandboxesAdiaATarefaDoQuadro(t *testing.T) {
 	f := gitlabFlow(t)
 	l := f.Svc.DefaultLimits()
 	l.SandboxesPerUser = 1
-	if err := f.Store.SetLimits(context.Background(), &l); err != nil {
+	if err := f.Store.SetLimits(context.Background(), &l, ""); err != nil {
 		t.Fatal(err)
 	}
 	f.drag(1, colQueue, "ana")
@@ -821,7 +821,7 @@ func TestLimiteDeInstrucoesValeNoQuadro(t *testing.T) {
 	f := gitlabFlow(t)
 	l := f.Svc.DefaultLimits()
 	l.NotesPerHour = 1
-	if err := f.Store.SetLimits(context.Background(), &l); err != nil {
+	if err := f.Store.SetLimits(context.Background(), &l, ""); err != nil {
 		t.Fatal(err)
 	}
 	f.drag(7, colQueue, "ana")

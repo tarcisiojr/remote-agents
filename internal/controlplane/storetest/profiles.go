@@ -35,13 +35,13 @@ func testProfiles(t *testing.T, s cp.Store) {
 	team, err := s.TeamProfilePolicy(ctx, "team-p")
 	check("regras de fábrica do time", err == nil && team == cp.DefaultTeamProfilePolicy)
 	policy.Commands, policy.MaxSkills, policy.MaxLevelKB = true, 2, 1
-	must(s.SetProfilePolicy(ctx, policy))
-	must(s.SetTeamProfilePolicy(ctx, "team-p", cp.TeamProfilePolicy{Commands: true}))
+	must(s.SetProfilePolicy(ctx, policy, ""))
+	must(s.SetTeamProfilePolicy(ctx, "team-p", cp.TeamProfilePolicy{Commands: true}, ""))
 	saved, _ := s.ProfilePolicy(ctx)
 	team, _ = s.TeamProfilePolicy(ctx, "team-p")
 	check("regras gravadas", saved == policy && team == cp.TeamProfilePolicy{Commands: true})
 	_, err = s.TeamProfilePolicy(ctx, "nao")
-	check("regras de um time que não existe", errors.Is(err, cp.ErrNotFound) && errors.Is(s.SetTeamProfilePolicy(ctx, "nao", team), cp.ErrNotFound))
+	check("regras de um time que não existe", errors.Is(err, cp.ErrNotFound) && errors.Is(s.SetTeamProfilePolicy(ctx, "nao", team, ""), cp.ErrNotFound))
 
 	org, ofTeam, ofAna := cp.ProfileRef{Level: cp.ProfileOrg}, cp.ProfileRef{Level: cp.ProfileTeam, TeamID: "team-p"}, cp.ProfileRef{Level: cp.ProfilePerson, OwnerID: ana.ID}
 	item := func(id string, ref cp.ProfileRef, name string, version, size int) cp.ProfileItem {

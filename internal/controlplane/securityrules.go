@@ -2,9 +2,6 @@ package controlplane
 
 import (
 	"cmp"
-	"crypto/sha256"
-	"encoding/json"
-	"fmt"
 	"math"
 )
 
@@ -21,8 +18,7 @@ type SecurityRules struct {
 
 // Revision resume as regras. Quem grava com ela só troca as que viu.
 func (r SecurityRules) Revision() string {
-	data, _ := json.Marshal(r) // só números, textos e listas: não falha
-	return fmt.Sprintf("%x", sha256.Sum256(data))
+	return revisionOf(r)
 }
 
 // Check confere os valores das três partes.

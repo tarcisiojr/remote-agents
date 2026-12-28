@@ -207,7 +207,7 @@ func (h *scene) limits(change func(*cp.Limits)) {
 	l, err := h.Svc.Limits(ctx)
 	h.must(err)
 	change(&l)
-	h.must(h.Store.SetLimits(ctx, &l))
+	h.must(h.Store.SetLimits(ctx, &l, ""))
 }
 
 func (h *scene) policy(change func(*cp.TeamPolicy)) {

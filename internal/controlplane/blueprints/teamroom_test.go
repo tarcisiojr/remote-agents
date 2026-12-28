@@ -155,7 +155,7 @@ func TestManutencaoDizQueOTesteNuncaCabe(t *testing.T) {
 		}
 		l := e.Svc.DefaultLimits()
 		l.RunningPerUser = 1
-		if err := e.Store.SetLimits(t.Context(), &l); err != nil {
+		if err := e.Store.SetLimits(t.Context(), &l, ""); err != nil {
 			t.Fatal(err)
 		}
 		if got := noRoom(e.Ana); got != cp.TrialNoRoomPerson {

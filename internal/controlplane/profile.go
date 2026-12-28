@@ -222,8 +222,8 @@ var (
 // ProfileStore guarda as instruções e as skills dos perfis.
 type ProfileStore interface {
 	ProfilePolicies
-	SetProfilePolicy(ctx context.Context, p ProfilePolicy) error
-	SetTeamProfilePolicy(ctx context.Context, teamID string, p TeamProfilePolicy) error
+	SetProfilePolicy(ctx context.Context, p ProfilePolicy, seen string) error
+	SetTeamProfilePolicy(ctx context.Context, teamID string, p TeamProfilePolicy, seen string) error
 	// ListProfileItems traz os itens dos perfis, as instruções antes e as skills
 	// por nome. O conteúdo só vem com files.
 	ListProfileItems(ctx context.Context, refs []ProfileRef, files bool) ([]ProfileItem, error)

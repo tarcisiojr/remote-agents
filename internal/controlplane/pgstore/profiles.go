@@ -12,8 +12,12 @@ import (
 
 // ProfilePolicy devolve as regras da organização para os perfis.
 func (s *Store) ProfilePolicy(ctx context.Context) (cp.ProfilePolicy, error) {
+	return profilePolicy(ctx, s.pool, "")
+}
+
+func profilePolicy(ctx context.Context, db querier, lock string) (cp.ProfilePolicy, error) {
 	var p *cp.ProfilePolicy
-	err := s.pool.QueryRow(ctx, "SELECT profile_policy FROM organization").Scan(&p)
+	err := db.QueryRow(ctx, "SELECT profile_policy FROM organization "+lock).Scan(&p)
 	if err != nil || p == nil {
 		return cp.DefaultProfilePolicy, mapErr(err)
 	}
@@ -21,14 +25,28 @@ func (s *Store) ProfilePolicy(ctx context.Context) (cp.ProfilePolicy, error) {
 }
 
 // SetProfilePolicy troca as regras da organização.
-func (s *Store) SetProfilePolicy(ctx context.Context, p cp.ProfilePolicy) error {
-	return s.changeOne(ctx, "UPDATE organization SET profile_policy = $1", p)
+func (s *Store) SetProfilePolicy(ctx context.Context, p cp.ProfilePolicy, seen string) error {
+	return s.inTx(ctx, func(tx pgx.Tx) error {
+		now, err := profilePolicy(ctx, tx, "FOR NO KEY UPDATE")
+		if err != nil {
+			return err
+		}
+		if err := cp.CheckRevision(seen, now); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, "UPDATE organization SET profile_policy = $1", p)
+		return mapErr(err)
+	})
 }
 
 // TeamProfilePolicy devolve a escolha do time.
 func (s *Store) TeamProfilePolicy(ctx context.Context, teamID string) (cp.TeamProfilePolicy, error) {
+	return teamProfilePolicy(ctx, s.pool, teamID, "")
+}
+
+func teamProfilePolicy(ctx context.Context, db querier, teamID, lock string) (cp.TeamProfilePolicy, error) {
 	var p *cp.TeamProfilePolicy
-	err := s.pool.QueryRow(ctx, "SELECT profile_policy FROM teams WHERE id = $1", teamID).Scan(&p)
+	err := db.QueryRow(ctx, "SELECT profile_policy FROM teams WHERE id = $1 "+lock, teamID).Scan(&p)
 	if err != nil || p == nil {
 		return cp.DefaultTeamProfilePolicy, mapErr(err)
 	}
@@ -36,8 +54,18 @@ func (s *Store) TeamProfilePolicy(ctx context.Context, teamID string) (cp.TeamPr
 }
 
 // SetTeamProfilePolicy troca a escolha do time.
-func (s *Store) SetTeamProfilePolicy(ctx context.Context, teamID string, p cp.TeamProfilePolicy) error {
-	return s.changeOne(ctx, "UPDATE teams SET profile_policy = $2 WHERE id = $1", teamID, p)
+func (s *Store) SetTeamProfilePolicy(ctx context.Context, teamID string, p cp.TeamProfilePolicy, seen string) error {
+	return s.inTx(ctx, func(tx pgx.Tx) error {
+		now, err := teamProfilePolicy(ctx, tx, teamID, "FOR NO KEY UPDATE")
+		if err != nil {
+			return err
+		}
+		if err := cp.CheckRevision(seen, now); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, "UPDATE teams SET profile_policy = $2 WHERE id = $1", teamID, p)
+		return mapErr(err)
+	})
 }
 
 // inProfile escolhe os itens de um perfil; os valores são os de refArgs.

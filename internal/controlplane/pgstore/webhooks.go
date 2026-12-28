@@ -14,8 +14,12 @@ import (
 
 // WebhookPolicy devolve as regras dos webhooks.
 func (s *Store) WebhookPolicy(ctx context.Context) (cp.WebhookPolicy, error) {
+	return webhookPolicy(ctx, s.pool)
+}
+
+func webhookPolicy(ctx context.Context, db querier) (cp.WebhookPolicy, error) {
 	p := cp.WebhookPolicy{Hosts: []string{}}
-	err := s.pool.QueryRow(ctx, "SELECT enabled, hosts FROM webhook_policy").Scan(&p.Enabled, &p.Hosts)
+	err := db.QueryRow(ctx, "SELECT enabled, hosts FROM webhook_policy").Scan(&p.Enabled, &p.Hosts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, nil
 	}
@@ -23,8 +27,16 @@ func (s *Store) WebhookPolicy(ctx context.Context) (cp.WebhookPolicy, error) {
 }
 
 // SetWebhookPolicy troca as regras; ao desligar, descarta a fila.
-func (s *Store) SetWebhookPolicy(ctx context.Context, p cp.WebhookPolicy, e cp.AuditEntry) (cp.WebhookChange, error) {
+func (s *Store) SetWebhookPolicy(ctx context.Context, p cp.WebhookPolicy, seen string, e cp.AuditEntry) (cp.WebhookChange, error) {
 	return s.changeWebhooks(ctx, e, func(tx pgx.Tx) error {
+		// Toda gravação das regras espera a trava de changeWebhooks; a recusa desfaz o registro.
+		now, err := webhookPolicy(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if err := cp.CheckRevision(seen, now); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO webhook_policy (enabled, hosts) VALUES ($1, COALESCE($2::text[], '{}'))
 			ON CONFLICT (id) DO UPDATE SET enabled = $1, hosts = COALESCE($2::text[], '{}')`, p.Enabled, p.Hosts); err != nil {
 			return err

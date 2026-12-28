@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -103,14 +104,8 @@ func (s *Service) DefaultLimits() Limits {
 // Limits devolve os valores que estão valendo. Uma falha não vira o padrão: ele
 // poderia apagar o que o administrador mandou manter.
 func (s *Service) Limits(ctx context.Context) (Limits, error) {
-	l, err := s.store.Limits(ctx)
-	if err != nil {
-		return Limits{}, err
-	}
-	if l == nil {
-		return s.DefaultLimits(), nil
-	}
-	return s.complete(*l), nil
+	l, _, err := s.LimitsRevision(ctx)
+	return l, err
 }
 
 // complete preenche o que os valores guardados não têm, por serem de antes.
@@ -127,8 +122,45 @@ func (s *Service) complete(l Limits) Limits {
 	return l
 }
 
-// SetLimits muda os tempos e limites; nil volta aos da instalação.
-func (s *Service) SetLimits(ctx context.Context, user User, l *Limits) error {
+// LimitsRevision devolve os valores que estão valendo, com a revisão dos guardados.
+func (s *Service) LimitsRevision(ctx context.Context) (Limits, string, error) {
+	saved, err := s.store.Limits(ctx)
+	if err != nil {
+		return Limits{}, "", err
+	}
+	if saved == nil {
+		return s.DefaultLimits(), saved.Revision(), nil
+	}
+	return s.complete(*saved), saved.Revision(), nil
+}
+
+// MergeLimits muda só o que merge muda nos valores em vigor. Se outra gravação entra
+// no meio, quem mandou a revisão é recusado, e quem não mandou parte dos novos.
+func (s *Service) MergeLimits(ctx context.Context, user User, seen string, merge func(*Limits) error) error {
+	if err := Authorize(user, ManageLimits, OrgWide); err != nil {
+		return err
+	}
+	for {
+		l, revision, err := s.LimitsRevision(ctx)
+		if err != nil {
+			return err
+		}
+		if seen != "" && seen != revision {
+			return ErrRevisionChanged
+		}
+		if err := merge(&l); err != nil {
+			return err
+		}
+		err = s.SetLimits(ctx, user, &l, revision)
+		if seen != "" || !errors.Is(err, ErrRevisionChanged) {
+			return err
+		}
+	}
+}
+
+// SetLimits muda os tempos e limites; nil volta aos da instalação. Com seen, só se os
+// guardados ainda têm essa revisão.
+func (s *Service) SetLimits(ctx context.Context, user User, l *Limits, seen string) error {
 	if err := Authorize(user, ManageLimits, OrgWide); err != nil {
 		return err
 	}
@@ -147,10 +179,20 @@ func (s *Service) SetLimits(ctx context.Context, user User, l *Limits) error {
 	if err != nil {
 		return err
 	}
+	s.limitsMu.Lock()
+	defer s.limitsMu.Unlock()
+	// O store confere de novo ao gravar; aqui, para a recusa não mexer nos prazos.
+	saved, err := s.store.Limits(ctx)
+	if err != nil {
+		return err
+	}
+	if err := CheckRevision(seen, saved); err != nil {
+		return err
+	}
 	if err := s.followAll(ctx, policies); err != nil {
 		return err
 	}
-	if err := s.store.SetLimits(ctx, l); err != nil {
+	if err := s.store.SetLimits(ctx, l, seen); err != nil {
 		return err
 	}
 	s.Audit(ctx, user, "limits.update", "", detail)

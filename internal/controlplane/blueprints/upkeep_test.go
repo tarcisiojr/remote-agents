@@ -440,7 +440,7 @@ func TestOTesteEsperaUmaVaga(t *testing.T) {
 	e := upkeepSetup(t, nil)
 	limits := e.Svc.DefaultLimits()
 	limits.RunningPerUser = 1
-	if err := e.Svc.SetLimits(t.Context(), e.Admin, &limits); err != nil {
+	if err := e.Svc.SetLimits(t.Context(), e.Admin, &limits, ""); err != nil {
 		t.Fatal(err)
 	}
 	e.save(t, e.Ana, 0, onlyFiles, "")
@@ -458,7 +458,7 @@ func TestOTesteEsperaUmaVaga(t *testing.T) {
 		t.Fatalf("um dia depois: %+v %q", run, e.told)
 	}
 	limits.RunningPerUser = 3
-	if err := e.Svc.SetLimits(t.Context(), e.Admin, &limits); err != nil {
+	if err := e.Svc.SetLimits(t.Context(), e.Admin, &limits, ""); err != nil {
 		t.Fatal(err)
 	}
 	e.clock = 0 // a sandbox nasce no relógio de verdade

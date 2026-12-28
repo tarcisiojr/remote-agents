@@ -186,6 +186,8 @@ func writeDomainError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "invalid_state", err.Error())
 	case errors.As(err, new(cp.OwnFactorNeededError)):
 		writeError(w, http.StatusConflict, "second_factor_needed", err.Error())
+	case errors.Is(err, cp.ErrRevisionChanged):
+		writeError(w, http.StatusConflict, "revision_changed", err.Error())
 	case errors.Is(err, cp.ErrConflict):
 		writeError(w, http.StatusConflict, "conflict", err.Error())
 	default:

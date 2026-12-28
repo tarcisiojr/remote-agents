@@ -233,7 +233,7 @@ func TestCancelarLiberaAsLigadasNaHora(t *testing.T) {
 	limits, err := e.Svc.Limits(ctx)
 	e.must(err)
 	limits.RunningPerUser = 1
-	e.must(e.Svc.SetLimits(ctx, e.Admin, &limits))
+	e.must(e.Svc.SetLimits(ctx, e.Admin, &limits, ""))
 	entered, release := make(chan struct{}), make(chan struct{})
 	e.at.set("create", func() { close(entered); <-release })
 	first, err := e.starting()
