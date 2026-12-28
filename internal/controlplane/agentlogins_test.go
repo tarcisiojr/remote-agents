@@ -91,8 +91,8 @@ func TestTrocaDeContaEsperaAPessoa(t *testing.T) {
 				t.Fatalf("a troca deveria parar, sem dizer as contas a quem vê a sandbox: %+v", sb)
 			}
 		}
-		if len(e.Prov.Specs) != 2 {
-			t.Errorf("nenhuma sandbox nova recebe o login: %d", len(e.Prov.Specs))
+		if len(e.Prov.Started) != 2 {
+			t.Errorf("nenhum agente novo liga com o login: %v", e.Prov.Started)
 		}
 		if got := claudeState(t, e, e.Ana); got.State != cp.AgentLoginAsked || got.Previous != "org-a" || got.Account != "org-b" || got.AskedAt == nil {
 			t.Errorf("a pergunta: %+v", got)

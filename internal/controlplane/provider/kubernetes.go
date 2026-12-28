@@ -580,7 +580,7 @@ func (k *Kubernetes) run(ctx context.Context, spec Spec, aliases []object) (stri
 	if err != nil {
 		return "", err
 	}
-	return k.settle(ctx, ref, false, k.waitReady(ctx, ref, born))
+	return ref, k.settle(ctx, ref, k.waitReady(ctx, ref, born))
 }
 
 // launch é run sem esperar.
@@ -791,8 +791,7 @@ func (k *Kubernetes) start(ctx context.Context, ref string, size Size, check *Lo
 	if err := k.patchSet(ctx, ref, object{"replicas": 1, "template": template}); err != nil {
 		return err
 	}
-	_, err = k.settle(ctx, ref, true, k.waitReady(ctx, ref, born))
-	return err
+	return k.settle(ctx, ref, k.waitReady(ctx, ref, born))
 }
 
 // Stop encerra o pod com SIGTERM e espera: o agentd usa esse tempo para salvar o WIP.

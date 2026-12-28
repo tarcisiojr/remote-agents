@@ -297,7 +297,7 @@ func (k *Kubernetes) createOnSlot(ctx context.Context, spec Spec, aliases []obje
 		slog.WarnContext(ctx, "o disco da vaga pronta não foi solto", "sandbox", spec.SandboxID, "erro", err)
 	}
 	// Daqui em diante, a falha é da sandbox, e não da vaga.
-	return k.settle(ctx, ref, false, k.waitReady(ctx, ref, born))
+	return ref, k.settle(ctx, ref, k.waitReady(ctx, ref, born))
 }
 
 // launchOnSlot troca o lugar pela sandbox e diz se ela caiu no nó da vaga. A referência vem vazia
@@ -314,7 +314,7 @@ func (k *Kubernetes) launchOnSlot(ctx context.Context, spec Spec, aliases []obje
 	if ref, born, err = k.launch(ctx, spec, aliases); err != nil {
 		return "", born, false, err
 	}
-	landed, err = k.landed(ctx, ref, spec.SlotNode)
+	landed, err = k.landed(ctx, ref, spec.SlotNode, born)
 	return ref, born, landed, err
 }
 
@@ -329,7 +329,7 @@ func (k *Kubernetes) vacate(ctx context.Context, id string) error {
 }
 
 // landed espera o cluster escolher o nó da sandbox e diz se é node.
-func (k *Kubernetes) landed(parent context.Context, ref, node string) (bool, error) {
+func (k *Kubernetes) landed(parent context.Context, ref, node string, born birth) (bool, error) {
 	ctx, cancel := context.WithTimeout(parent, k.slotPlaced)
 	defer cancel()
 	at := ""
@@ -337,7 +337,7 @@ func (k *Kubernetes) landed(parent context.Context, ref, node string) (bool, err
 		var pod podStatus
 		err := k.do(ctx, http.MethodGet, k.core("pods", ref+"-0"), nil, &pod)
 		if errors.Is(err, ErrNotFound) {
-			return false, nil
+			return false, k.deniedNow(ctx, born) // o caminho comum diz o motivo
 		}
 		at = pod.Spec.NodeName
 		return at != "", err

@@ -599,6 +599,13 @@ func TestSemNinguemPorPerto(t *testing.T) {
 			t.Errorf("o liberado, na sessão %q: %v", session, err)
 		}
 	}
+	// A que passou do prazo de ligar pode ligar depois, com o login que ninguém julgou.
+	if err := e.Store.UpdateSandbox(ctx, sb.ID, cp.StateRunning, cp.StateFailed, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := try("pessoa", b.ID); !errors.Is(err, cp.ErrConflict) {
+		t.Errorf("sandbox em falha: %v", err)
+	}
 }
 
 // Mudar o endereço para outro servidor não leva a credencial junto.

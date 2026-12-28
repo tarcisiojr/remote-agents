@@ -307,8 +307,7 @@ func (s *Service) start(ctx context.Context, sb Sandbox, size provider.Size, che
 	if check == nil {
 		return s.prov.Start(ctx, sb.ProviderRef, size)
 	}
-	_, err := s.loginVerdict(ctx, sb, sb.ProviderRef, true, s.loginChecker().StartChecked(ctx, sb.ProviderRef, size, *check))
-	return err
+	return s.loginVerdict(ctx, sb, sb.ProviderRef, s.loginChecker().StartChecked(ctx, sb.ProviderRef, size, *check))
 }
 
 // replace refaz a sandbox cujo container não consegue mais entrar na
@@ -372,7 +371,7 @@ func (s *Service) remake(ctx context.Context, user, owner User, sb Sandbox, disc
 	}
 	ref, err := s.recordDocker(ctx, spec, func() (string, error) { return s.prov.Recreate(ctx, spec) })
 	if spec.LoginCheck != nil {
-		ref, err = s.loginVerdict(ctx, sb, ref, false, err)
+		err = s.loginVerdict(ctx, sb, ref, err)
 	}
 	if errors.Is(err, provider.ErrVolumeMissing) { // sumiu depois da conferência
 		return outcome{}, s.withReplaced(ctx, sb, noWorkspace)

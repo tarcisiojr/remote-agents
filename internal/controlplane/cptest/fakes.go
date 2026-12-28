@@ -55,6 +55,9 @@ func (f *Provider) ChecksLogins() bool { return f.Checks }
 func (f *Provider) check(ref, volume string, check *provider.LoginCheck) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := f.Fail["denied"]; err != nil { // o cluster nem criou o pod
+		return err
+	}
 	delete(f.Checked, ref)
 	if check != nil && volume != "" {
 		trusts, err := agentlogin.Decode(check.Known)
@@ -98,15 +101,12 @@ func (f *Provider) CheckedLogins(_ context.Context, ref string) ([]protocol.Save
 	return logins, checked, nil
 }
 
-// Withdraw desliga o container; sem keep, ele deixa de existir.
-func (f *Provider) Withdraw(_ context.Context, ref string, keep bool) error {
-	if err := f.Record(fmt.Sprintf("withdraw %s keep=%v", ref, keep)); err != nil {
+// Withdraw desliga o container.
+func (f *Provider) Withdraw(_ context.Context, ref string) error {
+	if err := f.Record("withdraw " + ref); err != nil {
 		return err
 	}
 	f.setUp(ref, false)
-	if !keep {
-		f.Remove(ref)
-	}
 	return nil
 }
 
@@ -165,15 +165,13 @@ func (f *Provider) Create(_ context.Context, s provider.Spec) (string, error) {
 		}
 	}
 	ref := "ref-" + s.SandboxID
-	if err := f.check(ref, s.LoginVolume, s.LoginCheck); err != nil {
-		return "", err
-	}
-	f.setUp(ref, true)
+	refused := f.check(ref, s.LoginVolume, s.LoginCheck)
+	f.setUp(ref, refused == nil) // a recusada fica, parada
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	delete(f.Gone, ref)
 	f.Specs, f.Named[s.SandboxID] = append(f.Specs, s), ref
-	return ref, nil
+	return ref, refused
 }
 
 // Remove apaga por fora da plataforma um container ou um volume.
@@ -204,16 +202,14 @@ func (f *Provider) Recreate(_ context.Context, s provider.Spec) (string, error) 
 		return "", provider.ErrVolumeMissing
 	}
 	ref := "ref2-" + s.SandboxID
-	if err := f.check(ref, s.LoginVolume, s.LoginCheck); err != nil {
-		return "", err
-	}
-	f.setUp(ref, true)
+	refused := f.check(ref, s.LoginVolume, s.LoginCheck)
+	f.setUp(ref, refused == nil) // a recusada fica, parada
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	delete(f.Gone, s.HomeVolume)
 	delete(f.Gone, ref)
 	f.Specs, f.Named[s.SandboxID] = append(f.Specs, s), ref
-	return ref, nil
+	return ref, refused
 }
 
 // Find devolve o container de Named que ainda existe.

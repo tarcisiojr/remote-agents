@@ -1,7 +1,6 @@
 package provider
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -27,10 +26,6 @@ const (
 )
 
 const checkLoginsScript = "exec " + agentdPath + " " + protocol.CheckLoginsCommand + " /from > /dev/termination-log"
-
-// errPodDenied é a política do cluster que não deixou o pod nascer.
-var errPodDenied = errors.New("o cluster recusou o pod da sandbox. Se a plataforma está sendo atualizada, tente de novo em alguns minutos; " +
-	"se continuar, quem administra precisa ver a política que o recusou")
 
 // loginSecret é à parte do Secret do ambiente, que o agente recebe inteiro.
 func loginSecret(ref string) string { return ref + "-login" }
@@ -245,52 +240,34 @@ func (k *Kubernetes) CheckedLogins(ctx context.Context, ref string) ([]protocol.
 
 // Withdraw apaga o pod quase sem prazo: nada do que o agente fez ali interessa. Zero o tiraria
 // da API antes de ele sair do nó.
-func (k *Kubernetes) Withdraw(ctx context.Context, ref string, keep bool) error {
+func (k *Kubernetes) Withdraw(ctx context.Context, ref string) error {
 	// O prazo da operação pode ter acabado, e ela não pode ficar ligada por isso.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), loginWithdrawn)
 	defer cancel()
-	gone := func(path string, options any) error {
-		if err := k.do(ctx, http.MethodDelete, path, options, nil); !errors.Is(err, ErrNotFound) {
-			return err
-		}
-		return nil
-	}
-	var err error
-	if keep {
-		err = k.patchSet(ctx, ref, object{"replicas": 0})
-	} else {
-		err = gone(k.statefulSet(ref), object{"propagationPolicy": "Background"})
-	}
+	err := k.patchSet(ctx, ref, object{"replicas": 0})
 	if err == nil {
-		err = gone(k.core("pods", ref+"-0"), object{"gracePeriodSeconds": 1})
+		err = k.do(ctx, http.MethodDelete, k.core("pods", ref+"-0"), object{"gracePeriodSeconds": 1}, nil)
 	}
-	if err == nil {
+	if err == nil || errors.Is(err, ErrNotFound) {
 		err = k.waitGone(ctx, ref+"-0")
 	}
 	if err != nil {
 		return fmt.Errorf("desligando a sandbox recusada: %w", err)
 	}
-	if keep {
-		k.uncheck(ctx, ref)
-		return nil
-	}
-	return cmp.Or(gone(k.core("secrets", ref), nil), k.dropLoginSecret(ctx, ref))
+	k.uncheck(ctx, ref)
+	return nil
 }
 
-// settle desfaz a sandbox que a conferência ou o cluster recusou: sem isso, o cluster tentaria
-// para sempre. As outras falhas a deixam como está. A referência vem vazia se ela não existe mais.
-func (k *Kubernetes) settle(ctx context.Context, ref string, keep bool, err error) (string, error) {
+// settle desliga a sandbox que a conferência ou o cluster recusou: sem isso, o cluster tentaria
+// para sempre. Ela fica, também ao criar: o workspace pode já ter a cópia do blueprint, que não se
+// copia de novo por cima. As outras falhas, como o prazo vencido, a deixam ligando: o pod que
+// conecta os discos devagar é o que faz o próximo Retomar dar certo.
+func (k *Kubernetes) settle(ctx context.Context, ref string, err error) error {
 	_, refused := errors.AsType[*LoginRefusedError](err)
-	if !refused && !errors.Is(err, ErrLoginUnread) && !errors.Is(err, errPodDenied) {
-		return ref, err
+	if !refused && !errors.Is(err, ErrLoginUnread) && !errors.Is(err, ErrPodDenied) {
+		return err
 	}
-	if undo := k.Withdraw(ctx, ref, keep); undo != nil {
-		return ref, errors.Join(err, undo)
-	}
-	if keep {
-		return ref, err
-	}
-	return "", err
+	return errors.Join(err, k.Withdraw(ctx, ref))
 }
 
 // birth é o que se sabe do pod que se espera.
@@ -329,7 +306,7 @@ func (k *Kubernetes) deniedNow(ctx context.Context, b birth) error {
 	counts, messages := k.denials(ctx, b.uid)
 	for id, n := range counts {
 		if n > b.denied[id] {
-			return fmt.Errorf("%w: %s", errPodDenied, messages[id])
+			return fmt.Errorf("%w: %s", ErrPodDenied, messages[id])
 		}
 	}
 	return nil

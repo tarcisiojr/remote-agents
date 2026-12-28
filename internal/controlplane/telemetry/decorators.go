@@ -180,8 +180,8 @@ func (p *prov) CheckedLogins(ctx context.Context, ref string) ([]protocol.SavedL
 	return logins, checked, p.done("checked_logins", err)
 }
 
-func (p *prov) Withdraw(ctx context.Context, ref string, keep bool) error {
-	return p.done("withdraw", p.inner.(provider.LoginChecker).Withdraw(ctx, ref, keep))
+func (p *prov) Withdraw(ctx context.Context, ref string) error {
+	return p.done("withdraw", p.inner.(provider.LoginChecker).Withdraw(ctx, ref))
 }
 
 // Endpoints diz de quem é cada endereço, se o provider souber.

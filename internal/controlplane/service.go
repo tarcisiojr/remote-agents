@@ -1008,14 +1008,14 @@ func (s *Service) Reconcile(ctx context.Context) error {
 		}
 		running := false
 		if sb.ProviderRef != "" {
-			running, _ = s.prov.Running(ctx, sb.ProviderRef)
+			running = s.running(ctx, sb.ProviderRef)
 		}
 		ref := ""
 		if !running && sb.State != StateSuspending {
 			// A que foi criada pode não ter tido a referência guardada.
 			if found, err := s.prov.Find(ctx, sb.ID); err == nil {
 				ref = found
-				running, _ = s.prov.Running(ctx, ref)
+				running = s.running(ctx, ref)
 			}
 		}
 		interrupted := errors.New("operação interrompida; tente retomar")

@@ -337,7 +337,7 @@ func (s *Service) stoppedOutside(ctx context.Context, sb Sandbox, outage, refuse
 			return err
 		}
 		if refused {
-			if err := s.loginChecker().Withdraw(ctx, sb.ProviderRef, true); err != nil {
+			if err := s.loginChecker().Withdraw(ctx, sb.ProviderRef); err != nil {
 				s.log.WarnContext(ctx, "a sandbox recusada pelo login não foi desligada; retomar a troca", "sandbox", sb.ID, "erro", err)
 			}
 		}

@@ -147,7 +147,7 @@ func TestProviderQueConfereOLoginNoPod(t *testing.T) {
 	if _, ok := errors.AsType[*provider.LoginRefusedError](c.StartChecked(ctx, ref, provider.Size{}, check)); !ok {
 		t.Error("a recusa passa inteira")
 	}
-	if err := c.Withdraw(ctx, ref, true); err != nil {
+	if err := c.Withdraw(ctx, ref); err != nil {
 		t.Error(err)
 	}
 	// Uma troca de conta não é uma falha do provider.

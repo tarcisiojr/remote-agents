@@ -642,6 +642,13 @@ func TestEntregaRecusada(t *testing.T) {
 			t.Errorf("suspensa, %s: %v", what, err)
 		}
 	}
+	// A que passou do prazo de ligar pode ligar depois, com o login que ninguém julgou.
+	if err := e.Store.UpdateSandbox(ctx, sb.ID, cp.StateSuspended, cp.StateFailed, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.ForSandbox(ctx, sb.ID); !errors.Is(err, cp.ErrConflict) {
+		t.Errorf("em falha, buscar: %v", err)
+	}
 	_, status := e.SandboxStatus(ctx, e.Ana, "nao-existe")
 	if _, err := e.ForSandbox(ctx, "nao-existe"); !errors.Is(err, cp.ErrNotFound) || !errors.Is(status, cp.ErrNotFound) {
 		t.Errorf("%v %v", err, status)

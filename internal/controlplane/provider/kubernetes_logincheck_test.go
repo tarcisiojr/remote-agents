@@ -155,34 +155,116 @@ func checkEnding(t *testing.T, name string, refused bool, err error) {
 	}
 }
 
-// O pod não fica reiniciando, e os discos ficam.
+// O pod não fica reiniciando, e a sandbox fica parada: o workspace pode já ter a cópia do
+// blueprint, e copiar de novo por cima falha nos arquivos só de leitura do git.
 func TestConferenciaQueNaoAprovaAoCriar(t *testing.T) {
 	ctx := context.Background()
 	for name, c := range endings {
-		for _, node := range []string{"", "no-1"} {
+		for where, spec := range map[string]Spec{"comum": checkedSpec(""), "vaga": checkedSpec("no-1"), "blueprint com workspace": withTemplate(checkedSpec(""))} {
 			k, fake := setupChecked(t)
-			if node != "" {
-				fake.slotNode, fake.node = node, node
+			if where == "vaga" {
+				fake.slotNode, fake.node = "no-1", "no-1"
 				if err := k.PrepareSlot(ctx, slotSpec); err != nil {
 					t.Fatal(err)
 				}
 			}
-			claims := func() string { return fake.raw("persistentvolumeclaims/ra-ws-sbx-1") }
+			copies := func() (n int) {
+				for _, call := range fake.calls {
+					if call == "POST pods" {
+						n++
+					}
+				}
+				return n
+			}
+			if err := k.ensureClaim(ctx, "modelo", "1Gi", nil); err != nil {
+				t.Fatal(err)
+			}
 			fake.login = c.login
-			ref, err := k.Create(ctx, checkedSpec(node))
-			checkEnding(t, name+" vaga="+node, c.refused, err)
-			if ref != "" || fake.has("statefulsets/"+ref1) || fake.has("pods/ra-sbx-1-0") || fake.has("secrets/ra-sbx-1") || fake.has("secrets/ra-sbx-1-login") {
-				t.Errorf("%s vaga=%s: sobrou a sandbox: %q", name, node, ref)
+			before := copies()
+			ref, err := k.Create(ctx, spec)
+			checkEnding(t, name+", "+where, c.refused, err)
+			stopped, stopErr := k.Stopped(ctx, ref1)
+			if ref != ref1 || !stopped || stopErr != nil || fake.has("pods/ra-sbx-1-0") || !fake.has("secrets/ra-sbx-1") || fake.has("secrets/ra-sbx-1-login") {
+				t.Errorf("%s, %s: ela deveria ficar parada, com o ambiente e sem a lista: %q %v", name, where, ref, stopErr)
 			}
-			if claims() == "null" || !fake.has("persistentvolumeclaims/ra-cfg-sbx-1") {
-				t.Errorf("%s vaga=%s: os discos deveriam ficar", name, node)
+			if fake.has("pods/" + slotPod("sbx-1", slotDisk)) {
+				t.Errorf("%s, %s: o disco da vaga ficou preso", name, where)
 			}
-			before := claims()
+			claim, env := fake.raw("persistentvolumeclaims/ra-ws-sbx-1"), fake.raw("secrets/ra-sbx-1")
 			fake.set(func() { fake.login = nil })
-			if _, err := k.Create(ctx, checkedSpec(node)); err != nil || claims() != before {
-				t.Errorf("%s vaga=%s: tentar de novo usa os mesmos discos: %v", name, node, err)
+			if err := k.StartChecked(ctx, ref, Size{}, *checkedSpec("").LoginCheck); err != nil {
+				t.Errorf("%s, %s: retomar: %v", name, where, err)
+			}
+			want := 0
+			if where == "blueprint com workspace" {
+				want = 1
+			}
+			if copies()-before != want || claim == "null" || claim != fake.raw("persistentvolumeclaims/ra-ws-sbx-1") || env != fake.raw("secrets/ra-sbx-1") {
+				t.Errorf("%s, %s: os mesmos disco e ambiente, com %d cópia: %v", name, where, want, fake.calls)
+			}
+			if err := k.Delete(ctx, ref); err != nil || fake.has("statefulsets/"+ref1) || fake.has("secrets/ra-sbx-1") || fake.has("secrets/ra-sbx-1-login") {
+				t.Errorf("%s, %s: apagar leva tudo: %v", name, where, err)
 			}
 		}
+	}
+}
+
+func withTemplate(spec Spec) Spec {
+	spec.TemplateVolume, spec.HelperImage = "modelo", "auxiliar"
+	return spec
+}
+
+// Uma queda não deixou guardar a referência, e a pessoa retoma: quem está lá também é conferido.
+func TestSandboxQueJaExistiaNaVagaEConferida(t *testing.T) {
+	ctx := context.Background()
+	k, fake := setupChecked(t)
+	if _, err := k.Create(ctx, kubeSpec); err != nil {
+		t.Fatal(err)
+	}
+	fake.set(func() { fake.login = loginExit(protocol.LoginRefusedExit, refusedLogin) })
+	ref, err := k.Create(ctx, checkedSpec("no-1"))
+	if checkEnding(t, "na vaga", true, err); ref != ref1 {
+		t.Errorf("%q", ref)
+	}
+}
+
+func TestVagaPerdidaNaoDeixaAsContas(t *testing.T) {
+	k, fake := setupChecked(t)
+	fake.slotNode, fake.node = "no-1", "no-2"
+	if err := k.PrepareSlot(context.Background(), slotSpec); err != nil {
+		t.Fatal(err)
+	}
+	if ref, err := k.Create(context.Background(), checkedSpec("no-1")); !errors.Is(err, ErrSlotMissed) || ref != "" || fake.has("secrets/ra-sbx-1-login") {
+		t.Errorf("%q %v", ref, err)
+	}
+}
+
+// A vaga não espera o prazo dela por um pod que a política nega: o caminho comum diz o motivo.
+func TestPodNegadoNumaVagaFalhaNaHora(t *testing.T) {
+	k, fake := setupChecked(t)
+	k.slotPlaced = 20 * time.Second
+	fake.slotNode, fake.node = "no-1", "no-1"
+	if err := k.PrepareSlot(context.Background(), slotSpec); err != nil {
+		t.Fatal(err)
+	}
+	fake.denied = `pods "ra-sbx-1-0" is forbidden: ValidatingAdmissionPolicy 'x' denied request: não aceito`
+	start := time.Now()
+	_, err := k.Create(context.Background(), checkedSpec("no-1"))
+	if took := time.Since(start); !errors.Is(err, ErrSlotMissed) || took > 10*time.Second {
+		t.Errorf("em %v: %v", took, err)
+	}
+}
+
+// O prazo da operação acabou, e a recusada ainda precisa sair.
+func TestDesligarARecusadaNaoDependeDoPrazo(t *testing.T) {
+	k, fake := setupChecked(t)
+	if _, err := k.Create(context.Background(), checkedSpec("")); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := k.Withdraw(ctx, ref1); err != nil || fake.has("pods/ra-sbx-1-0") {
+		t.Errorf("%v", err)
 	}
 }
 
@@ -249,8 +331,13 @@ func TestOAgenteNaoLigaAntesDaConferencia(t *testing.T) {
 	k, fake := setupChecked(t)
 	k.cfg.StartTimeout = 50 * time.Millisecond
 	fake.login = map[string]any{"state": map[string]any{"running": map[string]any{}}}
-	if _, err := k.Create(context.Background(), checkedSpec("")); !errors.Is(err, context.DeadlineExceeded) {
+	ref, err := k.Create(context.Background(), checkedSpec(""))
+	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("%v", err)
+	}
+	// O pod continua conectando os discos, e o Retomar seguinte o encontra adiantado.
+	if stopped, err := k.Stopped(context.Background(), ref); err != nil || stopped || !fake.has("pods/ra-sbx-1-0") {
+		t.Errorf("o prazo vencido não desliga: %v %v", stopped, err)
 	}
 }
 
@@ -295,18 +382,21 @@ func TestPodRecusadoPelaPoliticaDoCluster(t *testing.T) {
 	k, fake := setupChecked(t)
 	fake.denied = denied
 	ref, err := k.Create(ctx, checkedSpec(""))
-	if ref != "" || !errors.Is(err, errPodDenied) || !strings.Contains(err.Error(), "está sendo atualizada") || !strings.Contains(err.Error(), "containers de inicialização") || fake.has("statefulsets/"+ref1) {
+	if ref != ref1 || !errors.Is(err, ErrPodDenied) || !strings.Contains(err.Error(), "está sendo atualizada") || !strings.Contains(err.Error(), "containers de inicialização") {
 		t.Fatalf("na hora, com o motivo, e sem deixar o cluster tentando: %q %v", ref, err)
 	}
 	fake.denied = ""
-	if _, err := k.Create(ctx, checkedSpec("")); err != nil {
+	if stopped, err := k.Stopped(ctx, ref); err != nil || !stopped {
+		t.Errorf("o cluster continuaria tentando: %v %v", stopped, err)
+	}
+	if err := k.StartChecked(ctx, ref, Size{}, *checkedSpec("").LoginCheck); err != nil {
 		t.Fatalf("tentar depois da atualização: %v", err)
 	}
 	if err := k.Stop(ctx, ref1); err != nil {
 		t.Fatal(err)
 	}
 	fake.denied = denied
-	if err := k.StartChecked(ctx, ref1, Size{}, *checkedSpec("").LoginCheck); !errors.Is(err, errPodDenied) {
+	if err := k.StartChecked(ctx, ref1, Size{}, *checkedSpec("").LoginCheck); !errors.Is(err, ErrPodDenied) {
 		t.Fatalf("ao retomar: %v", err)
 	}
 	// O evento de antes continua lá, e não é deste pod.
@@ -315,6 +405,23 @@ func TestPodRecusadoPelaPoliticaDoCluster(t *testing.T) {
 		t.Fatalf("retomar depois da atualização: %v", err)
 	}
 	// Nem quando o cluster demora a criar o pod, e a espera pergunta pelos eventos.
+	fake.events = []map[string]any{{"metadata": map[string]any{"uid": "velha"}, "reason": "FailedCreate", "message": denied, "count": 3,
+		"involvedObject": map[string]any{"uid": "uid-set-ra-sbx-1"}}}
+	asked, plain := 0, k.client.Transport
+	k.client.Transport = beforeCall{plain, func(r *http.Request) {
+		if r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/pods/ra-sbx-1-0") {
+			fake.set(func() {}) // o cluster o cria
+			if asked++; asked == 1 {
+				fake.mu.Lock()
+				delete(fake.objects, "pods/ra-sbx-1-0")
+				fake.mu.Unlock()
+			}
+		}
+	}}
+	if err := k.StartChecked(ctx, ref1, Size{}, *checkedSpec("").LoginCheck); err != nil || asked < 2 {
+		t.Errorf("a recusa de antes não é desta vez: %v %d", err, asked)
+	}
+	k.client.Transport = plain
 	fake.events = []map[string]any{{"metadata": map[string]any{"uid": "recusa"}, "reason": "FailedCreate", "message": denied, "count": 3,
 		"involvedObject": map[string]any{"uid": "uid-set-ra-sbx-1"}}}
 	old, _ := k.denials(ctx, "uid-set-ra-sbx-1")
@@ -322,7 +429,7 @@ func TestPodRecusadoPelaPoliticaDoCluster(t *testing.T) {
 		t.Errorf("uma recusa de antes: %v %v", old, err)
 	}
 	fake.events[0]["count"] = 4
-	if err := k.deniedNow(ctx, birth{uid: "uid-set-ra-sbx-1", denied: old}); !errors.Is(err, errPodDenied) {
+	if err := k.deniedNow(ctx, birth{uid: "uid-set-ra-sbx-1", denied: old}); !errors.Is(err, ErrPodDenied) {
 		t.Errorf("a mesma recusa, de novo: %v", err)
 	}
 	// Uma cota cheia pode abrir espaço: não encerra a espera.
@@ -352,7 +459,7 @@ func TestFalhasDoClusterNaConferencia(t *testing.T) {
 		}
 	}
 	// Sem conseguir desfazer, a referência diz de onde retomar, e a recusa continua sendo o motivo.
-	for _, call := range []string{"DELETE statefulsets", "DELETE pods/ra-sbx-1-0"} {
+	for _, call := range []string{"PATCH statefulsets", "DELETE pods/ra-sbx-1-0"} {
 		k, fake := setupChecked(t)
 		fake.login, fake.failCall = loginExit(protocol.LoginRefusedExit, refusedLogin), call
 		ref, err := k.Create(ctx, checkedSpec(""))

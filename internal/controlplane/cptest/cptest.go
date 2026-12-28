@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"remote-agents/internal/agenttoken"
 	cp "remote-agents/internal/controlplane"
@@ -77,6 +78,7 @@ func Config() cp.Config {
 	return cp.Config{
 		AgentKeys: agenttoken.Keys{Current: Key}, AgentRelayURL: "ws://relay:8080", RelayCA: "ca-pem", RelayHost: "relay", EgressProxy: "http://egress:3128",
 		Network: "sbx-net", SandboxImage: "img:dev", OrgContext: "Siga o guia da empresa.", MaxPerUser: 2,
+		LivePoll: time.Millisecond,
 	}
 }
 

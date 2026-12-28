@@ -177,7 +177,7 @@ func TestDuasSandboxesDeContasDiferentesAoMesmoTempo(t *testing.T) {
 	if !strings.Contains(got.LastError, "mudou de conta") {
 		t.Errorf("a segunda conta pergunta: %+v", got)
 	}
-	if list := withdrawals(e); len(list) != 1 || list[0] != "withdraw ref-"+first.ID+" keep=false" {
+	if list := withdrawals(e); len(list) != 1 || list[0] != "withdraw ref-"+first.ID {
 		t.Errorf("a que ligou é desfeita: %v", list)
 	}
 	if up, _ := e.Prov.Running(ctx, "ref-"+first.ID); up {
@@ -278,7 +278,7 @@ func TestQuedaAntesDaPalavraFinal(t *testing.T) {
 		// Ainda não estava pronta: ligaria depois, sem ninguém conferir.
 		e, sb = setup(state)
 		e.Prov.Up[sb.ProviderRef] = false
-		if got := reconciled(e, sb.ID); got.State != cp.StateFailed || !slices.Contains(withdrawals(e), "withdraw "+sb.ProviderRef+" keep=true") {
+		if got := reconciled(e, sb.ID); got.State != cp.StateFailed || !slices.Contains(withdrawals(e), "withdraw "+sb.ProviderRef) {
 			t.Errorf("%s: a que não terminou é desligada: %+v %v", state, got, withdrawals(e))
 		}
 		if got := resumed(t, e, sb.ID); got.State != cp.StateRunning {
@@ -340,7 +340,7 @@ func TestPodRefeitoComListaVelhaApareceSuspensa(t *testing.T) {
 	if got.State != cp.StateSuspended || !strings.Contains(got.LastError, "retome-a") || strings.Contains(got.LastError, "org-") {
 		t.Fatalf("suspensa, com o que fazer: %+v", got)
 	}
-	if list := withdrawals(l.Env); !slices.Contains(list, "withdraw "+l.sb.ProviderRef+" keep=true") {
+	if list := withdrawals(l.Env); !slices.Contains(list, "withdraw "+l.sb.ProviderRef) {
 		t.Errorf("o cluster continuaria tentando: %v", list)
 	}
 	pod.err = nil
@@ -407,6 +407,223 @@ func TestSemSaberARegraOuAsContasNaoLiga(t *testing.T) {
 		e.Svc.Wait()
 		if got, _ := e.Store.GetSandbox(context.Background(), sb.ID); got.State == cp.StateRunning || len(e.Prov.Started) != started {
 			t.Errorf("%s: %+v %v", method, got, err)
+		}
+	}
+}
+
+func calls(e cptest.Env, prefix string) (n int) {
+	for _, call := range e.Prov.Calls {
+		if strings.HasPrefix(call, prefix) {
+			n++
+		}
+	}
+	return n
+}
+
+// A recusada ao criar fica parada. Retomar a liga como ela nasceu: o workspace é copiado uma vez, e
+// o primeiro início ainda sabe que ele veio da cópia do repositório. Vale também para quem só
+// responde depois de o token do ambiente vencer.
+func TestRecusadaAoCriarEsperaParada(t *testing.T) {
+	ctx := context.Background()
+	for name, c := range map[string]struct {
+		fail string
+		err  error
+		says string
+	}{
+		"outra conta":   {says: "mudou de conta"},
+		"sem resposta":  {"check", errors.New("sem resposta"), "não deu para conferir"},
+		"pod negado":    {"denied", provider.ErrPodDenied, "está sendo atualizada"},
+		"ilegível após": {"checked", errors.New("sem resposta"), "não deu para conferir"},
+	} {
+		for _, slot := range []bool{false, true} {
+			want := 0
+			if slot {
+				want = 1
+			}
+			e := setupReadySlots(t, want)
+			e.Prov.Checks, e.Prov.Instant = true, true
+			e.Prov.SetLogin(e.Ana.ID, "claude", "org-a")
+			e.mustCreate()
+			base := cp.RepoBase{Volume: "ra-base-1", OwnerID: e.Ana.ID, Repo: cp.RepoKey(autoRepo), BlueprintID: "linux-claude", CreatedAt: e.now, UsedAt: e.now}
+			if err := e.Store.SaveRepoBase(ctx, base); err != nil {
+				t.Fatal(err)
+			}
+			if slot {
+				e.ready()
+			}
+			if c.fail == "" {
+				e.Prov.SetLogin(e.Ana.ID, "claude", "org-b")
+			} else {
+				e.Prov.Fail[c.fail] = c.err
+			}
+			sb, err := e.create(cp.CreateSandboxRequest{RepoURL: autoRepo})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := cptest.WaitState(t, e.Env, sb.ID, cp.StateFailed)
+			up, _ := e.Prov.Running(ctx, got.ProviderRef)
+			if got.ProviderRef == "" || up || !strings.Contains(got.LastError, c.says) {
+				t.Fatalf("%s: ela fica, parada e com o motivo: %+v", name, got)
+			}
+			if (e.lastSpec().TemplateVolume == "") != slot || (e.lastSpec().Env["AGENTD_REPO_BASE"] == "") != slot {
+				t.Errorf("%s: o cenário deveria copiar o repositório só sem vaga: %+v", name, e.lastSpec())
+			}
+			if bases, _ := e.Store.ListRepoBases(ctx); c.fail != "denied" && !slices.ContainsFunc(bases, func(b cp.RepoBase) bool { return b.Volume == base.Volume }) {
+				t.Errorf("%s: a cópia do repositório não tem culpa", name)
+			}
+			if slot && slices.ContainsFunc(e.slots(), func(s cp.ReadySlot) bool { return s.ID == sb.ID }) {
+				t.Errorf("%s: a vaga deveria ser solta", name)
+			}
+
+			if c.fail == "" {
+				if err := e.Svc.ConfirmAgentLogin(ctx, e.Ana, "claude", "org-b"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			delete(e.Prov.Fail, c.fail)
+			e.now = e.now.Add(cp.DefaultBootTokenTTL + time.Hour)
+			back := e.resume(sb.ID)
+			if back.State != cp.StateRunning || back.LastError != "" || back.ProviderRef != got.ProviderRef {
+				t.Errorf("%s, vaga=%v: retomar: %+v", name, slot, back)
+			}
+			if n, again := calls(e.Env, "create "+sb.ID), calls(e.Env, "recreate "); n != 1 || again != 0 {
+				t.Errorf("%s, vaga=%v: criada %d vezes e refeita %d", name, slot, n, again)
+			}
+			credential := e.lastSpec().Env["AGENTD_CREDENTIAL"]
+			if _, err := e.Svc.RenewAgent(ctx, sb.ID, credential); err != nil {
+				t.Errorf("%s: a credencial do ambiente guardado ainda entra: %v", name, err)
+			}
+			if err := e.Svc.Delete(ctx, e.Ana, sb.ID); err != nil {
+				t.Fatal(err)
+			}
+			e.Svc.Wait()
+			if _, err := e.Store.GetSandbox(ctx, sb.ID); !errors.Is(err, cp.ErrNotFound) || !e.Prov.Gone[got.ProviderRef] {
+				t.Errorf("%s: apagar: %v", name, err)
+			}
+		}
+	}
+}
+
+// Cada caminho que liga uma sandbox leva a conferência: em nenhum o agente roda com a outra conta.
+func TestTodoCaminhoQueLigaConfere(t *testing.T) {
+	ctx := context.Background()
+	swapAt := func(a *accessEnv, call string) {
+		a.Prov.Hook = func(got string) {
+			if strings.HasPrefix(got, call) {
+				a.Prov.SetLogin(a.Ana.ID, "claude", "org-b")
+			}
+		}
+	}
+	for name, prepare := range map[string]func(t *testing.T, a *accessEnv){
+		"religar":                 func(t *testing.T, a *accessEnv) { a.Prov.SetLogin(a.Ana.ID, "claude", "org-b") },
+		"refazer o que não entra": func(t *testing.T, a *accessEnv) { a.revoke(t); swapAt(a, "recreate ") },
+		"refazer o que sumiu":     func(t *testing.T, a *accessEnv) { a.Prov.Remove(a.sb.ProviderRef); swapAt(a, "recreate ") },
+		"refazer sem a home": func(t *testing.T, a *accessEnv) {
+			a.Prov.Remove(cp.HomeVolume(a.sb.ID))
+			a.Prov.Fail["start"] = errors.New("o pod espera pelo disco")
+			swapAt(a, "recreate ")
+		},
+		"criar a que nunca existiu": func(t *testing.T, a *accessEnv) {
+			a.Prov.Fail["create"] = errors.New("sem imagem")
+			sb, err := a.Svc.CreateSandbox(ctx, a.Ana, cp.CreateSandboxRequest{Blueprint: "linux-claude"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.sb = cptest.WaitState(t, a.Env, sb.ID, cp.StateFailed)
+			delete(a.Prov.Fail, "create")
+			swapAt(a, "create ")
+		},
+	} {
+		a := setupAccess(t)
+		a.Prov.Checks = true
+		a.Prov.SetLogin(a.Ana.ID, "claude", "org-a")
+		a.suspend(t)
+		if _, err := a.Svc.Resume(ctx, a.Ana, a.sb.ID); err != nil { // a primeira conta
+			t.Fatal(err)
+		}
+		cptest.WaitState(t, a.Env, a.sb.ID, cp.StateRunning)
+		a.suspend(t)
+		prepare(t, a)
+		got := resumed(t, a.Env, a.sb.ID)
+		up := false
+		for ref := range a.Prov.Up {
+			up = up || strings.HasSuffix(ref, a.sb.ID) && a.Prov.Up[ref]
+		}
+		if got.State == cp.StateRunning || up || !strings.Contains(got.LastError, "mudou de conta") {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
+// flaky falha nas primeiras vezes em que perguntam.
+type flaky struct {
+	*cptest.Provider
+	running, checked int
+}
+
+func (p *flaky) Running(ctx context.Context, ref string) (bool, error) {
+	if p.running--; p.running >= 0 {
+		return false, errors.New("o cluster não respondeu")
+	}
+	return p.Provider.Running(ctx, ref)
+}
+
+func (p *flaky) CheckedLogins(ctx context.Context, ref string) ([]protocol.SavedLogin, bool, error) {
+	if p.checked--; p.checked >= 0 {
+		return nil, false, errors.New("o cluster não respondeu")
+	}
+	return p.Provider.CheckedLogins(ctx, ref)
+}
+
+func TestFalhaPassageiraNaoDesligaASandbox(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		running, checked int
+		want             cp.SandboxState
+	}{{1, 0, cp.StateRunning}, {0, 2, cp.StateRunning}, {2, 2, cp.StateRunning}, {0, 1000, cp.StateFailed}, {1000, 0, cp.StateFailed}} {
+		e := setupChecks(t)
+		e.Prov.SetLogin(e.Ana.ID, "claude", "org-a")
+		p := &flaky{Provider: e.Prov, checked: c.checked}
+		e.Build(cptest.Config(), e.Store, p, nil, nil)
+		sb, err := e.Svc.CreateSandbox(ctx, e.Ana, cp.CreateSandboxRequest{Blueprint: "linux-claude"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.checked == 1000 {
+			cptest.WaitState(t, e, sb.ID, cp.StateFailed)
+			continue
+		}
+		cptest.WaitState(t, e, sb.ID, cp.StateRunning)
+		if err := e.Store.UpdateSandbox(ctx, sb.ID, cp.StateRunning, cp.StateResuming, "", ""); err != nil {
+			t.Fatal(err)
+		}
+		p.running, p.checked = c.running, c.checked
+		if err := e.Svc.Reconcile(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if cptest.WaitState(t, e, sb.ID, c.want); (len(withdrawals(e)) > 0) != (c.want == cp.StateFailed) {
+			t.Errorf("%+v: %v", c, withdrawals(e))
+		}
+	}
+}
+
+// A que passou do prazo não é desligada, e o agente dela pode ligar depois, sem a palavra final
+// sobre o login. Com ela em falha, a plataforma não lhe entrega nada. O perfil e os servidores MCP
+// têm o teste deles.
+func TestSandboxQueLigaDepoisDoPrazoNaoRecebeNada(t *testing.T) {
+	ctx := context.Background()
+	a := setupAccess(t)
+	credential := a.env()["AGENTD_CREDENTIAL"]
+	if err := a.Store.UpdateSandbox(ctx, a.sb.ID, cp.StateRunning, cp.StateFailed, "", "prazo"); err != nil {
+		t.Fatal(err)
+	}
+	a.refused(t, "renovar o acesso", credential)
+	_, _, starting := a.Svc.StartingSandbox(ctx, a.sb.ID)
+	_, _, agent := a.Svc.AgentSandbox(ctx, a.sb.ID)
+	_, vars := a.Svc.StartingVariables(ctx, a.sb.ID)
+	for what, err := range map[string]error{"o que busca ao partir": starting, "as ferramentas": agent, "as variáveis": vars} {
+		if !errors.Is(err, cp.ErrConflict) {
+			t.Errorf("%s: %v", what, err)
 		}
 	}
 }
