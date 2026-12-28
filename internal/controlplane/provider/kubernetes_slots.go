@@ -337,7 +337,8 @@ func (k *Kubernetes) landed(parent context.Context, ref, node string, born birth
 		var pod podStatus
 		err := k.do(ctx, http.MethodGet, k.core("pods", ref+"-0"), nil, &pod)
 		if errors.Is(err, ErrNotFound) {
-			return false, k.deniedNow(ctx, born) // o caminho comum diz o motivo
+			_, err := k.deniedNow(ctx, born)
+			return false, err // o caminho comum diz o motivo
 		}
 		at = pod.Spec.NodeName
 		return at != "", err

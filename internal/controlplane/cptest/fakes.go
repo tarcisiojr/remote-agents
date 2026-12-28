@@ -48,9 +48,14 @@ type Provider struct {
 	Started []string
 	// Stage é a etapa que ele diz ao começar a ligar uma sandbox.
 	Stage provider.Stage
+	// Budget é o que ele diz levar para ligar uma sandbox.
+	Budget time.Duration
 	// Deadline, se houver, recebe quanto falta para o prazo de create, start e stop.
 	Deadline func(call string, left time.Duration)
 }
+
+// StartBudget é Budget.
+func (f *Provider) StartBudget() time.Duration { return f.Budget }
 
 func (f *Provider) deadline(ctx context.Context, call string) {
 	if until, ok := ctx.Deadline(); ok && f.Deadline != nil {
@@ -161,7 +166,9 @@ func (f *Provider) setUp(ref string, up bool) {
 
 func (f *Provider) Create(ctx context.Context, s provider.Spec) (string, error) {
 	f.deadline(ctx, "create")
-	provider.ReportStage(ctx, f.Stage)
+	if f.Stage != "" {
+		provider.ReportStage(ctx, f.Stage)
+	}
 	if err := f.Record("create " + s.SandboxID); err != nil {
 		return "", err
 	}
@@ -207,7 +214,9 @@ func (f *Provider) missing(name string) error {
 
 // Recreate cobra o workspace, como os de verdade, e dá uma referência nova.
 func (f *Provider) Recreate(ctx context.Context, s provider.Spec) (string, error) {
-	provider.ReportStage(ctx, f.Stage)
+	if f.Stage != "" {
+		provider.ReportStage(ctx, f.Stage)
+	}
 	if err := f.Record("recreate " + s.SandboxID); err != nil {
 		return "", err
 	}
@@ -265,7 +274,9 @@ func (f *Provider) Stopped(_ context.Context, ref string) (bool, error) {
 
 func (f *Provider) Start(ctx context.Context, ref string, size provider.Size) error {
 	f.deadline(ctx, "start")
-	provider.ReportStage(ctx, f.Stage)
+	if f.Stage != "" {
+		provider.ReportStage(ctx, f.Stage)
+	}
 	if err := f.missing(ref); err != nil {
 		return err
 	}

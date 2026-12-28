@@ -124,6 +124,16 @@ func TestProviderDizDeQuemEOEndereco(t *testing.T) {
 	}
 }
 
+func TestProviderDizQuantoLevaParaLigar(t *testing.T) {
+	f, fake := setup(), cptest.NewProvider()
+	fake.Budget = 17 * time.Minute
+	for p, want := range map[provider.Provider]time.Duration{fake: fake.Budget, plainProvider{fake}: 0} {
+		if got := f.Provider(p).(provider.StartBudgeter).StartBudget(); got != want {
+			t.Errorf("%T: %v, esperado %v", p, got, want)
+		}
+	}
+}
+
 func TestProviderQueConfereOLoginNoPod(t *testing.T) {
 	f, ctx := setup(), context.Background()
 	if f.Provider(plainProvider{cptest.NewProvider()}).(provider.LoginChecker).ChecksLogins() {

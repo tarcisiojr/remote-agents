@@ -117,7 +117,7 @@ func TestKubernetesExplicaOVolumePresoAOutroNo(t *testing.T) {
 	} {
 		k, fake := setupKube(t)
 		fake.waiting, fake.events, fake.failCall = "ContainerCreating", tc.events, tc.fail
-		k.cfg.StartTimeout = 300 * time.Millisecond
+		k.cfg.StartTimeout, k.cfg.StartLimit = 300*time.Millisecond, 300*time.Millisecond
 		_, err := k.Create(ctx, kubeSpec)
 		if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, errLoginHeld) != (tc.want == errLoginHeld) || errors.Is(err, errVolumeHeld) != (tc.want == errVolumeHeld) {
 			t.Errorf("%s: %v", name, err)

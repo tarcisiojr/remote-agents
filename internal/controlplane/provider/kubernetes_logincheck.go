@@ -251,7 +251,7 @@ func (k *Kubernetes) Withdraw(ctx context.Context, ref string) error {
 		err = k.waitGone(ctx, ref+"-0")
 	}
 	if err != nil {
-		return fmt.Errorf("desligando a sandbox recusada: %w", err)
+		return fmt.Errorf("desligando a sandbox recusada: %w", plainly(ctx, err))
 	}
 	k.uncheck(ctx, ref)
 	return nil
@@ -278,17 +278,12 @@ type birth struct {
 }
 
 // denials são os pods do StatefulSet que uma política recusou: a mensagem e a conta, por evento.
-func (k *Kubernetes) denials(ctx context.Context, uid string) (counts map[string]int, messages map[string]string) {
-	var events struct {
-		Items []struct {
-			Metadata        struct{ UID string }
-			Reason, Message string
-			Count           int
-		}
-	}
+// last é por que o último não nasceu, também sem ser por uma política.
+func (k *Kubernetes) denials(ctx context.Context, uid string) (counts map[string]int, messages map[string]string, last string) {
+	var events struct{ Items []podEvent }
 	counts, messages = map[string]int{}, map[string]string{}
 	if uid == "" || k.do(ctx, http.MethodGet, k.podEvents(uid), nil, &events) != nil {
-		return counts, messages // sem saber, vale o prazo
+		return counts, messages, "" // sem saber, vale o prazo
 	}
 	for _, e := range events.Items {
 		// Uma cota cheia também recusa, mas pode abrir espaço: só a política diz "denied".
@@ -296,16 +291,18 @@ func (k *Kubernetes) denials(ctx context.Context, uid string) (counts map[string
 			counts[e.Metadata.UID], messages[e.Metadata.UID] = max(e.Count, 1), e.Message
 		}
 	}
-	return counts, messages
+	return counts, messages, lastMessage(events.Items, "FailedCreate")
 }
 
-// deniedNow é a recusa que apareceu depois de b, se houver.
-func (k *Kubernetes) deniedNow(ctx context.Context, b birth) error {
-	counts, messages := k.denials(ctx, b.uid)
+// deniedNow é a recusa que apareceu depois de b, se houver, e o que o cluster disse por último do
+// pod que não nasceu.
+func (k *Kubernetes) deniedNow(ctx context.Context, b birth) (last string, err error) {
+	counts, messages, last := k.denials(ctx, b.uid)
 	for id, n := range counts {
 		if n > b.denied[id] {
-			return fmt.Errorf("%w: %s", ErrPodDenied, messages[id])
+			slog.WarnContext(ctx, "o cluster negou o pod de uma sandbox", "mensagem", messages[id])
+			return last, ErrPodDenied
 		}
 	}
-	return nil
+	return last, nil
 }

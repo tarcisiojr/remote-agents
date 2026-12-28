@@ -94,24 +94,13 @@ func (k *Kubernetes) heldVolume(ctx context.Context, name string) (volume string
 		return "", false
 	}
 	var events struct {
-		Items []struct{ Reason, Message string }
+		Items []podEvent
 	}
 	// Pelo uid: o pod de antes tinha o mesmo nome, e os eventos dele ainda estão lá.
 	if k.do(ctx, http.MethodGet, k.podEvents(pod.Metadata.UID), nil, &events) != nil {
 		return "", false
 	}
-	waiting, attached := map[string]bool{}, map[string]bool{}
-	for _, e := range events.Items {
-		switch {
-		case e.Reason == "FailedAttachVolume" && strings.Contains(e.Message, "Multi-Attach"):
-			waiting[quoted(e.Message)] = true
-		case e.Reason == "SuccessfulAttachVolume":
-			attached[quoted(e.Message)] = true
-		}
-	}
-	for disk := range attached {
-		delete(waiting, disk) // o outro nó o soltou a tempo: o que faltou foi outra coisa
-	}
+	waiting := heldDisks(events.Items)
 	if len(waiting) == 0 {
 		return "", false
 	}
@@ -126,6 +115,22 @@ func (k *Kubernetes) heldVolume(ctx context.Context, name string) (volume string
 		}
 	}
 	return "", true
+}
+
+// heldDisks são os discos que o pod espera outro nó soltar.
+func heldDisks(events []podEvent) map[string]bool {
+	waiting := map[string]bool{}
+	for _, e := range events {
+		if e.Reason == "FailedAttachVolume" && strings.Contains(e.Message, "Multi-Attach") {
+			waiting[quoted(e.Message)] = true
+		}
+	}
+	for _, e := range events {
+		if e.Reason == "SuccessfulAttachVolume" {
+			delete(waiting, quoted(e.Message)) // o outro nó o soltou a tempo: o que faltou foi outra coisa
+		}
+	}
+	return waiting
 }
 
 // quoted é o primeiro trecho entre aspas: nos eventos de volume, o nome do disco.
@@ -146,6 +151,8 @@ func (k *Kubernetes) loginOwner(ctx context.Context, volume string) (owner strin
 	err = k.do(ctx, http.MethodGet, k.core("persistentvolumeclaims", volume), nil, &claim)
 	return claim.Metadata.Labels[labelPrefix+"owner"], err == nil, err
 }
+
+var _ StartBudgeter = (*Kubernetes)(nil)
 
 // StartBudget é o máximo que uma sandbox leva para ligar, com os prazos de k. Criar pode perder uma
 // vaga pronta e confere o login no próprio pod; a troca de sandbox não usa vagas e confere num

@@ -226,10 +226,6 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	startBudget := time.Duration(0)
-	if slow, ok := prov.(interface{ StartBudget() time.Duration }); ok {
-		startBudget = slow.StartBudget()
-	}
 	prov = measures.Provider(prov) // depois de saber o tipo dele
 	agentImages, err := cp.ParseAgentImages(os.Getenv("CP_AGENT_IMAGES"))
 	if err != nil {
@@ -279,7 +275,6 @@ func run(log *slog.Logger) error {
 		IdleTimeout:    limits.idleTimeout,
 		AuditMinDays:   limits.auditMinDays,
 		LostAfter:      limits.lostAfter,
-		StartBudget:    startBudget,
 	}
 	library := blueprints.NewLibrary(store, catalog.Blueprints, log)
 	svc := cp.NewService(cfg, store, prov, relay, userSecrets, library, log)
@@ -660,47 +655,56 @@ func computeProvider() (provider.Provider, error) {
 		docker.Scan, err = scanConfig(docker.Instance)
 		return docker, err
 	case "kubernetes":
-		scan, err := scanConfig("")
+		cfg, err := kubernetesConfig()
 		if err != nil {
 			return nil, err
 		}
-		start, limit, err := startTimeouts()
-		if err != nil {
-			return nil, err
-		}
-		hosts := []string{}
-		for _, raw := range []string{os.Getenv("CP_AGENT_RELAY_URL"), os.Getenv("CP_EGRESS_PROXY")} {
-			if u, err := url.Parse(raw); err == nil && u.Hostname() != "" {
-				hosts = append(hosts, u.Hostname())
-			}
-		}
-		return provider.NewKubernetesInCluster(provider.KubernetesConfig{
-			Hosts:             hosts,
-			URL:               os.Getenv("CP_KUBE_URL"),
-			Namespace:         env("CP_KUBE_NAMESPACE", "ra-exec"),
-			RuntimeClass:      os.Getenv("CP_KUBE_RUNTIME_CLASS"),
-			StorageClass:      os.Getenv("CP_KUBE_STORAGE_CLASS"),
-			SnapshotClass:     os.Getenv("CP_KUBE_SNAPSHOT_CLASS"),
-			WorkspaceSize:     os.Getenv("CP_KUBE_WORKSPACE_SIZE"),
-			HomeSize:          os.Getenv("CP_KUBE_HOME_SIZE"),
-			LoginSize:         os.Getenv("CP_KUBE_LOGIN_SIZE"),
-			LoginAccessMode:   os.Getenv("CP_KUBE_LOGIN_ACCESS_MODE"),
-			LoginStorageClass: os.Getenv("CP_KUBE_LOGIN_STORAGE_CLASS"),
-			SlotPriorityClass: os.Getenv("CP_KUBE_SLOT_PRIORITY_CLASS"),
-			StartTimeout:      start,
-			StartLimit:        limit,
-			DockerImage:       os.Getenv("CP_KUBE_DOCKER_IMAGE"),
-			DockerSize:        os.Getenv("CP_KUBE_DOCKER_SIZE"),
-			Registry:          os.Getenv("CP_KUBE_REGISTRY"),
-			RegistryIP:        os.Getenv("CP_KUBE_REGISTRY_IP"),
-			// Só com a permissão do chart (registry.compact.enabled).
-			RegistryNamespace: os.Getenv("CP_KUBE_REGISTRY_NAMESPACE"),
-			ImagePullSecret:   os.Getenv("CP_KUBE_IMAGE_PULL_SECRET"),
-			Scan:              scan,
-		})
+		return provider.NewKubernetesInCluster(cfg)
 	default:
 		return nil, fmt.Errorf("CP_PROVIDER precisa ser \"docker\" ou \"kubernetes\", veio %q", name)
 	}
+}
+
+// kubernetesConfig lê do ambiente como as sandboxes rodam no cluster.
+func kubernetesConfig() (provider.KubernetesConfig, error) {
+	scan, err := scanConfig("")
+	if err != nil {
+		return provider.KubernetesConfig{}, err
+	}
+	start, limit, err := startTimeouts()
+	if err != nil {
+		return provider.KubernetesConfig{}, err
+	}
+	hosts := []string{}
+	for _, raw := range []string{os.Getenv("CP_AGENT_RELAY_URL"), os.Getenv("CP_EGRESS_PROXY")} {
+		if u, err := url.Parse(raw); err == nil && u.Hostname() != "" {
+			hosts = append(hosts, u.Hostname())
+		}
+	}
+	return provider.KubernetesConfig{
+		Hosts:             hosts,
+		URL:               os.Getenv("CP_KUBE_URL"),
+		Namespace:         env("CP_KUBE_NAMESPACE", "ra-exec"),
+		RuntimeClass:      os.Getenv("CP_KUBE_RUNTIME_CLASS"),
+		StorageClass:      os.Getenv("CP_KUBE_STORAGE_CLASS"),
+		SnapshotClass:     os.Getenv("CP_KUBE_SNAPSHOT_CLASS"),
+		WorkspaceSize:     os.Getenv("CP_KUBE_WORKSPACE_SIZE"),
+		HomeSize:          os.Getenv("CP_KUBE_HOME_SIZE"),
+		LoginSize:         os.Getenv("CP_KUBE_LOGIN_SIZE"),
+		LoginAccessMode:   os.Getenv("CP_KUBE_LOGIN_ACCESS_MODE"),
+		LoginStorageClass: os.Getenv("CP_KUBE_LOGIN_STORAGE_CLASS"),
+		SlotPriorityClass: os.Getenv("CP_KUBE_SLOT_PRIORITY_CLASS"),
+		StartTimeout:      start,
+		StartLimit:        limit,
+		DockerImage:       os.Getenv("CP_KUBE_DOCKER_IMAGE"),
+		DockerSize:        os.Getenv("CP_KUBE_DOCKER_SIZE"),
+		Registry:          os.Getenv("CP_KUBE_REGISTRY"),
+		RegistryIP:        os.Getenv("CP_KUBE_REGISTRY_IP"),
+		// Só com a permissão do chart (registry.compact.enabled).
+		RegistryNamespace: os.Getenv("CP_KUBE_REGISTRY_NAMESPACE"),
+		ImagePullSecret:   os.Getenv("CP_KUBE_IMAGE_PULL_SECRET"),
+		Scan:              scan,
+	}, nil
 }
 
 // readySlots lê quantas vagas prontas manter e a memória de cada uma. Só o Kubernetes as tem.

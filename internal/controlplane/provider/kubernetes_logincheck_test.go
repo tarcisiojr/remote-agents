@@ -382,8 +382,8 @@ func TestPodRecusadoPelaPoliticaDoCluster(t *testing.T) {
 	k, fake := setupChecked(t)
 	fake.denied = denied
 	ref, err := k.Create(ctx, checkedSpec(""))
-	if ref != ref1 || !errors.Is(err, ErrPodDenied) || !strings.Contains(err.Error(), "está sendo atualizada") || !strings.Contains(err.Error(), "containers de inicialização") {
-		t.Fatalf("na hora, com o motivo, e sem deixar o cluster tentando: %q %v", ref, err)
+	if ref != ref1 || !errors.Is(err, ErrPodDenied) || !strings.Contains(err.Error(), "está sendo atualizada") || strings.Contains(err.Error(), "ra-exec") || strings.Contains(err.Error(), "containers de inicialização") {
+		t.Fatalf("na hora, sem o texto do cluster, e sem deixar o cluster tentando: %q %v", ref, err)
 	}
 	fake.denied = ""
 	if stopped, err := k.Stopped(ctx, ref); err != nil || !stopped {
@@ -424,18 +424,18 @@ func TestPodRecusadoPelaPoliticaDoCluster(t *testing.T) {
 	k.client.Transport = plain
 	fake.events = []map[string]any{{"metadata": map[string]any{"uid": "recusa"}, "reason": "FailedCreate", "message": denied, "count": 3,
 		"involvedObject": map[string]any{"uid": "uid-set-ra-sbx-1"}}}
-	old, _ := k.denials(ctx, "uid-set-ra-sbx-1")
-	if err := k.deniedNow(ctx, birth{uid: "uid-set-ra-sbx-1", denied: old}); err != nil || len(old) != 1 {
+	old, _, _ := k.denials(ctx, "uid-set-ra-sbx-1")
+	if _, err := k.deniedNow(ctx, birth{uid: "uid-set-ra-sbx-1", denied: old}); err != nil || len(old) != 1 {
 		t.Errorf("uma recusa de antes: %v %v", old, err)
 	}
 	fake.events[0]["count"] = 4
-	if err := k.deniedNow(ctx, birth{uid: "uid-set-ra-sbx-1", denied: old}); !errors.Is(err, ErrPodDenied) {
+	if _, err := k.deniedNow(ctx, birth{uid: "uid-set-ra-sbx-1", denied: old}); !errors.Is(err, ErrPodDenied) {
 		t.Errorf("a mesma recusa, de novo: %v", err)
 	}
 	// Uma cota cheia pode abrir espaço: não encerra a espera.
 	fake.events = []map[string]any{volumeEvent("uid-set-ra-sbx-1", "FailedCreate", `pods "ra-sbx-1-0" is forbidden: exceeded quota: x`)}
-	if err := k.deniedNow(ctx, birth{uid: "uid-set-ra-sbx-1"}); err != nil {
-		t.Errorf("a cota: %v", err)
+	if last, err := k.deniedNow(ctx, birth{uid: "uid-set-ra-sbx-1"}); err != nil || !strings.Contains(last, "exceeded quota") {
+		t.Errorf("a cota, só para o registro: %q %v", last, err)
 	}
 }
 

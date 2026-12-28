@@ -534,6 +534,12 @@ func TestKubernetesTamanhoDoLogin(t *testing.T) {
 	}
 }
 
+// refusedPlainly diz se err é uma recusa do cluster sem o texto dela, que fica na causa.
+func refusedPlainly(err error) bool {
+	cause, ok := errors.AsType[*statusError](err)
+	return ok && cause.message == "falha simulada" && !strings.Contains(err.Error(), "falha simulada") && !strings.Contains(err.Error(), "/api")
+}
+
 func TestKubernetesFalhas(t *testing.T) {
 	ctx := context.Background()
 	withTemplate := kubeSpec
@@ -542,7 +548,7 @@ func TestKubernetesFalhas(t *testing.T) {
 		k, fake := setupKube(t)
 		fake.objects["persistentvolumeclaims/ra-tpl-1"] = map[string]any{}
 		fake.failCall = call
-		if _, err := k.Create(ctx, withTemplate); err == nil || !strings.Contains(err.Error(), "falha simulada") {
+		if _, err := k.Create(ctx, withTemplate); !refusedPlainly(err) {
 			t.Errorf("%s: %v", call, err)
 		}
 		if call == "POST statefulsets" && fake.has("secrets/ra-sbx-1") {
@@ -565,7 +571,7 @@ func TestKubernetesFalhas(t *testing.T) {
 	}
 	k, fake = setupKube(t)
 	fake.waiting = "ContainerCreating"
-	k.cfg.StartTimeout = 20 * time.Millisecond
+	k.cfg.StartLimit = 20 * time.Millisecond
 	if _, err := k.Create(ctx, kubeSpec); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("tempo esgotado: %v", err)
 	}
@@ -725,7 +731,7 @@ func TestKubernetesRetomaComOutroTamanho(t *testing.T) {
 	k, fake := setupKube(t)
 	ref, _ := k.Create(ctx, kubeSpec)
 	fake.failCall = "PATCH statefulsets/"
-	if err := k.Start(ctx, ref, Size{MemoryMB: 1024, CPUs: 1}); err == nil || !strings.Contains(err.Error(), "mudando os recursos") {
+	if err := k.Start(ctx, ref, Size{MemoryMB: 1024, CPUs: 1}); !refusedPlainly(err) {
 		t.Errorf("%v", err)
 	}
 }

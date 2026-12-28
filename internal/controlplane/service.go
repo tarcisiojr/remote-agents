@@ -115,8 +115,6 @@ type Config struct {
 	HomeMount      string
 	LoginMount     string
 	LivePoll       time.Duration // intervalo ao esperar uma sandbox se conectar
-	// StartBudget é o máximo que o provider leva para ligar uma sandbox; zero, ele não diz.
-	StartBudget time.Duration
 }
 
 // Valores padrão das montagens dentro da sandbox.

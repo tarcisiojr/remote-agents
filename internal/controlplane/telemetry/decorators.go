@@ -165,6 +165,14 @@ func (p *prov) EraseLogin(ctx context.Context, image, volume string, login proto
 	return p.done("erase_login", p.inner.EraseLogin(ctx, image, volume, login))
 }
 
+// StartBudget é zero se o original não diz quanto leva para ligar uma sandbox.
+func (p *prov) StartBudget() time.Duration {
+	if slow, ok := p.inner.(provider.StartBudgeter); ok {
+		return slow.StartBudget()
+	}
+	return 0
+}
+
 // ChecksLogins é falso se o provider não confere o login no pod da sandbox.
 func (p *prov) ChecksLogins() bool {
 	checker, ok := p.inner.(provider.LoginChecker)

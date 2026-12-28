@@ -479,7 +479,8 @@ func (k *Kubernetes) addDocker(set, pod object, spec Spec) {
 }
 
 // Create cria os volumes (copiando o template, se houver) e sobe a sandbox.
-func (k *Kubernetes) Create(ctx context.Context, spec Spec) (string, error) {
+func (k *Kubernetes) Create(ctx context.Context, spec Spec) (ref string, err error) {
+	defer func() { err = plainly(ctx, err) }()
 	if spec.Docker && (k.cfg.DockerImage == "" || k.cfg.RuntimeClass == "") {
 		return "", ErrDockerUnavailable
 	}
@@ -508,7 +509,8 @@ func (k *Kubernetes) Create(ctx context.Context, spec Spec) (string, error) {
 
 // Recreate refaz o StatefulSet e o Secret sobre o workspace que já existe. O
 // Secret pode ter ficado, com os valores de antes: ele é trocado.
-func (k *Kubernetes) Recreate(ctx context.Context, spec Spec) (string, error) {
+func (k *Kubernetes) Recreate(ctx context.Context, spec Spec) (ref string, err error) {
+	defer func() { err = plainly(ctx, err) }()
 	if spec.Docker && (k.cfg.DockerImage == "" || k.cfg.RuntimeClass == "") {
 		return "", ErrDockerUnavailable
 	}
@@ -516,7 +518,7 @@ func (k *Kubernetes) Recreate(ctx context.Context, spec Spec) (string, error) {
 	if err := requireVolume(ctx, k, spec.WorkspaceVolume); err != nil {
 		return "", err
 	}
-	ref, err := k.Find(ctx, spec.SandboxID)
+	ref, err = k.Find(ctx, spec.SandboxID)
 	switch {
 	case err == nil: // só os volumes dela sumiram
 		if err := k.ensureHomes(ctx, spec); err != nil {
@@ -698,7 +700,8 @@ func (k *Kubernetes) Start(ctx context.Context, ref string, size Size) error {
 
 // start liga a sandbox com a conferência do login, ou, com nil, sem nenhuma. A que é recusada
 // fica parada, e o disco do Docker, que sairia com o StatefulSet, continua lá.
-func (k *Kubernetes) start(ctx context.Context, ref string, size Size, check *LoginCheck) error {
+func (k *Kubernetes) start(ctx context.Context, ref string, size Size, check *LoginCheck) (err error) {
+	defer func() { err = plainly(ctx, err) }()
 	if size != (Size{}) {
 		if err := k.resize(ctx, ref, size); err != nil {
 			return fmt.Errorf("mudando os recursos da sandbox: %w", err)
@@ -720,7 +723,7 @@ func (k *Kubernetes) start(ctx context.Context, ref string, size Size, check *Lo
 	if err := k.patchLoginCheck(ctx, ref, set, born.check); err != nil {
 		return err
 	}
-	born.denied, _ = k.denials(ctx, born.uid)
+	born.denied, _, _ = k.denials(ctx, born.uid)
 	template := object{"spec": object{"hostAliases": aliases}}
 	if err := k.patchSet(ctx, ref, object{"replicas": 1, "template": template}); err != nil {
 		return err

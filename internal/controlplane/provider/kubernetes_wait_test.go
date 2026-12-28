@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -24,12 +26,20 @@ type slowCluster struct {
 	events func(at time.Duration) []map[string]any
 	// hang faz a pergunta feita a partir daí ficar sem resposta.
 	hang  time.Duration
-	reads int // quantas vezes os eventos do pod foram lidos
+	reads int              // quantas vezes os eventos do pod foram lidos
+	set   []map[string]any // os eventos do StatefulSet
+	// other são os eventos do segundo pod, e first, quanto se demorou a lê-los.
+	other func(at time.Duration) []map[string]any
+	first time.Duration
+	born  time.Duration // quando o segundo apareceu
 	// blind faz a leitura dos eventos falhar.
 	blind bool
 }
 
 func (c *slowCluster) RoundTrip(r *http.Request) (*http.Response, error) {
+	if err := r.Context().Err(); err != nil {
+		return nil, err
+	}
 	at, w := time.Since(c.start), httptest.NewRecorder()
 	isPod := r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/pods/ra-sbx-1-0")
 	switch {
@@ -42,7 +52,15 @@ func (c *slowCluster) RoundTrip(r *http.Request) (*http.Response, error) {
 			c.fake.reply(w, code, map[string]string{"message": "node-a7 em registry.example.com"})
 			break
 		}
+		if c.other != nil && c.born == 0 && state["metadata"].(map[string]any)["uid"] == "uid-pod-2" {
+			c.born, c.first = at, time.Hour
+		}
 		c.fake.reply(w, http.StatusOK, state)
+	case strings.HasSuffix(r.URL.Path, "/events") && strings.Contains(r.URL.RawQuery, "uid-pod-2"):
+		c.first = min(c.first, at-c.born)
+		c.fake.reply(w, http.StatusOK, map[string]any{"items": []any{}})
+	case strings.HasSuffix(r.URL.Path, "/events") && strings.Contains(r.URL.RawQuery, "uid-set"):
+		c.fake.reply(w, http.StatusOK, map[string]any{"items": c.set})
 	case strings.HasSuffix(r.URL.Path, "/events") && strings.Contains(r.URL.RawQuery, "uid-pod"):
 		c.reads++
 		if c.blind {
@@ -86,8 +104,10 @@ var (
 	creating   = container(false, "waiting", map[string]any{"reason": "ContainerCreating"})
 	attaching  = podState("node-a7", []any{podCondition("PodReadyToStartContainers", "False", "", "")}, creating)
 	pullingPod = podState("node-a7", []any{podCondition("PodReadyToStartContainers", "True", "", "")}, creating)
-	booting    = podState("node-a7", nil, container(false, "running", map[string]any{}))
-	readyPod   = podState("node-a7", nil, container(true, "running", map[string]any{}))
+	// pullingNoCondition é o de um cluster sem a condição PodReadyToStartContainers.
+	pullingNoCondition = podState("node-a7", nil, creating)
+	booting            = podState("node-a7", nil, container(false, "running", map[string]any{}))
+	readyPod           = podState("node-a7", nil, container(true, "running", map[string]any{}))
 )
 
 // after mostra o último dos estados cuja hora já chegou.
@@ -103,6 +123,18 @@ func after(steps map[time.Duration]map[string]any) func(time.Duration) (map[stri
 	}
 }
 
+// since são os eventos cuja hora já chegou.
+func since(list map[time.Duration]map[string]any) func(time.Duration) []map[string]any {
+	return func(at time.Duration) (out []map[string]any) {
+		for when, e := range list {
+			if at >= when {
+				out = append(out, e)
+			}
+		}
+		return out
+	}
+}
+
 func event(reason, message string) map[string]any {
 	return map[string]any{"reason": reason, "message": message}
 }
@@ -114,13 +146,18 @@ type started struct {
 }
 
 // startOn cria uma sandbox em c e diz como e quando a espera acabou.
-func startOn(t *testing.T, c *slowCluster) (out started) {
+func startOn(t *testing.T, c *slowCluster) started {
+	t.Helper()
+	return startSpec(t, c, kubeSpec)
+}
+
+func startSpec(t *testing.T, c *slowCluster, spec Spec) (out started) {
 	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		c.fake, c.start = &fakeKube{objects: map[string]map[string]any{}}, time.Now()
 		k := NewKubernetes(KubernetesConfig{URL: "http://cluster.example.com", Namespace: "ns"}, &http.Client{Transport: c, Timeout: 30 * time.Second})
 		ctx := WithStages(t.Context(), func(s Stage) { out.stages = append(out.stages, s) })
-		_, out.err = k.Create(ctx, kubeSpec)
+		_, out.err = k.Create(ctx, spec)
 		out.took = time.Since(c.start)
 	})
 	return out
@@ -134,7 +171,7 @@ func checkLate(t *testing.T, name string, err error, stage Stage) {
 		t.Errorf("%s: %#v", name, err)
 		return
 	}
-	if !strings.Contains(err.Error(), stalled[stage]) || !strings.Contains(err.Error(), "Retomar segue de onde parou") {
+	if !strings.Contains(err.Error(), stalled[stage]) || !strings.Contains(err.Error(), "Retomar tenta de novo") {
 		t.Errorf("%s: sem o motivo e o que fazer: %v", name, err)
 	}
 	checkClean(t, name, err)
@@ -166,7 +203,6 @@ func TestSemNadaAndarFalhaNoPrazoComAEtapa(t *testing.T) {
 	}{
 		"nó":                     {pod: noNode, want: StageNode},
 		"disco não criado":       {pod: podState("", []any{podCondition("PodScheduled", "False", "Unschedulable", "pod has unbound immediate PersistentVolumeClaims")}), want: StageDisks},
-		"discos":                 {pod: attaching, want: StageDisks},
 		"imagem":                 {pod: pullingPod, want: StageImage},
 		"imagem, sem a condição": {pod: podState("node-a7", nil, creating), events: []map[string]any{event("Pulling", `Pulling image "registry.example.com/x"`)}, want: StageImage},
 		"ligando":                {pod: booting, want: StageStarting},
@@ -213,41 +249,161 @@ func TestSemPoderLerOsEventosNaoInsiste(t *testing.T) {
 	}
 }
 
-// Cada volume e cada imagem que chega é um passo, também o que só se vê na última leitura.
-func TestVolumesEImagensContamComoAndar(t *testing.T) {
+// Cada imagem que chega é um passo.
+func TestCadaImagemContaComoAndar(t *testing.T) {
 	c := &slowCluster{
-		pod: after(map[time.Duration]map[string]any{0: attaching, 11 * time.Minute: readyPod}),
-		events: func(at time.Duration) (list []map[string]any) {
-			for when, e := range map[time.Duration]map[string]any{
-				2*time.Minute + 59*time.Second: event("SuccessfulAttachVolume", `AttachVolume.Attach succeeded for volume "pv-1"`),
-				5*time.Minute + 50*time.Second: event("SuccessfulAttachVolume", `AttachVolume.Attach succeeded for volume "pv-2"`),
-				8*time.Minute + 40*time.Second: event("Pulled", `Successfully pulled image "registry.example.com/x"`),
-			} {
-				if at >= when {
-					list = append(list, e)
-				}
-			}
-			return list
-		},
+		pod: after(map[time.Duration]map[string]any{0: pullingPod, 8 * time.Minute: readyPod}),
+		events: since(map[time.Duration]map[string]any{
+			2*time.Minute + 40*time.Second: event("Pulled", `Successfully pulled image "registry.example.com/x"`),
+			5*time.Minute + 20*time.Second: event("Pulled", `Successfully pulled image "registry.example.com/y"`),
+		}),
 	}
 	if got := startOn(t, c); got.err != nil {
 		t.Errorf("%v em %v", got.err, got.took)
 	}
 }
 
+// Cada um destes é o único passo entre o começo e o que vem depois do prazo sem nada andar.
+func TestOutrosPassosQueContam(t *testing.T) {
+	arriving := podState("", []any{podCondition("PodScheduled", "False", "Unschedulable", "0/4 nodes are available: 1 node(s) had untolerated taint {node.kubernetes.io/not-ready: }")})
+	for name, c := range map[string]*slowCluster{
+		"o nó novo que ainda não aceita pods": {pod: after(map[time.Duration]map[string]any{0: noNode, 2 * time.Minute: arriving, 4 * time.Minute: readyPod})},
+		"o contêiner ligado":                  {pod: after(map[time.Duration]map[string]any{0: pullingPod, 2 * time.Minute: booting, 4 * time.Minute: readyPod})},
+		// Os eventos são lidos de tempos em tempos: este só aparece na leitura antes de desistir.
+		"o nó pedido no último instante": {
+			pod:    after(map[time.Duration]map[string]any{0: noNode, 4 * time.Minute: readyPod}),
+			events: since(map[time.Duration]map[string]any{2*time.Minute + 59*time.Second: event("TriggeredScaleUp", "pod triggered scale-up")}),
+		},
+	} {
+		if got := startOn(t, c); got.err != nil {
+			t.Errorf("%s: %v em %v", name, got.err, got.took)
+		}
+	}
+}
+
+// Conectar os discos pode levar minutos sem que nada apareça além de falhas repetidas.
+func TestDiscoLentoLigaComOsPrazosPadrao(t *testing.T) {
+	const slow = 6*time.Minute + 34*time.Second
+	failing := func(time.Duration) []map[string]any {
+		return []map[string]any{event("FailedAttachVolume", `AttachVolume.Attach failed for volume "pv-1": rpc error: DeadlineExceeded`)}
+	}
+	got := startOn(t, &slowCluster{pod: after(map[time.Duration]map[string]any{0: attaching, slow: pullingPod, slow + 2*time.Minute: readyPod}), events: failing})
+	if got.err != nil || !slices.Equal(got.stages, []Stage{StageDisks, StageImage}) {
+		t.Errorf("sem a conferência: %v em %v, %v", got.err, got.took, got.stages)
+	}
+	// Com ela, o contêiner do login espera pelos discos junto com os outros.
+	c := &slowCluster{events: failing}
+	c.pod = c.checked(func(at time.Duration) map[string]any {
+		switch {
+		case at < slow:
+			return map[string]any{"state": map[string]any{"waiting": map[string]any{"reason": "PodInitializing"}}}
+		case at < slow+20*time.Second:
+			return map[string]any{"state": map[string]any{"running": map[string]any{}}}
+		}
+		return loginExit(0, "[]")
+	}, slow+2*time.Minute)
+	if got := startSpec(t, c, checkedSpec("")); got.err != nil || !slices.Equal(got.stages, []Stage{StageDisks, StageLogin, StageImage}) {
+		t.Errorf("com a conferência: %v em %v, %v", got.err, got.took, got.stages)
+	}
+}
+
+// Depois dos discos, volta a valer o prazo sem nada andar, contado dali.
+func TestDepoisDosDiscosVoltaOPrazoSemNadaAndar(t *testing.T) {
+	got := startOn(t, &slowCluster{pod: after(map[time.Duration]map[string]any{0: attaching, 6 * time.Minute: pullingPod})})
+	checkLate(t, "imagem", got.err, StageImage)
+	if want := 6*time.Minute + DefaultStartTimeout; got.took < want || got.took > want+time.Second {
+		t.Errorf("falhou em %v, esperado %v", got.took, want)
+	}
+}
+
+// O disco que não foi criado segura a escolha do nó, e não ganha o tempo de conectar.
+func TestDiscoPresoAOutroNoEsperaMenos(t *testing.T) {
+	held := event("FailedAttachVolume", `Multi-Attach error for volume "pv-1" Volume is already used by node node-b1`)
+	events := map[time.Duration]map[string]any{time.Minute: held}
+	got := startOn(t, &slowCluster{pod: after(map[time.Duration]map[string]any{0: attaching}), events: since(events)})
+	if want := time.Minute + heldPatience; !errors.Is(got.err, errVolumeHeld) || got.took < want || got.took > want+eventsEvery+time.Second {
+		t.Errorf("preso: %v em %v, esperado %v", got.err, got.took, want)
+	}
+	// O nó que caiu é solto à força, e o disco ainda precisa se conectar.
+	freed := after(map[time.Duration]map[string]any{0: attaching, 8 * time.Minute: readyPod})
+	if got := startOn(t, &slowCluster{pod: freed, events: since(events)}); got.err != nil {
+		t.Errorf("solto à força: %v em %v", got.err, got.took)
+	}
+	// Solto, o que falta é só conectar os outros.
+	events[5*time.Minute] = event("SuccessfulAttachVolume", `AttachVolume.Attach succeeded for volume "pv-1"`)
+	others := after(map[time.Duration]map[string]any{0: attaching, 12 * time.Minute: readyPod})
+	if got := startOn(t, &slowCluster{pod: others, events: since(events)}); got.err != nil {
+		t.Errorf("depois de solto: %v em %v", got.err, got.took)
+	}
+}
+
+// O pod que o cluster refez não herda o que se sabia do outro.
+func TestPodRefeitoComecaDoZero(t *testing.T) {
+	again := maps.Clone(attaching)
+	again["metadata"] = map[string]any{"uid": "uid-pod-2"}
+	c := &slowCluster{
+		pod: after(map[time.Duration]map[string]any{0: pullingNoCondition, time.Minute + 3*time.Second: again, 9 * time.Minute: readyPod}),
+		events: since(map[time.Duration]map[string]any{
+			0: event("Pulling", `Pulling image "registry.example.com/x"`), time.Minute: event("FailedMount", "sem o disco"),
+		}),
+	}
+	c.other = func(time.Duration) []map[string]any { return nil }
+	if got := startOn(t, c); got.err != nil || !slices.Equal(got.stages, []Stage{StageImage, StageDisks}) {
+		t.Errorf("%v em %v, %v", got.err, got.took, got.stages)
+	}
+	if c.first >= time.Second {
+		t.Errorf("os eventos do novo só foram lidos %v depois", c.first)
+	}
+}
+
+// O registro diz o que o cluster escreveu da etapa em que a espera parou.
+func TestORegistroDizOQueSegurouAEtapa(t *testing.T) {
+	var log strings.Builder
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	defer slog.SetDefault(old)
+	dated := func(at, reason, message string) map[string]any {
+		return map[string]any{"reason": reason, "message": message, "lastTimestamp": at}
+	}
+	const uid = "uid-set-ra-sbx-1"
+	quota := map[string]any{"reason": "FailedCreate", "message": "exceeded quota: acme", "involvedObject": map[string]any{"uid": uid}}
+	for name, c := range map[string]struct {
+		cluster *slowCluster
+		want    string
+	}{
+		"disco, o último": {&slowCluster{pod: after(map[time.Duration]map[string]any{0: noNode, time.Minute: attaching}), events: func(time.Duration) []map[string]any {
+			return []map[string]any{dated("2026-01-02T00:02:00Z", "FailedMount", "montagem recente"), dated("2026-01-02T00:01:00Z", "FailedAttachVolume", "conexão antiga")}
+		}}, "montagem recente"},
+		"nó":    {&slowCluster{pod: after(map[time.Duration]map[string]any{0: noNode})}, "untolerated taint"},
+		"cota":  {&slowCluster{pod: func(time.Duration) (map[string]any, int) { return nil, http.StatusNotFound }, set: []map[string]any{quota}}, "exceeded quota: acme"},
+		"outra": {&slowCluster{pod: after(map[time.Duration]map[string]any{0: noNode, time.Minute: pullingPod})}, `mensagem=""`},
+	} {
+		log.Reset()
+		got := startOn(t, c.cluster)
+		if got.err == nil || !strings.Contains(log.String(), c.want) || c.want != "untolerated taint" && strings.Contains(log.String(), "0/3 nodes") {
+			t.Errorf("%s: %v: %s", name, got.err, log.String())
+		}
+	}
+}
+
 func TestOTetoValeMesmoComAlgoAndando(t *testing.T) {
 	n := 0
-	c := &slowCluster{pod: after(map[time.Duration]map[string]any{0: attaching}), events: func(time.Duration) (list []map[string]any) {
+	always := func(time.Duration) (list []map[string]any) {
 		n++
 		for i := range n {
-			list = append(list, event("SuccessfulAttachVolume", `volume "pv-`+strings.Repeat("x", i)+`"`))
+			list = append(list, event("Pulled", `Successfully pulled image "x`+strings.Repeat("x", i)+`"`))
 		}
 		return list
-	}}
-	got := startOn(t, c)
-	checkLate(t, "teto", got.err, StageDisks)
-	if got.took != DefaultStartLimit {
-		t.Errorf("parou em %v", got.took)
+	}
+	for stage, c := range map[Stage]*slowCluster{
+		StageImage: {pod: after(map[time.Duration]map[string]any{0: pullingPod}), events: always},
+		StageDisks: {pod: after(map[time.Duration]map[string]any{0: attaching})},
+	} {
+		got := startOn(t, c)
+		checkLate(t, "teto", got.err, stage)
+		if got.took != DefaultStartLimit {
+			t.Errorf("%s: parou em %v", stage, got.took)
+		}
 	}
 }
 
@@ -311,21 +467,15 @@ func TestFalhaDaAPIDuranteAEspera(t *testing.T) {
 	for _, code := range []int{403, 422} {
 		if got := startOn(t, failing(code, 10*time.Second, time.Hour)); got.err == nil || got.took > 11*time.Second {
 			t.Errorf("%d deveria falhar na hora: %v em %v", code, got.err, got.took)
+		} else if checkClean(t, "recusa", got.err); !strings.Contains(got.err.Error(), "Quem administra") {
+			t.Errorf("sem o que fazer: %v", got.err)
 		}
 	}
 }
 
-// Com a conferência do login, o prazo sem nada andar é o de antes, e o fim dela é um passo.
-func TestEtapaDaConferenciaDoLogin(t *testing.T) {
-	stamped := func(login map[string]any, stamp any) map[string]any {
-		pod := podState("node-a7", nil, container(false, "waiting", map[string]any{"reason": "PodInitializing"}))
-		pod["metadata"].(map[string]any)["annotations"] = stamp
-		login["name"] = loginCheckName
-		pod["status"].(map[string]any)["initContainerStatuses"] = []any{login}
-		return pod
-	}
-	c := &slowCluster{}
-	c.pod = func(at time.Duration) (map[string]any, int) {
+// checked é um pod com a conferência do login, que fica pronto em ready.
+func (c *slowCluster) checked(login func(at time.Duration) map[string]any, ready time.Duration) func(time.Duration) (map[string]any, int) {
+	return func(at time.Duration) (map[string]any, int) {
 		var set struct {
 			Spec struct {
 				Template struct{ Metadata struct{ Annotations any } }
@@ -333,19 +483,28 @@ func TestEtapaDaConferenciaDoLogin(t *testing.T) {
 		}
 		raw, _ := json.Marshal(c.fake.objects["statefulsets/ra-sbx-1"])
 		_ = json.Unmarshal(raw, &set)
-		stamp := set.Spec.Template.Metadata.Annotations
-		if at < 4*time.Minute {
-			return stamped(map[string]any{"state": map[string]any{"running": map[string]any{}}}, stamp), 0
+		agent := container(false, "waiting", map[string]any{"reason": "PodInitializing"})
+		if at >= ready {
+			agent = container(true, "running", map[string]any{})
 		}
-		return stamped(loginExit(0, "[]"), stamp), 0
+		pod, check := podState("node-a7", nil, agent), login(at)
+		check["name"] = loginCheckName
+		pod["metadata"].(map[string]any)["annotations"] = set.Spec.Template.Metadata.Annotations
+		pod["status"].(map[string]any)["initContainerStatuses"] = []any{check}
+		return pod, 0
 	}
-	var got started
-	synctest.Test(t, func(t *testing.T) {
-		c.fake, c.start = &fakeKube{objects: map[string]map[string]any{}}, time.Now()
-		k := NewKubernetes(KubernetesConfig{URL: "http://cluster.example.com", Namespace: "ns"}, &http.Client{Transport: c})
-		_, got.err = k.Create(WithStages(t.Context(), func(s Stage) { got.stages = append(got.stages, s) }), checkedSpec(""))
-		got.took = time.Since(c.start)
-	})
+}
+
+// Com a conferência do login, o prazo sem nada andar é o de antes, e o fim dela é um passo.
+func TestEtapaDaConferenciaDoLogin(t *testing.T) {
+	c := &slowCluster{}
+	c.pod = c.checked(func(at time.Duration) map[string]any {
+		if at < 4*time.Minute {
+			return map[string]any{"state": map[string]any{"running": map[string]any{}}}
+		}
+		return loginExit(0, "[]")
+	}, time.Hour)
+	got := startSpec(t, c, checkedSpec(""))
 	checkLate(t, "login", got.err, StageImage)
 	if !slices.Equal(got.stages, []Stage{StageLogin, StageImage}) {
 		t.Errorf("etapas: %v", got.stages)

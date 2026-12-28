@@ -2,6 +2,7 @@ package controlplane_test
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -41,6 +42,10 @@ func TestEtapaApareceEnquantoASandboxLiga(t *testing.T) {
 	if got := stage(sb.ID); got != "" {
 		t.Errorf("ligada, não falta nada: %q", got)
 	}
+	e.Svc.Wait()
+	if n := cp.StagesKept(e.Svc); n != 0 {
+		t.Errorf("a criação deixou %d etapas guardadas", n)
+	}
 	if _, err := e.Svc.Suspend(ctx, e.Ana, sb.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +59,22 @@ func TestEtapaApareceEnquantoASandboxLiga(t *testing.T) {
 	if got := stage(sb.ID); got != "" {
 		t.Errorf("a que falhou diz o motivo no erro: %q", got)
 	}
+	// O que não diz a etapa não herda a da vez anterior.
 	e.Svc.Wait()
+	first := maps.Clone(seen)
+	delete(seen, "start")
+	e.Prov.Stage = ""
+	if _, err := e.Svc.Resume(ctx, e.Ana, sb.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.Svc.Wait()
+	if stage, asked := seen["start"]; !asked || stage != "" {
+		t.Errorf("sobrou a etapa de antes: %q %v", stage, asked)
+	}
+	seen = first
+	if n := cp.StagesKept(e.Svc); n != 0 {
+		t.Errorf("a retomada deixou %d etapas guardadas", n)
+	}
 	if seen["create"] != provider.StageNode || seen["start"] != provider.StageDisks || seen["stop"] != "" || seen["logins"] != provider.StageLogin {
 		t.Errorf("etapas: %v", seen)
 	}
@@ -70,9 +90,8 @@ func TestPrazoDeLigarSegueOProvider(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				ctx, e := context.Background(), cptest.Setup(t, nil, nil)
-				cfg := cptest.Config()
-				cfg.StartBudget = c.budget
-				e.Build(cfg, e.Store, e.Prov, nil, nil)
+				e.Prov.Budget = c.budget
+				withBigger(t, e)
 				if got := e.Svc.ExtraStart(); got != c.extra {
 					t.Errorf("a mais: %v", got)
 				}
@@ -90,6 +109,20 @@ func TestPrazoDeLigarSegueOProvider(t *testing.T) {
 				e.Svc.Wait()
 				if limits["create"] != c.took || limits["start"] != c.took || limits["stop"] != cp.OperationTimeout {
 					t.Errorf("prazos: %v", limits)
+				}
+				clear(limits)
+				var after time.Duration // o de quem continua o trabalho depois da troca
+				moved, err := e.Svc.MoveSandbox(ctx, e.Ana, sb.ID, "maior", true, func(ctx context.Context, _ cp.Sandbox, _ error) {
+					until, _ := ctx.Deadline()
+					after = time.Until(until)
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				cptest.WaitState(t, e, moved.ID, cp.StateRunning)
+				e.Svc.Wait()
+				if limits["create"] != c.took || after != c.took {
+					t.Errorf("trocar: %v, e depois %v", limits, after)
 				}
 			})
 		})

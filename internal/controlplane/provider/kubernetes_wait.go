@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -22,6 +23,10 @@ const (
 	eventsEvery = 10 * time.Second
 	// apiPatience é por quanto tempo seguido a API do cluster pode falhar numa espera.
 	apiPatience = time.Minute
+	// heldPatience é quanto se espera um volume que o cluster diz estar em uso em outro nó. Se o
+	// outro pod está saindo, ele se solta em instantes; se o nó caiu, o Kubernetes o solta à força
+	// depois de 6 minutos, e ainda falta conectá-lo aqui. Passado isso, alguém o está usando.
+	heldPatience = 8 * time.Minute
 )
 
 // statusError é uma recusa da API do cluster.
@@ -54,6 +59,31 @@ func passing(err error) bool {
 	}
 	_, lost := errors.AsType[*unreachableError](err)
 	return lost
+}
+
+// clusterError é uma falha da API do cluster dita à pessoa: o texto dela fica no registro.
+type clusterError struct {
+	text string
+	err  error
+}
+
+func (e *clusterError) Error() string { return e.text }
+func (e *clusterError) Unwrap() error { return e.err }
+
+// plainly troca o erro que leva o texto da API do cluster por um para a pessoa.
+func plainly(ctx context.Context, err error) error {
+	if _, done := errors.AsType[*clusterError](err); done {
+		return err
+	}
+	text := "o cluster recusou um pedido da plataforma. Quem administra precisa ver o registro do control plane"
+	if _, refused := errors.AsType[*statusError](err); !refused || passing(err) {
+		if !passing(err) {
+			return err
+		}
+		text = "o cluster não respondeu à plataforma. Tente de novo em alguns minutos; se continuar, quem administra precisa ver o registro do control plane"
+	}
+	slog.WarnContext(ctx, "a API do cluster falhou ao ligar ou desligar uma sandbox", "erro", err)
+	return &clusterError{text, err}
 }
 
 // waitFor repete check até ele terminar, falhar ou o contexto acabar. Uma falha passageira da
@@ -91,6 +121,9 @@ func (k *Kubernetes) waitFor(ctx context.Context, what string, check func() (boo
 // Ela tem dois prazos: patience, sem nada andar, e o total, em limit. Andar é um fato visto no
 // cluster pela primeira vez. Cada um conta uma vez só, e por isso um pod que falha e recomeça
 // não ganha tempo.
+//
+// Com o nó escolhido, conectar os discos só tem o total: pode levar minutos sem que o cluster
+// diga nada, e não há como distinguir isso de um problema. A exceção é heldPatience.
 type startLook struct {
 	k        *Kubernetes
 	ref      string
@@ -100,10 +133,15 @@ type startLook struct {
 	moved    time.Time // quando algo andou
 	seen     map[string]bool
 	stage    Stage
-	uid      string // o do pod
-	pulling  bool   // o cluster já cuida das imagens
-	read     time.Time
-	detail   string // o que o cluster disse, só para o registro
+	detail   string // o que o cluster disse por último, só para o registro
+
+	// O que se sabe do pod de agora. Outro, com o mesmo nome, começa do zero.
+	uid       string
+	attaching bool      // o nó foi escolhido e faltam os discos
+	pulling   bool      // o cluster já cuida das imagens
+	read      time.Time // quando os eventos foram lidos
+	trouble   string    // a última falha dos discos nos eventos
+	held      time.Time // desde quando há um volume em uso em outro nó
 }
 
 // note guarda um fato; o que ainda não se tinha visto recomeça a contagem.
@@ -114,7 +152,14 @@ func (w *startLook) note(fact string) {
 }
 
 func (w *startLook) deadline() time.Time {
-	if stalls := w.moved.Add(w.patience); stalls.Before(w.limit) {
+	stalls := w.moved.Add(w.patience)
+	switch {
+	case w.attaching && w.held.IsZero():
+		return w.limit
+	case w.attaching:
+		stalls = w.held.Add(heldPatience)
+	}
+	if stalls.Before(w.limit) {
 		return stalls
 	}
 	return w.limit
@@ -141,7 +186,7 @@ func (k *Kubernetes) waitReady(ctx context.Context, ref string, born birth) erro
 		case err == nil && ready:
 			return nil
 		case err != nil && !passing(err):
-			return err
+			return plainly(ctx, err)
 		case err != nil && !cut:
 			w.detail = err.Error()
 		}
@@ -165,7 +210,8 @@ func (w *startLook) look(ctx context.Context) (ready bool, err error) {
 	var pod podStatus
 	err = k.do(ctx, http.MethodGet, path, nil, &pod)
 	if errors.Is(err, ErrNotFound) {
-		return false, k.deniedNow(ctx, w.born)
+		w.detail, err = k.deniedNow(ctx, w.born)
+		return false, err
 	}
 	if err != nil {
 		return false, err
@@ -188,12 +234,21 @@ func (w *startLook) look(ctx context.Context) (ready bool, err error) {
 	if ready, err = pod.started(ctx); ready || err != nil {
 		return ready, err
 	}
-	w.uid = pod.Metadata.UID
+	if uid := pod.Metadata.UID; uid != w.uid {
+		w.uid, w.attaching, w.pulling, w.read, w.trouble, w.held = uid, false, false, time.Time{}, "", time.Time{}
+	}
+	w.detail = ""
 	w.follow(pod)
 	if time.Since(w.read) >= k.eventsEvery {
 		w.events(ctx)
 	}
-	if stage := pod.stage(w.pulling); stage != w.stage {
+	stage := pod.stage(w.pulling)
+	attaching := stage == StageDisks && pod.Spec.NodeName != ""
+	if w.attaching && !attaching {
+		w.note("disks")
+	}
+	w.attaching = attaching
+	if stage != w.stage {
 		w.stage = stage
 		ReportStage(ctx, stage)
 	}
@@ -253,9 +308,6 @@ func (w *startLook) follow(p podStatus) {
 			w.note("node arriving")
 		}
 	}
-	if status, _, _ := p.condition("PodReadyToStartContainers"); status == "True" {
-		w.note("disks")
-	}
 	if state, _ := p.loginState(); state.Terminated != nil {
 		w.note("login")
 	}
@@ -269,7 +321,7 @@ func (w *startLook) follow(p podStatus) {
 // events anota o que só os eventos do pod mostram. Sem eles, vale o que o pod diz.
 func (w *startLook) events(ctx context.Context) {
 	var events struct {
-		Items []struct{ Reason, Message string }
+		Items []podEvent
 	}
 	if w.uid == "" {
 		return
@@ -278,12 +330,17 @@ func (w *startLook) events(ctx context.Context) {
 	if w.k.do(ctx, http.MethodGet, w.k.podEvents(w.uid), nil, &events) != nil {
 		return
 	}
+	switch held := heldDisks(events.Items); {
+	case len(held) == 0:
+		w.held = time.Time{}
+	case w.held.IsZero():
+		w.held = time.Now()
+	}
+	w.trouble = lastMessage(events.Items, "FailedAttachVolume", "FailedMount")
 	for _, e := range events.Items {
 		switch e.Reason {
 		case "TriggeredScaleUp", "Nominated": // cluster-autoscaler e Karpenter
 			w.note("node requested")
-		case "SuccessfulAttachVolume":
-			w.note("volume " + quoted(e.Message))
 		case "Pulling":
 			w.pulling = true
 		case "Pulled":
@@ -291,6 +348,26 @@ func (w *startLook) events(ctx context.Context) {
 			w.note("image " + quoted(e.Message))
 		}
 	}
+}
+
+// podEvent é o que importa de um evento do cluster.
+type podEvent struct {
+	Metadata        struct{ UID string }
+	Reason, Message string
+	Count           int
+	// Quem usa a API nova de eventos só preenche EventTime.
+	LastTimestamp, EventTime string
+}
+
+// lastMessage é a mensagem do evento mais recente com um destes motivos.
+func lastMessage(events []podEvent, reasons ...string) (message string) {
+	latest := ""
+	for _, e := range events {
+		if at := cmp.Or(e.LastTimestamp, e.EventTime); slices.Contains(reasons, e.Reason) && at >= latest {
+			latest, message = at, e.Message
+		}
+	}
+	return message
 }
 
 func (k *Kubernetes) podEvents(uid string) string {
@@ -335,6 +412,9 @@ func (w *startLook) lastLook(ctx context.Context) {
 func (w *startLook) late(ctx context.Context) error {
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return &waitOverError{"a sandbox iniciar", ctx.Err()}
+	}
+	if w.attaching {
+		w.detail = cmp.Or(w.trouble, w.detail)
 	}
 	slog.WarnContext(ctx, "a sandbox não ligou a tempo", "sandbox", w.ref, "etapa", cmp.Or(string(w.stage), "desconhecida"), "mensagem", w.detail)
 	return &StartTimeoutError{Stage: w.stage, reason: w.k.heldReason(ctx, w.ref+"-0", false)}

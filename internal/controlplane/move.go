@@ -144,7 +144,6 @@ func (s *Service) move(ctx context.Context, user User, old, moved Sandbox, bp Bl
 	}
 	var ref string
 	watched, unwatch := s.stages.watch(ctx, moved.ID)
-	defer unwatch()
 	if err == nil {
 		spec.TemplateVolume, spec.Env[MovedEnv] = WorkspaceVolume(old.ID), old.ID
 		if agentContinues {
@@ -158,6 +157,7 @@ func (s *Service) move(ctx context.Context, user User, old, moved Sandbox, bp Bl
 		s.reserveResources(ctx, moved.ID, spec.CPUs, spec.MemoryMB)
 		ref, err = s.create(watched, spec)
 	}
+	unwatch() // antes de finish: depois dele, a etapa pode ser de uma retomada
 	s.measure(StateProvisioning, start, err)
 	s.finish(ctx, moved.ID, StateProvisioning, ref, err)
 	if refused != nil {

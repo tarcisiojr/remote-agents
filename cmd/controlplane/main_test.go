@@ -167,6 +167,14 @@ func TestPrazosParaIniciarNoCluster(t *testing.T) {
 	}
 }
 
+func TestOsPrazosDeInicioChegamAoProvider(t *testing.T) {
+	t.Setenv("CP_KUBE_START_TIMEOUT", "4m")
+	t.Setenv("CP_KUBE_START_LIMIT", "25m")
+	if cfg, err := kubernetesConfig(); err != nil || cfg.StartTimeout != 4*time.Minute || cfg.StartLimit != 25*time.Minute {
+		t.Errorf("%+v %v", cfg, err)
+	}
+}
+
 func TestQuantidadeDeVagasProntas(t *testing.T) {
 	for value, want := range map[string]int{"": 0, "0": 0, "2": 2, "10": 10, "11": -1, "-1": -1, "x": -1} {
 		t.Setenv("CP_KUBE_READY_SLOTS", value)

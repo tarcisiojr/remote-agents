@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 // Stage é o que falta para uma sandbox ligar. É uma lista fechada: ela aparece para quem não
@@ -23,6 +24,9 @@ var Stages = []Stage{StageNode, StageDisks, StageImage, StageLogin, StageStartin
 
 type stageKey struct{}
 
+// StartBudgeter é o provider que diz o máximo que uma sandbox leva para ligar.
+type StartBudgeter interface{ StartBudget() time.Duration }
+
 // WithStages faz o provider dizer a report cada etapa da sandbox que se liga com ctx. Vai no
 // contexto, como em net/http/httptrace, porque é só para acompanhar: não muda o que é feito.
 func WithStages(ctx context.Context, report func(Stage)) context.Context {
@@ -36,7 +40,9 @@ func ReportStage(ctx context.Context, stage Stage) {
 	}
 }
 
-const keepsStarting = " O que já foi feito continua valendo: Retomar segue de onde parou."
+// keepsStarting não promete seguir do mesmo ponto: com a conferência do login, Retomar troca o
+// pod, e o novo pode cair em outro nó.
+const keepsStarting = " Retomar tenta de novo e costuma ser mais rápido, porque o cluster aproveita o que já preparou."
 
 // stalled diz, por etapa, o que faltou e o que quem administra precisa ver.
 var stalled = map[Stage]string{

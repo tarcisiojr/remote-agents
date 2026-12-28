@@ -145,7 +145,7 @@ func TestRecriarPropagaAsFalhas(t *testing.T) {
 	for _, call := range []string{"GET persistentvolumeclaims", "GET statefulsets", "DELETE secrets", "POST secrets", "POST statefulsets"} {
 		k, kube := setupLost()
 		kube.failCall = call
-		if _, err := k.Recreate(ctx, kubeSpec); err == nil || !strings.Contains(err.Error(), "falha simulada") {
+		if _, err := k.Recreate(ctx, kubeSpec); !refusedPlainly(err) {
 			t.Errorf("%s: %v", call, err)
 		}
 	}
