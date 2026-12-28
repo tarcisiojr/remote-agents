@@ -104,8 +104,9 @@ func TestKubernetesRealVagaPronta(t *testing.T) {
 			_, err := kubectl(ctx, "-n", "ra-exec", "exec", pod, "--", "curl", "-sSk", "-m", "3", "https://"+relayIP+":8080/healthz")
 			return err != nil, nil
 		}))
+		// AGENTD_WORKDIR é um caminho fixo, da própria imagem.
 		for what, script := range map[string]string{
-			"token do cluster": "cat " + serviceAccountDir + "/token", "variável da plataforma": "env | grep AGENTD_", "DNS": "getent hosts example.com",
+			"token do cluster": "cat " + serviceAccountDir + "/token", "variável da plataforma": "env | grep AGENTD_ | grep -v ^AGENTD_WORKDIR=", "DNS": "getent hosts example.com",
 		} {
 			if out, err := kubectl(ctx, "-n", "ra-exec", "exec", pod, "--", "sh", "-c", script); err == nil {
 				t.Fatalf("%s: %s: %s", pod, what, out)
