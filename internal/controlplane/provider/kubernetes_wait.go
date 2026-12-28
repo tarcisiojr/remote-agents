@@ -235,6 +235,9 @@ func (w *startLook) look(ctx context.Context) (ready bool, err error) {
 		return ready, err
 	}
 	if uid := pod.Metadata.UID; uid != w.uid {
+		if w.attaching {
+			w.note("disks " + w.uid) // o tempo dos discos do outro não conta contra este
+		}
 		w.uid, w.attaching, w.pulling, w.read, w.trouble, w.held = uid, false, false, time.Time{}, "", time.Time{}
 	}
 	w.detail = ""
@@ -245,7 +248,7 @@ func (w *startLook) look(ctx context.Context) (ready bool, err error) {
 	stage := pod.stage(w.pulling)
 	attaching := stage == StageDisks && pod.Spec.NodeName != ""
 	if w.attaching && !attaching {
-		w.note("disks")
+		w.note("disks " + w.uid)
 	}
 	w.attaching = attaching
 	if stage != w.stage {

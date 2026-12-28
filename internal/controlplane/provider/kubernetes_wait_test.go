@@ -356,6 +356,26 @@ func TestPodRefeitoComecaDoZero(t *testing.T) {
 	}
 }
 
+// O tempo conectando os discos de um pod não conta contra o que o cluster pôs no lugar.
+func TestPodTrocadoEnquantoConectavaOsDiscos(t *testing.T) {
+	second := func(pod map[string]any) map[string]any {
+		pod = maps.Clone(pod)
+		pod["metadata"] = map[string]any{"uid": "uid-pod-2"}
+		return pod
+	}
+	for name, pods := range map[string]map[time.Duration]map[string]any{
+		"no meio": {0: attaching, 5 * time.Minute: second(noNode), 7 * time.Minute: second(readyPod)},
+		"depois, e o novo também demora": {
+			0: attaching, 2 * time.Minute: pullingPod, 3 * time.Minute: second(attaching),
+			9 * time.Minute: second(pullingPod), 11 * time.Minute: second(readyPod),
+		},
+	} {
+		if got := startOn(t, &slowCluster{pod: after(pods)}); got.err != nil {
+			t.Errorf("%s: %v em %v", name, got.err, got.took)
+		}
+	}
+}
+
 // O registro diz o que o cluster escreveu da etapa em que a espera parou.
 func TestORegistroDizOQueSegurouAEtapa(t *testing.T) {
 	var log strings.Builder
