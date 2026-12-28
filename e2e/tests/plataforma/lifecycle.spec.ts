@@ -212,6 +212,12 @@ test("cancela a criação no meio, nada sobra, e a vaga volta na hora", async ({
     expect(await docker("ps", "-aq", "--filter", `label=remote-agents.helper-to=ra-ws-${id}`), "o auxiliar da cópia").toBe("")
 
     await createSandbox(app, "A certa")
+    const { results } = await person.api.send<{ results: { id: string; title: string }[] }>("GET", "/api/v1/sandboxes")
+    const right = results.find((s) => s.title === "A certa")?.id
+    const late = await person.api.fetch("DELETE", `/api/v1/sandboxes/${right}?state=provisioning`)
+    expect(late.status(), "o cancelamento que chega tarde não apaga a que já ligou").toBe(409)
+    expect(await late.json()).toMatchObject({ error: { code: "state_changed" } })
+    await expect(sandboxHeading(app, "A certa")).toHaveText(/rodando/)
   } finally {
     await boss.api.send("PUT", "/api/v1/limits", before)
   }

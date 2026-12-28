@@ -117,8 +117,17 @@ def waits_for_node(of):
 
 
 nodes = kubectl("get", "nodes", "-o", "name").stdout.split()
-kubectl("cordon", *nodes)
+assert nodes, "o cluster não listou nenhum nó"
+
+
+def schedulable(action):
+    """Fecha (cordon) ou abre (uncordon) os nós a pods novos."""
+    done = kubectl(action, *nodes)
+    assert done.returncode == 0, f"kubectl {action}: {done.stderr}"
+
+
 try:
+    schedulable("cordon")
     canceled = call("POST", "/api/v1/sandboxes", {"blueprint": "linux-claude"})["id"]
     wait("nova sandbox à espera de um nó", lambda: waits_for_node(canceled))
     call("DELETE", f"/api/v1/sandboxes/{canceled}")
@@ -131,7 +140,7 @@ try:
     call("POST", f"/api/v1/sandboxes/{sid}/suspend", {})
     wait("retomada cancelada", lambda: in_state(sid, "suspended"), timeout=60)
 finally:
-    kubectl("uncordon", *nodes)
+    schedulable("uncordon")
 call("POST", f"/api/v1/sandboxes/{sid}/resume", {})
 wait("retomada depois do cancelamento", lambda: in_state(sid, "running"))
 kept = kubectl("-n", "ra-exec", "exec", pod, "--", "sh", "-c", "cat $HOME/workspace/da-sandbox").stdout
