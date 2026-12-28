@@ -1,11 +1,10 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { PencilIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { usePinnedSummary, useWork, WorkField } from "@/features/playbooks/work-field"
@@ -14,6 +13,8 @@ import { allows } from "@/lib/permissions"
 import { incomplete, workOf, workRequest, type Work } from "@/lib/playbooks"
 import { parseUsernames, SCM, type ScmProvider } from "@/lib/scm"
 import { isTool, type ToolSource } from "@/lib/trigger-source"
+import { FormGuard, type FormGuardHandle } from "../draft-guard"
+import { DraftPopover } from "../draft-popover"
 import { PERMISSION_MODES } from "../permission-modes"
 import { TaskAgentField, taskAgentName, usesPermissionMode, useTaskAgents } from "../task-agent-field"
 import { CommandingNote, useCommanding, type Commanding } from "./commanding"
@@ -64,6 +65,7 @@ export function InstructionsField({
 export function InstructionsEditor({ trigger }: { trigger: Trigger }) {
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
+  const guard = useRef<FormGuardHandle>(null)
   const [work, setWork] = useState<Work>({ instructions: "" })
   const pinned = trigger.playbook ? { choice: trigger.playbook, content: trigger.playbook.content } : undefined
   const { content } = useWork(work, pinned)
@@ -71,6 +73,7 @@ export function InstructionsEditor({ trigger }: { trigger: Trigger }) {
   const save = useMutation({
     mutationFn: () => api.updateTrigger(trigger.id, workRequest(work)),
     onSuccess: async () => {
+      guard.current?.release()
       await queryClient.invalidateQueries({ queryKey: queryKeys.triggers })
       setOpen(false)
     },
@@ -84,61 +87,61 @@ export function InstructionsEditor({ trigger }: { trigger: Trigger }) {
     ) : null
   }
   return (
-    <Popover
+    <DraftPopover
       open={open}
       onOpenChange={(next) => {
         if (next) setWork(workOf(trigger))
         setOpen(next)
       }}
-    >
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ml-2 max-w-full justify-start px-2 font-sans font-normal text-muted-foreground pointer-coarse:h-11"
-            aria-label={`Instruções do gatilho de ${triggerTitle(trigger)}`}
-          >
-            <PencilIcon data-icon="inline-start" />
-            <span className="truncate">{summary || "Adicionar instruções"}</span>
-          </Button>
-        }
-      />
-      <PopoverContent aria-label="Instruções do gatilho" align="start" className="w-[28rem] max-w-[calc(100vw-2rem)]">
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            save.mutate()
-          }}
+      trigger={
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-ml-2 max-w-full justify-start px-2 font-sans font-normal text-muted-foreground pointer-coarse:h-11"
+          aria-label={`Instruções do gatilho de ${triggerTitle(trigger)}`}
         >
-          <WorkField
-            id={`work-${trigger.id}`}
-            work={work}
-            onChange={setWork}
-            pinned={pinned}
-            teamId={trigger.teamId ?? ""}
-            lends={allows(trigger, "trigger:lend")}
-            fromEvent
-          >
-            <InstructionsField
-              id={`instructions-${trigger.id}`}
-              tool={isTool(trigger.provider) ? trigger.provider : undefined}
-              value={work.instructions}
-              onChange={(instructions) => setWork({ ...work, instructions })}
-            />
-          </WorkField>
-          <Button
-            type="submit"
-            size="sm"
-            className="self-start pointer-coarse:h-11"
-            disabled={save.isPending || incomplete(work, content, trigger.provider === "custom")}
-          >
-            Salvar
-          </Button>
-        </form>
-      </PopoverContent>
-    </Popover>
+          <PencilIcon data-icon="inline-start" />
+          <span className="truncate">{summary || "Adicionar instruções"}</span>
+        </Button>
+      }
+      aria-label="Instruções do gatilho"
+      align="start"
+      className="w-[28rem] max-w-[calc(100vw-2rem)]"
+    >
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          save.mutate()
+        }}
+      >
+        <FormGuard ref={guard} value={work} />
+        <WorkField
+          id={`work-${trigger.id}`}
+          work={work}
+          onChange={setWork}
+          pinned={pinned}
+          teamId={trigger.teamId ?? ""}
+          lends={allows(trigger, "trigger:lend")}
+          fromEvent
+        >
+          <InstructionsField
+            id={`instructions-${trigger.id}`}
+            tool={isTool(trigger.provider) ? trigger.provider : undefined}
+            value={work.instructions}
+            onChange={(instructions) => setWork({ ...work, instructions })}
+          />
+        </WorkField>
+        <Button
+          type="submit"
+          size="sm"
+          className="self-start pointer-coarse:h-11"
+          disabled={save.isPending || incomplete(work, content, trigger.provider === "custom")}
+        >
+          Salvar
+        </Button>
+      </form>
+    </DraftPopover>
   )
 }
 
@@ -197,10 +200,12 @@ function whoTriggers({ teamAccount, commanders = [], allowedUsers, ignoredUsers 
 export function AllowedUsersEditor({ trigger, provider }: { trigger: Trigger; provider: ScmProvider }) {
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
+  const guard = useRef<FormGuardHandle>(null)
   const [text, setText] = useState("")
   const save = useMutation({
     mutationFn: () => api.updateTrigger(trigger.id, { allowedUsers: parseUsernames(text) }),
     onSuccess: async () => {
+      guard.current?.release()
       await queryClient.invalidateQueries({ queryKey: queryKeys.triggers })
       setOpen(false)
     },
@@ -217,51 +222,51 @@ export function AllowedUsersEditor({ trigger, provider }: { trigger: Trigger; pr
     return <span className="px-2.5 text-xs text-muted-foreground">{summary}</span>
   }
   return (
-    <Popover
+    <DraftPopover
       open={open}
       onOpenChange={(next) => {
         if (next) setText(trigger.allowedUsers.join(", "))
         setOpen(next)
       }}
-    >
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="sm"
-            className="pointer-coarse:h-11"
-            aria-label={`${summary}: mudar quem aciona ${trigger.repoUrl}`}
-          >
-            {summary}
-          </Button>
-        }
-      />
-      <PopoverContent aria-label="Quem pode acionar" align="start" className="w-80">
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            save.mutate()
-          }}
+      trigger={
+        <Button
+          variant="ghost"
+          size="sm"
+          className="pointer-coarse:h-11"
+          aria-label={`${summary}: mudar quem aciona ${trigger.repoUrl}`}
         >
-          <AllowedUsersField
-            id={`users-${trigger.id}`}
-            provider={provider}
-            commanding={commanding}
-            value={text}
-            onChange={setText}
-          />
-          <Button
-            type="submit"
-            size="sm"
-            className="self-start pointer-coarse:h-11"
-            disabled={save.isPending || !!commanding?.nobody}
-          >
-            Salvar
-          </Button>
-        </form>
-      </PopoverContent>
-    </Popover>
+          {summary}
+        </Button>
+      }
+      aria-label="Quem pode acionar"
+      align="start"
+      className="w-80"
+    >
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          save.mutate()
+        }}
+      >
+        <FormGuard ref={guard} value={text} />
+        <AllowedUsersField
+          id={`users-${trigger.id}`}
+          provider={provider}
+          commanding={commanding}
+          value={text}
+          onChange={setText}
+        />
+        <Button
+          type="submit"
+          size="sm"
+          className="self-start pointer-coarse:h-11"
+          disabled={save.isPending || !!commanding?.nobody}
+        >
+          Salvar
+        </Button>
+      </form>
+    </DraftPopover>
   )
 }
 
@@ -270,11 +275,13 @@ export function TaskAgentEditor({ trigger }: { trigger: Trigger }) {
   const queryClient = useQueryClient()
   const agents = useTaskAgents()
   const [open, setOpen] = useState(false)
+  const guard = useRef<FormGuardHandle>(null)
   const [agent, setAgent] = useState("")
   const [warm, setWarm] = useState(0)
   const save = useMutation({
     mutationFn: () => api.updateTrigger(trigger.id, { agent, warm }),
     onSuccess: async () => {
+      guard.current?.release()
       await queryClient.invalidateQueries({ queryKey: queryKeys.triggers })
       setOpen(false)
     },
@@ -288,7 +295,7 @@ export function TaskAgentEditor({ trigger }: { trigger: Trigger }) {
     return <span className="px-2.5 text-xs text-muted-foreground">{summary}</span>
   }
   return (
-    <Popover
+    <DraftPopover
       open={open}
       onOpenChange={(next) => {
         if (next) {
@@ -297,35 +304,35 @@ export function TaskAgentEditor({ trigger }: { trigger: Trigger }) {
         }
         setOpen(next)
       }}
-    >
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="sm"
-            className="pointer-coarse:h-11"
-            aria-label={`${summary}: trocar o agente do gatilho de ${triggerTitle(trigger)}`}
-          >
-            {summary}
-          </Button>
-        }
-      />
-      <PopoverContent aria-label="Agente e reservas do gatilho" align="start" className="w-80">
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            save.mutate()
-          }}
+      trigger={
+        <Button
+          variant="ghost"
+          size="sm"
+          className="pointer-coarse:h-11"
+          aria-label={`${summary}: trocar o agente do gatilho de ${triggerTitle(trigger)}`}
         >
-          <TaskAgentField id={`agent-${trigger.id}`} agents={agents} value={agent} onChange={setAgent} />
-          <WarmField id={`warm-${trigger.id}`} value={warm} onChange={setWarm} />
-          <Button type="submit" size="sm" className="self-start pointer-coarse:h-11" disabled={save.isPending}>
-            Salvar
-          </Button>
-        </form>
-      </PopoverContent>
-    </Popover>
+          {summary}
+        </Button>
+      }
+      aria-label="Agente e reservas do gatilho"
+      align="start"
+      className="w-80"
+    >
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          save.mutate()
+        }}
+      >
+        <FormGuard ref={guard} value={[agent, warm]} />
+        <TaskAgentField id={`agent-${trigger.id}`} agents={agents} value={agent} onChange={setAgent} />
+        <WarmField id={`warm-${trigger.id}`} value={warm} onChange={setWarm} />
+        <Button type="submit" size="sm" className="self-start pointer-coarse:h-11" disabled={save.isPending}>
+          Salvar
+        </Button>
+      </form>
+    </DraftPopover>
   )
 }
 

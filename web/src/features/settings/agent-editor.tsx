@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { ArrowLeftIcon, CircleAlertIcon, CircleCheckIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -12,8 +12,10 @@ import { Textarea } from "@/components/ui/textarea"
 import { api, type Agent, type AgentInput, type AgentPrompt } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
+import { FormGuard, type FormGuardHandle } from "./draft-guard"
 import { DuplicateForm } from "./duplicate/duplicate-form"
 import { agentSlug, draftOf, inputOf, loginError, splitArgs, type Draft } from "./agent-form"
+import { leaveDrafts } from "./leave-drafts"
 
 const BASES = [
   { value: "none", label: "Nenhum" },
@@ -47,12 +49,14 @@ function Editor({ agent, copy, onClose }: AgentEditorProps) {
   const queryClient = useQueryClient()
   const [draft, setDraft] = useState(() => copy?.draft ?? draftOf(agent))
   const [idTouched, setIdTouched] = useState(!!agent)
+  const guard = useRef<FormGuardHandle>(null)
   const set = (change: Partial<Draft>) => setDraft((d) => ({ ...d, ...change }))
   const args = splitArgs(draft.command)
   const commandError = args === null ? "Feche as aspas." : null
   const save = useMutation({
     mutationFn: (input: AgentInput) => (agent ? api.updateAgent(agent.id, input) : api.createAgent(input)),
     onSuccess: async (saved) => {
+      guard.current?.release()
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.agents }),
         queryClient.invalidateQueries({ queryKey: queryKeys.networkHosts }),
@@ -69,7 +73,12 @@ function Editor({ agent, copy, onClose }: AgentEditorProps) {
   return (
     <section className="flex max-w-4xl flex-col gap-6 px-6 py-5 lg:px-8">
       <div className="flex flex-col gap-3">
-        <Button variant="ghost" size="sm" className="-ml-2 self-start pointer-coarse:h-11" onClick={onClose}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-ml-2 self-start pointer-coarse:h-11"
+          onClick={() => leaveDrafts(onClose)}
+        >
           <ArrowLeftIcon data-icon="inline-start" />
           Agentes homologados
         </Button>
@@ -91,6 +100,7 @@ function Editor({ agent, copy, onClose }: AgentEditorProps) {
           if (ready && args) save.mutate(inputOf(draft, args, login ?? []))
         }}
       >
+        <FormGuard ref={guard} value={draft} />
         <FieldGroup>
           <TextField
             id="agent-name"

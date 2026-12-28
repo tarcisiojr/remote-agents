@@ -1,11 +1,10 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
 import { EyeIcon, GlobeIcon, ImageIcon } from "lucide-react"
 
 import { OptionSelect } from "@/components/option-select"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { LoadError } from "@/features/settings/load-error"
 import { api, type PrintAudience, type Trigger } from "@/lib/api"
 import { allows } from "@/lib/permissions"
@@ -13,6 +12,8 @@ import { audienceText, isOpenAudience } from "@/lib/print-audience"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import { cn } from "@/lib/utils"
+import { FormGuard, type FormGuardHandle } from "../draft-guard"
+import { DraftPopover } from "../draft-popover"
 import { printsChoice, printsOf, printsOptions, printsSummary } from "./prints"
 import { triggerTitle } from "./trigger-title"
 
@@ -98,6 +99,7 @@ function Audience({ query }: { query: AudienceQuery }) {
 export function PrintsEditor({ trigger }: { trigger: Trigger }) {
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
+  const guard = useRef<FormGuardHandle>(null)
   const [choice, setChoice] = useState("off")
   const audience = useQuery({
     queryKey: queryKeys.triggerPrintAudience(trigger.id),
@@ -113,6 +115,7 @@ export function PrintsEditor({ trigger }: { trigger: Trigger }) {
       return api.updateTrigger(trigger.id, prints ? { prints } : { printsOff: true })
     },
     onSuccess: async () => {
+      guard.current?.release()
       await queryClient.invalidateQueries({ queryKey: queryKeys.triggers })
       setOpen(false)
     },
@@ -127,57 +130,53 @@ export function PrintsEditor({ trigger }: { trigger: Trigger }) {
     return <p className="truncate text-xs text-muted-foreground">{summary}</p>
   }
   return (
-    <Popover
+    <DraftPopover
       open={open}
       onOpenChange={(next) => {
         if (next) setChoice(printsChoice(trigger.prints))
         setOpen(next)
       }}
-    >
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ml-2 flex max-w-full justify-start px-2 font-sans font-normal text-muted-foreground pointer-coarse:h-11"
-            aria-label={`${summary}: prints de ${triggerTitle(trigger)}`}
-          >
-            <ImageIcon data-icon="inline-start" />
-            <span className="truncate">{summary}</span>
-          </Button>
-        }
-      />
-      <PopoverContent
-        aria-label="Prints no MR"
-        align="start"
-        className="max-h-[var(--available-height)] w-[28rem] max-w-[calc(100vw-2rem)] overflow-y-auto"
-      >
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            save.mutate()
-          }}
+      trigger={
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-ml-2 flex max-w-full justify-start px-2 font-sans font-normal text-muted-foreground pointer-coarse:h-11"
+          aria-label={`${summary}: prints de ${triggerTitle(trigger)}`}
         >
-          <PrintsField
-            id={`prints-${trigger.id}`}
-            github={github}
-            value={choice}
-            onChange={setChoice}
-            audience={audience}
-          />
-          {!github && (
-            <Button
-              type="submit"
-              size="sm"
-              className="self-start pointer-coarse:h-11"
-              disabled={save.isPending || (choice !== "off" && (audience.isFetching || !audience.data))}
-            >
-              Salvar
-            </Button>
-          )}
-        </form>
-      </PopoverContent>
-    </Popover>
+          <ImageIcon data-icon="inline-start" />
+          <span className="truncate">{summary}</span>
+        </Button>
+      }
+      aria-label="Prints no MR"
+      align="start"
+      className="max-h-[var(--available-height)] w-[28rem] max-w-[calc(100vw-2rem)] overflow-y-auto"
+    >
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          save.mutate()
+        }}
+      >
+        <FormGuard ref={guard} value={choice} />
+        <PrintsField
+          id={`prints-${trigger.id}`}
+          github={github}
+          value={choice}
+          onChange={setChoice}
+          audience={audience}
+        />
+        {!github && (
+          <Button
+            type="submit"
+            size="sm"
+            className="self-start pointer-coarse:h-11"
+            disabled={save.isPending || (choice !== "off" && (audience.isFetching || !audience.data))}
+          >
+            Salvar
+          </Button>
+        )}
+      </form>
+    </DraftPopover>
   )
 }

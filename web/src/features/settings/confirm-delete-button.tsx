@@ -1,5 +1,5 @@
 import { Trash2Icon } from "lucide-react"
-import type { ReactNode } from "react"
+import type { ComponentProps, ReactNode } from "react"
 
 import {
   AlertDialog,
@@ -66,7 +66,12 @@ export function ConfirmDialog({
   open,
   onOpenChange,
   ...confirm
-}: ConfirmProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
+}: ConfirmProps & {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Para onde vai o foco ao fechar; sem ele, volta a onde estava. */
+  finalFocus?: ComponentProps<typeof AlertDialogContent>["finalFocus"]
+}) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <ConfirmContent {...confirm} />
@@ -74,9 +79,15 @@ export function ConfirmDialog({
   )
 }
 
-function ConfirmContent({ title, description, confirmLabel, onConfirm }: ConfirmProps) {
+function ConfirmContent({
+  title,
+  description,
+  confirmLabel,
+  onConfirm,
+  finalFocus,
+}: ConfirmProps & Pick<ComponentProps<typeof AlertDialogContent>, "finalFocus">) {
   return (
-    <AlertDialogContent>
+    <AlertDialogContent finalFocus={finalFocus}>
       <AlertDialogHeader>
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription>{description}</AlertDialogDescription>

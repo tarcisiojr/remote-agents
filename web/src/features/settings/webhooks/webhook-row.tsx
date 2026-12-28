@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import {
   CheckIcon,
@@ -36,6 +36,7 @@ import {
 } from "@/lib/webhooks"
 import { ConfirmDeleteButton } from "../confirm-delete-button"
 import { DuplicateButton } from "../duplicate/row-menu"
+import { leaveDrafts } from "../leave-drafts"
 import { WebhookForm } from "./webhook-form"
 import { WebhookHistory } from "./webhook-history"
 
@@ -58,6 +59,8 @@ interface WebhookRowProps {
 
 /** Um webhook, com a saúde à vista; quem o edita abre as ações e o histórico. */
 export function WebhookRow({ webhook, policy, onSecret, onDuplicate }: WebhookRowProps) {
+  const [open, setOpen] = useState(false)
+  const place = useRef<HTMLLIElement>(null)
   if (!allows(webhook, "webhook:edit")) {
     return (
       <li className="flex items-center gap-2 py-2 pl-6">
@@ -67,8 +70,11 @@ export function WebhookRow({ webhook, policy, onSecret, onDuplicate }: WebhookRo
     )
   }
   return (
-    <li>
-      <Collapsible>
+    <li ref={place}>
+      <Collapsible
+        open={open}
+        onOpenChange={(to) => (to ? setOpen(true) : leaveDrafts(() => setOpen(false), { within: place.current }))}
+      >
         <CollapsibleTrigger className="group flex w-full items-center gap-2 rounded-md py-2 text-left outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11">
           <ChevronRightIcon
             aria-hidden

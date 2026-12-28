@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { OptionSelect } from "@/components/option-select"
@@ -12,6 +12,7 @@ import { api, type CreatedWebhook, type Webhook, type WebhookPolicy } from "@/li
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import { AUDIT_EVENT, eventGroups, scopeOptions } from "@/lib/webhooks"
+import { FormGuard, type FormGuardHandle } from "../draft-guard"
 import type { WebhookDraft } from "../duplicate/drafts"
 
 interface WebhookFormProps {
@@ -30,6 +31,7 @@ export function WebhookForm({ policy, webhook, copy, onCancel, onCreated, onSave
   const queryClient = useQueryClient()
   const scopes = scopeOptions(useMe())
   const id = webhook?.id ?? "webhook-new"
+  const guard = useRef<FormGuardHandle>(null)
   const from = webhook ?? copy?.draft
   const [name, setName] = useState(from?.name ?? "")
   const [url, setUrl] = useState(from?.url ?? "")
@@ -54,7 +56,11 @@ export function WebhookForm({ policy, webhook, copy, onCancel, onCreated, onSave
         state: copy ? "paused" : undefined,
       })
     },
-    onSuccess: (created) => (created ? onCreated?.(created) : onSaved?.()),
+    onSuccess: (created) => {
+      guard.current?.release()
+      if (created) onCreated?.(created)
+      else onSaved?.()
+    },
     onError: toastError(webhook ? "Não foi possível salvar o webhook" : "Não foi possível criar o webhook"),
     // Também na recusa: a organização pode ter mudado as regras agora.
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.webhooks }),
@@ -69,6 +75,7 @@ export function WebhookForm({ policy, webhook, copy, onCancel, onCreated, onSave
         if (ready && !save.isPending) save.mutate()
       }}
     >
+      <FormGuard ref={guard} value={[name, url, scope, picked.toSorted()]} />
       <FieldGroup>
         <Field>
           <FieldLabel htmlFor={`${id}-name`}>Nome</FieldLabel>

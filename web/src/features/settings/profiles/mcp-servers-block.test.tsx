@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import { ApiError, type McpLogin, type McpLoginFound, type McpServer } from "@/lib/api"
+import { asksOnUnload, expectGuarded } from "@/test/drafts"
 import { renderWithQuery } from "@/test/render"
 import { McpServersBlock } from "./mcp-servers-block"
 
@@ -518,4 +519,32 @@ it("diz a quem cuida, e a quem usa, que o servidor de login recusa o client", as
   renderWithQuery(<McpServersBlock level="team-web" />)
   await open()
   expect(screen.getByText(/já foi avisado/)).toBeTruthy()
+})
+
+it("não perde o servidor novo", async () => {
+  list([])
+  renderWithQuery(<McpServersBlock level="team-web" />)
+  await screen.findByText("Nenhum servidor neste perfil.")
+  await userEvent.click(button("Novo servidor"))
+  expect(asksOnUnload(), "nada escrito").toBe(false)
+  await userEvent.type(field("Valor do cabeçalho 1"), "Bearer abc")
+  await expectGuarded()
+  api.createMcpServer.mockResolvedValue(server())
+  await userEvent.type(field("Nome"), "docs")
+  await userEvent.type(field("Descrição"), "Busca")
+  await userEvent.type(field("Endereço"), "https://mcp.example.com/mcp")
+  await userEvent.click(button("Criar servidor"))
+  await waitFor(() => expect(screen.queryByLabelText("Descrição")).toBeNull())
+  expect(asksOnUnload()).toBe(false)
+})
+
+it("recolher a linha pergunta antes de levar o que foi mudado nela", async () => {
+  renderWithQuery(<McpServersBlock level="team-web" />)
+  await open()
+  await userEvent.click(button("Editar"))
+  await userEvent.type(field("Descrição"), " interna")
+  await open()
+  const dialog = await screen.findByRole("alertdialog", { name: "Descartar as mudanças?" })
+  await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }))
+  expect(field("Descrição").value).toBe("Busca na documentação interna")
 })

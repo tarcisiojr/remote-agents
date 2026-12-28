@@ -110,6 +110,10 @@ export interface Work {
   playbook?: PlaybookChoice
 }
 
+/** Tudo o que a pessoa escreveu: as instruções e os campos do playbook. */
+export const workText = ({ instructions, playbook }: Work) =>
+  [instructions, ...Object.values(playbook?.values ?? {})].join("\n")
+
 /** Falta escrever as instruções obrigatórias ou preencher um campo. */
 export function incomplete(work: Work, content: Playbook | undefined, required: boolean): boolean {
   if (!work.playbook) return required && !work.instructions.trim()

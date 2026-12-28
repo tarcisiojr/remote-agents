@@ -1,9 +1,10 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { PlusIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useConnections, useMyTeamAccounts } from "@/features/connections/use-connections"
+import { leaveDrafts } from "../leave-drafts"
 import { LoadError } from "../load-error"
 import { SettingsList } from "../settings-list"
 import { SettingsGroupBlock, SettingsSection } from "../settings-section"
@@ -23,6 +24,7 @@ export function ConnectionsSection(links: UsageLinks) {
   const [closed, setClosed] = useState(false)
   // A conta recém-conectada cujos repositórios falta escolher.
   const [choosing, setChoosing] = useState("")
+  const form = useRef<HTMLDivElement>(null)
   const copy = useDuplicate<{ id: string; from: string; draft: ConnectionDraft }>()
   const accounts = list.data ?? []
   const ofTeams = useMyTeamAccounts(list.data?.length === 0)
@@ -61,35 +63,37 @@ export function ConnectionsSection(links: UsageLinks) {
             criar gatilhos e ter sandboxes pessoais com repositório.
           </p>
         )}
-        {list.data && (accounts.length === 0 || adding) && (
-          <NewConnectionForm
-            accounts={accounts}
-            onChooseRepos={setChoosing}
-            onDone={() => {
-              setAdding(false)
-              setClosed(true)
-            }}
-          />
-        )}
-        {copy.copying && (
-          <DuplicateForm
-            key={copy.copying.id}
-            from={copy.copying.from}
-            note="O acesso e os grupos em que ela é a preferida não vêm junto: conecte a nova conta com o dela."
-            focus="connection-name"
-            onCancel={copy.close}
-          >
+        <div ref={form} className="contents">
+          {list.data && (accounts.length === 0 || adding) && (
             <NewConnectionForm
               accounts={accounts}
-              copy={copy.copying}
-              onChooseRepos={(id) => {
-                copy.leave()
-                setChoosing(id)
+              onChooseRepos={setChoosing}
+              onDone={() => {
+                setAdding(false)
+                setClosed(true)
               }}
-              onDone={copy.close}
             />
-          </DuplicateForm>
-        )}
+          )}
+          {copy.copying && (
+            <DuplicateForm
+              key={copy.copying.id}
+              from={copy.copying.from}
+              note="O acesso e os grupos em que ela é a preferida não vêm junto: conecte a nova conta com o dela."
+              focus="connection-name"
+              onCancel={copy.close}
+            >
+              <NewConnectionForm
+                accounts={accounts}
+                copy={copy.copying}
+                onChooseRepos={(id) => {
+                  copy.leave()
+                  setChoosing(id)
+                }}
+                onDone={copy.close}
+              />
+            </DuplicateForm>
+          )}
+        </div>
         {accounts.length > 0 && (
           <SettingsList>
             {accounts.map((c) => (
@@ -99,10 +103,15 @@ export function ConnectionsSection(links: UsageLinks) {
                 accounts={accounts}
                 links={links}
                 choosing={c.id === choosing}
-                onDuplicate={(from) => {
-                  setAdding(false)
-                  copy.start({ id: c.id, from: c.name, draft: connectionCopy(c, accounts) }, from)
-                }}
+                onDuplicate={(from) =>
+                  leaveDrafts(
+                    () => {
+                      setAdding(false)
+                      copy.start({ id: c.id, from: c.name, draft: connectionCopy(c, accounts) }, from)
+                    },
+                    { within: form.current }
+                  )
+                }
               />
             ))}
           </SettingsList>

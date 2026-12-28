@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { Button } from "@/components/ui/button"
@@ -15,10 +15,11 @@ import { TeamField } from "@/features/teams/team-field"
 import { OwnVariablesField } from "@/features/variables/own-variables-field"
 import { api, type Trigger, type TriggerListen, type TriggerPlaybook } from "@/lib/api"
 import { NO_VARIABLES, validChoice } from "@/lib/own-variables"
-import { incomplete, workRequest, type Work } from "@/lib/playbooks"
+import { incomplete, workRequest, workText, type Work } from "@/lib/playbooks"
 import { parseUsernames, repoProvider } from "@/lib/scm"
 import { sourceName, type ToolSource } from "@/lib/trigger-source"
 import { validateRepoUrl } from "@/lib/repo-url"
+import { FormGuard, type FormGuardHandle } from "../draft-guard"
 import { DEFAULT_MENTION } from "../listen"
 import { ListenField } from "../listen-field"
 import { PERMISSION_MODES } from "../permission-modes"
@@ -91,6 +92,7 @@ export function NewTriggerForm({
   // A cópia também nasce com nenhuma: levar uma credencial é uma escolha feita olhando para ela.
   const [variables, setVariables] = useState(NO_VARIABLES)
   const [teamId, setTeamId] = useState(from?.teamId ?? "")
+  const guard = useRef<FormGuardHandle>(null)
   const provider = repoProvider(repoUrl.trim(), useConnections().data)
   const sameRepo = from?.repoUrl === repoUrl.trim()
   const account = useAccountChoice(repoUrl.trim(), sameRepo ? from.connectionId : "", teamId, {
@@ -148,6 +150,7 @@ export function NewTriggerForm({
         variables,
       }),
     onSuccess: async (t) => {
+      guard.current?.release()
       await queryClient.invalidateQueries({ queryKey: queryKeys.triggers })
       onCreated(t)
     },
@@ -168,6 +171,14 @@ export function NewTriggerForm({
         if (valid) create.mutate()
       }}
     >
+      <FormGuard
+        ref={guard}
+        value={[
+          { live, source, name, repoUrl, label, mode, blueprint, agent, users, work, listen, mention },
+          { review, fix, prints, variables, teamId, account: account.picked },
+        ]}
+        long={workText(work)}
+      />
       <FieldGroup>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field>
@@ -360,7 +371,13 @@ export function NewTriggerForm({
           <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={!valid || create.isPending}>
             Criar gatilho
           </Button>
-          <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" onClick={onCancel}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="pointer-coarse:h-11"
+            onClick={() => guard.current?.cancel(onCancel)}
+          >
             Cancelar
           </Button>
         </div>

@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from "react"
 
+import { leaveDrafts } from "../leave-drafts"
 import { focusField, onEscape } from "./use-duplicate"
 
 /** Em volta do formulário de criar, quando ele abre preenchido por uma cópia. */
@@ -21,7 +22,7 @@ export function DuplicateForm({
 }) {
   useEffect(() => focusField(focus), [focus])
   return (
-    <div className="flex flex-col gap-4" onKeyDown={onEscape(onCancel)}>
+    <div className="flex flex-col gap-4" onKeyDown={onEscape((form) => leaveDrafts(onCancel, { within: form }))}>
       {note && (
         <p className="max-w-[65ch] text-sm text-muted-foreground">
           Cópia de <span className="font-medium break-words text-foreground">{from}</span>. {note}

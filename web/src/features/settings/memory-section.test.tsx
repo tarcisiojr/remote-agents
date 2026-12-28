@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import type { Memory } from "@/lib/api"
+import { asksOnUnload, expectGuarded } from "@/test/drafts"
 import { OWNER_CAN, TEAM_WEB, renderWithQuery } from "@/test/render"
 import { MemorySection } from "./memory-section"
 
@@ -178,4 +179,21 @@ it("duplica uma nota com o repositório dela", async () => {
     })
   )
   expect(await screen.findByRole("button", { name: "Duplicar Deploy" })).toHaveFocus()
+})
+
+it("não perde a nota em edição para a busca nem ao recolher a linha", async () => {
+  renderWithQuery(<MemorySection />)
+  await userEvent.click(await screen.findByRole("button", { name: /Testes/ }))
+  await userEvent.click(await screen.findByRole("button", { name: "Editar" }))
+  expect(asksOnUnload(), "nada mudou").toBe(false)
+  await userEvent.type(screen.getByLabelText("Conteúdo"), " a mais")
+  await userEvent.type(screen.getByLabelText("Buscar notas"), "helm")
+  expect(screen.getByLabelText("Conteúdo")).toHaveValue("Detalhes da nota a mais")
+  await userEvent.click(screen.getByRole("button", { name: /^Testes/ }))
+  const dialog = await screen.findByRole("alertdialog", { name: "Descartar as mudanças?" })
+  await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }))
+  await expectGuarded()
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+  await waitFor(() => expect(screen.queryByRole("form", { name: "Editar Testes" })).toBeNull())
+  expect(asksOnUnload()).toBe(false)
 })

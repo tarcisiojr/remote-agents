@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -18,7 +18,9 @@ import { queryKeys } from "@/lib/query-keys"
 import { ALL_REPOS, NO_REPOS } from "@/lib/repo-rule"
 import { hostOf, parseScopes, SCM, type ScmProvider } from "@/lib/scm"
 import { toastError } from "@/lib/toast-error"
+import { FormGuard, type FormGuardHandle } from "../draft-guard"
 import type { ConnectionDraft } from "../duplicate/drafts"
+import { leaveDrafts } from "../leave-drafts"
 import { AppAccess, AuthorizeButton } from "./connect-with-app"
 import { LoadError } from "../load-error"
 import { ConfirmIdentity } from "./confirm-identity"
@@ -128,7 +130,8 @@ export function NewConnectionForm({
     // Fechada até a pessoa escolher: a busca precisa da conta já conectada.
     repositories: repos === "all" ? ALL_REPOS : repos === "same" && listed ? listed : NO_REPOS,
   }
-  const authorize = useAuthorize()
+  const guard = useRef<FormGuardHandle>(null)
+  const authorize = useAuthorize(() => guard.current?.release())
   const connect = useMutation({
     mutationFn: (confirm: boolean) => {
       if (team && byInstallation) {
@@ -150,6 +153,7 @@ export function NewConnectionForm({
       )
     },
     onSuccess: async (c) => {
+      guard.current?.release()
       setToken("")
       await queryClient.invalidateQueries({ queryKey: queryKeys.connections })
       toast.success(`Conectado como @${c.username}`)
@@ -190,6 +194,10 @@ export function NewConnectionForm({
         else connect.mutate(false)
       }}
     >
+      <FormGuard
+        ref={guard}
+        value={[provider, baseUrl, token, name, scopes, preferred, reposChoice, installing.touched]}
+      />
       <FieldGroup>
         {copy && nameField}
         <Field>
@@ -336,7 +344,11 @@ export function EditConnectionForm({ connection: c, accounts, onChooseRepos, onD
   // Numa conta sem token, um só entra se a pessoa pedir.
   const [byToken, setByToken] = useState(false)
   const withToken = !tokensOff && (byToken || !(oauth || installed) || (oauth && !!options.data && !app))
-  const authorize = useAuthorize()
+  const guard = useRef<FormGuardHandle>(null)
+  const form = useRef<HTMLFormElement>(null)
+  /** Outra forma de acesso toma o lugar deste formulário. */
+  const swap = (go: () => void) => leaveDrafts(go, { within: form.current })
+  const authorize = useAuthorize(() => guard.current?.release())
   const robot = useTeamApp(c.teamId, c.provider, c.baseUrl)
   const [installing, setInstalling] = useState(false)
 
@@ -356,6 +368,7 @@ export function EditConnectionForm({ connection: c, accounts, onChooseRepos, onD
         c.teamId
       ),
     onSuccess: async () => {
+      guard.current?.release()
       await queryClient.invalidateQueries({ queryKey: queryKeys.connections })
       toast.success("Conta alterada")
       if (emptied) onChooseRepos(c.id)
@@ -373,6 +386,7 @@ export function EditConnectionForm({ connection: c, accounts, onChooseRepos, onD
   if (installing) return <InstallationForm connection={c} onDone={onDone} />
   return (
     <form
+      ref={form}
       className="max-w-md"
       aria-label={`Editar ${c.name}`}
       onSubmit={(e) => {
@@ -380,6 +394,7 @@ export function EditConnectionForm({ connection: c, accounts, onChooseRepos, onD
         if (ready && !save.isPending) save.mutate(false)
       }}
     >
+      <FormGuard ref={guard} value={[baseUrl, token, name, scopes, preferred]} />
       <FieldGroup>
         <NameField ofTeam={!!c.teamId} id={id("name")} value={name} onChange={setName} autoFocus />
         {withToken && (
@@ -431,7 +446,7 @@ export function EditConnectionForm({ connection: c, accounts, onChooseRepos, onD
                 provider={c.provider}
                 label={oauth ? "Autorizar de novo" : `Autorizar no ${SCM[c.provider].name}`}
                 pending={authorize.isPending}
-                onClick={() => authorize.mutate({ connectionId: c.id })}
+                onClick={() => swap(() => authorize.mutate({ connectionId: c.id }))}
               />
               {oauth && !withToken && !tokensOff && (
                 <SwitchAccess onClick={() => setByToken(true)}>Usar um token pessoal</SwitchAccess>
@@ -457,7 +472,7 @@ export function EditConnectionForm({ connection: c, accounts, onChooseRepos, onD
                 variant="outline"
                 size="sm"
                 className="pointer-coarse:h-11"
-                onClick={() => setInstalling(true)}
+                onClick={() => swap(() => setInstalling(true))}
               >
                 {installed ? "Trocar ou confirmar a instalação" : "Usar o App instalado"}
               </Button>

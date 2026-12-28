@@ -1,4 +1,4 @@
-import { useId, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { CircleAlertIcon, CircleCheckIcon, KanbanIcon, TriangleAlertIcon } from "lucide-react"
 
@@ -23,6 +23,8 @@ import { allows } from "@/lib/permissions"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import { sourceName } from "@/lib/trigger-source"
+import { FormGuard, type FormGuardHandle } from "../draft-guard"
+import { leaveDrafts } from "../leave-drafts"
 import { LoadError } from "../load-error"
 import { initialStages, STAGE_NAMES, stageHints } from "./flow"
 import { triggerTitle } from "./trigger-title"
@@ -33,6 +35,7 @@ const STAY = "stay"
 /** O quadro que o gatilho acompanha, com o que o impede de andar; o dono o escolhe. */
 export function FlowEditor({ trigger }: { trigger: Trigger }) {
   const [open, setOpen] = useState(false)
+  const popup = useRef<HTMLDivElement>(null)
   const summary = trigger.flow ? `Acompanha o quadro ${trigger.flow.boardName}` : "Acompanhar pelo quadro"
   const mine = allows(trigger, "trigger:lend")
   if (!mine && !trigger.flow) return null
@@ -58,8 +61,11 @@ export function FlowEditor({ trigger }: { trigger: Trigger }) {
           <span className="min-w-0 break-words">O cartão não anda: {trigger.flowError}.</span>
         </p>
       )}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-xl">
+      <Dialog
+        open={open}
+        onOpenChange={(to) => (to ? setOpen(true) : leaveDrafts(() => setOpen(false), { within: popup.current }))}
+      >
+        <DialogContent ref={popup} className="sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Acompanhar pelo quadro</DialogTitle>
             <DialogDescription>
@@ -142,6 +148,7 @@ function FlowForm({ trigger, boards, onDone }: { trigger: Trigger; boards: Board
   const [stages, setStages] = useState(() => (board ? initialStages(board, trigger.flow) : {}))
   const [anyMover, setAnyMover] = useState(!!trigger.flow?.anyMover)
   const [startQueued, setStartQueued] = useState(false)
+  const guard = useRef<FormGuardHandle>(null)
   const moversAllowed = useBoardMovers(trigger.teamId ?? "")
   const request: FlowRequest = { boardId: board?.id ?? "", stages, anyMover }
 
@@ -152,6 +159,7 @@ function FlowForm({ trigger, boards, onDone }: { trigger: Trigger; boards: Board
   const save = useMutation({
     mutationFn: () => api.setFlow(trigger.id, { ...request, startQueued }),
     onSuccess: async () => {
+      guard.current?.release()
       await queryClient.invalidateQueries({ queryKey: queryKeys.triggers })
       onDone()
     },
@@ -186,6 +194,7 @@ function FlowForm({ trigger, boards, onDone }: { trigger: Trigger; boards: Board
         else check.mutate()
       }}
     >
+      <FormGuard ref={guard} value={[request, startQueued]} />
       <Field>
         <FieldLabel htmlFor={`${id}-board`}>Quadro</FieldLabel>
         <OptionSelect

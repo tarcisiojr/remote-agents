@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import type { Webhook, WebhookDelivery } from "@/lib/api"
+import { asksOnUnload, expectGuarded, revisionChanged } from "@/test/drafts"
 import { ADMIN_CAN, renderWithQuery, TEAM_WEB } from "@/test/render"
 import { WebhooksSection } from "./webhooks-section"
 
@@ -394,13 +395,38 @@ it("enquanto salva as regras dos webhooks, nada muda na tela", async () => {
   await waitFor(() => expect(hosts).toBeEnabled())
 })
 
-it("não grava as regras dos webhooks por cima das que outra pessoa salvou", async () => {
+it("não grava as regras dos webhooks por cima das que outra pessoa salvou, e deixa copiar as de quem perdeu", async () => {
+  api.getWebhookPolicy.mockResolvedValue({ enabled: true, hosts: [], revision: "a" })
+  api.setWebhookPolicy.mockRejectedValue(revisionChanged())
   renderWithQuery(<WebhooksSection />, ADMIN)
   const hosts = await screen.findByLabelText("Destinos aceitos")
-  await userEvent.type(hosts, "ci.example.com")
-  api.getWebhookPolicy.mockResolvedValue({ enabled: true, hosts: [".acme.example.com"] })
+  await userEvent.type(hosts, "ci.example.com\n.example.org")
+  api.getWebhookPolicy.mockResolvedValue({ enabled: true, hosts: [".acme.example.com"], revision: "b" })
   await click("Salvar")
   expect(await screen.findByText(/^Outra pessoa salvou/)).toBeInTheDocument()
-  expect(api.setWebhookPolicy).not.toHaveBeenCalled()
+  expect(api.setWebhookPolicy).toHaveBeenCalledWith({
+    enabled: true,
+    hosts: ["ci.example.com", ".example.org"],
+    revision: "a",
+  })
   expect(hosts).toHaveValue(".acme.example.com")
+  expect(screen.getByLabelText("O que você tinha em Destinos aceitos")).toHaveTextContent("ci.example.com .example.org")
+  await click("Copiar o que você tinha em Destinos aceitos")
+  expect(await navigator.clipboard.readText()).toBe("ci.example.com\n.example.org")
+  await click("Entendi")
+  expect(screen.queryByText(/^Outra pessoa salvou/)).toBeNull()
+})
+
+it("não perde o webhook novo, e criado não pergunta mais", async () => {
+  api.createWebhook.mockResolvedValue({ ...hook(), secret: "whsec_c2VncmVkbw" })
+  renderWithQuery(<WebhooksSection />)
+  await click("Novo webhook")
+  expect(asksOnUnload(), "nada escrito").toBe(false)
+  await userEvent.type(screen.getByLabelText("Nome"), "CI")
+  await userEvent.type(screen.getByLabelText("Endereço"), "https://ci.example.com/x")
+  await userEvent.click(screen.getByRole("checkbox", { name: "Uma tarefa falhou" }))
+  await expectGuarded()
+  await click("Criar webhook")
+  expect(await screen.findByText("whsec_c2VncmVkbw")).toBeTruthy()
+  expect(asksOnUnload()).toBe(false)
 })

@@ -15,6 +15,7 @@ import { allows } from "@/lib/permissions"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import { ConfirmDeleteButton } from "../confirm-delete-button"
+import { leaveDrafts } from "../leave-drafts"
 import { LoadError } from "../load-error"
 import { SettingsList, SwitchRow } from "../settings-list"
 import { SettingsGroupBlock } from "../settings-section"
@@ -130,13 +131,17 @@ function ServerRow({ initiallyOpen, ...row }: ServerRowProps & { initiallyOpen: 
   const { server } = row
   // A linha pode aparecer antes de se saber que é a recém-criada: vale até a pessoa escolher.
   const [chosen, setOpen] = useState<boolean>()
+  const place = useRef<HTMLLIElement>(null)
   const open = chosen ?? initiallyOpen
   const changed = server.changed.length
   const uses = allows(useMe(), "agents:use")
   const waits = uses && server.enabled && !server.blocked && server.login && server.login.state !== "connected"
   return (
-    <li>
-      <Collapsible open={open} onOpenChange={setOpen}>
+    <li ref={place}>
+      <Collapsible
+        open={open}
+        onOpenChange={(to) => (to ? setOpen(true) : leaveDrafts(() => setOpen(false), { within: place.current }))}
+      >
         <CollapsibleTrigger className="group flex w-full items-start gap-2 rounded-md py-2 text-left outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11">
           <ChevronRightIcon
             aria-hidden

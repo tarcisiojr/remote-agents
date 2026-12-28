@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import { ApiError } from "@/lib/api/types"
+import { asksOnUnload, expectGuarded } from "@/test/drafts"
 import { account, PERSONAL_ACCOUNT, renderWithQuery, TEAM_WEB } from "@/test/render"
 import { rowAction } from "@/test/row-menu"
 import { ConnectionsSection } from "./connections-section"
@@ -432,4 +433,28 @@ it("avisa quem não tem conta de que já pode usar a do time", async () => {
   })
   renderWithQuery(<ConnectionsSection {...links} />, { teams: [TEAM_WEB] })
   expect(await screen.findByText(/Você já pode trabalhar nas sandboxes do time Web/)).toBeInTheDocument()
+})
+
+it("não perde a conta em edição, e o token não aparece em lugar nenhum", async () => {
+  show()
+  await userEvent.click(await screen.findByRole("button", { name: "Editar Trabalho" }))
+  const form = within(screen.getByRole("form", { name: "Editar Trabalho" }))
+  expect(asksOnUnload(), "nada mudou").toBe(false)
+  await userEvent.type(form.getByLabelText("Novo token (opcional)"), "glpat-novo")
+  expect(asksOnUnload()).toBe(true)
+  expect(document.body.textContent).not.toContain("glpat-novo")
+  await expectGuarded()
+  await userEvent.click(form.getByRole("button", { name: "Salvar" }))
+  await waitFor(() => expect(screen.queryByRole("form")).toBeNull())
+  expect(asksOnUnload()).toBe(false)
+})
+
+it("não perde a conta nova", async () => {
+  api.listConnections.mockResolvedValue([])
+  show()
+  const form = within(await screen.findByRole("form", { name: "Conectar conta" }))
+  await waitFor(() => expect(form.getByLabelText("Endereço")).toHaveAttribute("placeholder"))
+  expect(asksOnUnload(), "o servidor sugerido não conta").toBe(false)
+  await userEvent.type(form.getByLabelText("Token de acesso pessoal"), "t")
+  await expectGuarded()
 })

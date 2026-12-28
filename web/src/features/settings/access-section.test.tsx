@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import type { Access, Person } from "@/lib/api"
+import { asksOnUnload, expectGuarded } from "@/test/drafts"
 import { renderWithQuery } from "@/test/render"
 import { rowAction } from "@/test/row-menu"
 import { AccessSection } from "./access-section"
@@ -385,4 +386,18 @@ it("o interruptor que falha volta ao que estava e diz o motivo", async () => {
   refuse!(new Error("fora do ar"))
   await waitFor(() => expect(local.getAttribute("aria-checked")).toBe(before))
   expect(toast.error).toHaveBeenCalledWith("Não foi possível mudar o login com senha", { description: "fora do ar" })
+})
+
+it("não perde o provedor em criação para outro formulário", async () => {
+  api.getAccess.mockResolvedValue(access())
+  renderWithQuery(<AccessSection />)
+  await userEvent.click(await screen.findByRole("button", { name: "Novo provedor" }))
+  expect(asksOnUnload(), "nada escrito").toBe(false)
+  await userEvent.type(screen.getByLabelText("Client secret"), "s3cr3t")
+  await userEvent.click(screen.getByRole("button", { name: "Editar Google" }))
+  const dialog = await screen.findByRole("alertdialog", { name: "Descartar as mudanças?" })
+  expect(document.body.textContent).not.toContain("s3cr3t")
+  await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }))
+  expect(screen.getByLabelText("Client secret")).toHaveValue("s3cr3t")
+  await expectGuarded()
 })

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import type { Schedule } from "@/lib/api"
+import { asksOnUnload, expectGuarded } from "@/test/drafts"
 import { account, OWNER_CAN, PERSONAL_ACCOUNT, TEAM_WEB, renderWithQuery } from "@/test/render"
 import { rowAction } from "@/test/row-menu"
 import { SchedulesBlock } from "./schedules-block"
@@ -412,4 +413,20 @@ it("quem não é dono vê só o modo", async () => {
   expect(await screen.findByText("Recebe algumas variáveis do dono")).toBeTruthy()
   await userEvent.click(screen.getByRole("button", { name: "Editar Dependências" }))
   expect(screen.queryByRole("combobox", { name: "Suas variáveis" })).toBeNull()
+})
+
+it("não perde a tarefa em edição para outra", async () => {
+  renderWithQuery(<SchedulesBlock />)
+  await userEvent.click(await screen.findByRole("button", { name: "Editar Dependências" }))
+  const text = await screen.findByLabelText("O que o agente deve fazer")
+  expect(asksOnUnload(), "nada mudou").toBe(false)
+  await userEvent.type(text, " toda semana")
+  await userEvent.click(screen.getByRole("button", { name: "Editar Parada" }))
+  const dialog = await screen.findByRole("alertdialog", { name: "Descartar as mudanças?" })
+  await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }))
+  expect(text).toHaveValue("Atualize as dependências toda semana")
+  await expectGuarded()
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+  await waitFor(() => expect(screen.queryByRole("form")).toBeNull())
+  expect(asksOnUnload()).toBe(false)
 })

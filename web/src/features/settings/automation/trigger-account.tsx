@@ -1,9 +1,8 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { CircleAlertIcon, FolderGit2Icon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { AccountField, RepoBlocked } from "@/features/connections/account-field"
 import {
   canChooseAccount,
@@ -17,6 +16,8 @@ import { allows } from "@/lib/permissions"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import { isTool } from "@/lib/trigger-source"
+import { FormGuard, type FormGuardHandle } from "../draft-guard"
+import { DraftPopover } from "../draft-popover"
 import { ActsAs, CommandingNote, useCommanding } from "./commanding"
 import { triggerTitle } from "./trigger-title"
 
@@ -40,28 +41,30 @@ export function TriggerAccountEditor({ trigger }: { trigger: Trigger }) {
   const name = current?.teamId ? `@${current.username} · conta do time` : current?.name
   const summary = name ?? (gone ? "Conta de código apagada: escolha outra" : "Escolher a conta de código")
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ml-2 max-w-full justify-start px-2 font-normal text-muted-foreground pointer-coarse:h-11"
-            aria-label={`${summary}: trocar a conta de código do gatilho de ${triggerTitle(trigger)}`}
-          >
-            {gone ? (
-              <CircleAlertIcon data-icon="inline-start" className="text-warning" />
-            ) : (
-              <FolderGit2Icon data-icon="inline-start" />
-            )}
-            <span className="truncate">{summary}</span>
-          </Button>
-        }
-      />
-      <PopoverContent aria-label="Conta de código do gatilho" align="start" className="w-80">
-        <AccountForm trigger={trigger} onDone={() => setOpen(false)} />
-      </PopoverContent>
-    </Popover>
+    <DraftPopover
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-ml-2 max-w-full justify-start px-2 font-normal text-muted-foreground pointer-coarse:h-11"
+          aria-label={`${summary}: trocar a conta de código do gatilho de ${triggerTitle(trigger)}`}
+        >
+          {gone ? (
+            <CircleAlertIcon data-icon="inline-start" className="text-warning" />
+          ) : (
+            <FolderGit2Icon data-icon="inline-start" />
+          )}
+          <span className="truncate">{summary}</span>
+        </Button>
+      }
+      aria-label="Conta de código do gatilho"
+      align="start"
+      className="w-80"
+    >
+      <AccountForm trigger={trigger} onDone={() => setOpen(false)} />
+    </DraftPopover>
   )
 }
 
@@ -72,10 +75,12 @@ function AccountForm({ trigger, onDone }: { trigger: Trigger; onDone: () => void
     existing: true,
   })
   const tool = isTool(trigger.provider)
+  const guard = useRef<FormGuardHandle>(null)
   const commanding = useCommanding(!tool && !!choice.robot, trigger.repoUrl, trigger.teamId ?? "", trigger.allowedUsers)
   const save = useMutation({
     mutationFn: (connectionId: string) => api.updateTrigger(trigger.id, { connectionId }),
     onSuccess: async () => {
+      guard.current?.release()
       await queryClient.invalidateQueries({ queryKey: queryKeys.triggers })
       onDone()
     },
@@ -96,6 +101,7 @@ function AccountForm({ trigger, onDone }: { trigger: Trigger; onDone: () => void
         if (choice.picked) save.mutate(choice.picked)
       }}
     >
+      <FormGuard ref={guard} value={choice.picked} />
       <AccountField
         id={`account-${trigger.id}`}
         choice={choice}

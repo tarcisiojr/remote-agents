@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
+import { asksOnUnload, expectGuarded } from "@/test/drafts"
 import { account, OWNER_CAN, PERSONAL_ACCOUNT, TEAM_WEB, renderWithQuery } from "@/test/render"
 import { rowAction } from "@/test/row-menu"
 import type { Me } from "@/lib/api"
@@ -460,4 +461,20 @@ it("a cópia do gatilho de um colega traz a conta do time, entre duas", async ()
   await waitFor(() =>
     expect(api.createTrigger.mock.calls[0][0]).toMatchObject({ connectionId: "con-robo", teamId: TEAM_WEB.id })
   )
+})
+
+it("não perde o gatilho em criação para uma cópia nem para outra tela", async () => {
+  api.listTriggers.mockResolvedValue([trigger])
+  api.createTrigger.mockResolvedValue({ ...trigger, id: "trg-2", secret: "s" })
+  const { user, form } = await openForm()
+  expect(asksOnUnload(), "o que se preenche sozinho não conta").toBe(false)
+  await user.type(form.getByLabelText("Repositório"), "https://gitlab.com/g/p")
+  await rowAction("gatilho de gitlab.com/g/p", "Duplicar")
+  const dialog = await screen.findByRole("alertdialog", { name: "Descartar as mudanças?" })
+  await user.click(within(dialog).getByRole("button", { name: "Cancelar" }))
+  expect(form.getByLabelText("Repositório")).toHaveValue("https://gitlab.com/g/p")
+  await expectGuarded()
+  await user.click(form.getByRole("button", { name: "Criar gatilho" }))
+  expect(await screen.findByText("Configure o webhook no GitLab")).toBeInTheDocument()
+  expect(asksOnUnload()).toBe(false)
 })

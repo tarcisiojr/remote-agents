@@ -1,15 +1,16 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { MessageSquareIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { api, type Trigger, type TriggerListen } from "@/lib/api"
 import { allows } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
+import { FormGuard, type FormGuardHandle } from "./draft-guard"
+import { DraftPopover } from "./draft-popover"
 import { DEFAULT_MENTION, LISTEN_OPTIONS, listenSummary } from "./listen"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
@@ -76,11 +77,13 @@ export function ListenField({
 export function ListenEditor({ trigger, title }: { trigger: Trigger; title: string }) {
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
+  const guard = useRef<FormGuardHandle>(null)
   const [listen, setListen] = useState(trigger.listen)
   const [mention, setMention] = useState("")
   const save = useMutation({
     mutationFn: () => api.updateTrigger(trigger.id, { listen, mention: mention.trim() }),
     onSuccess: async () => {
+      guard.current?.release()
       await queryClient.invalidateQueries({ queryKey: queryKeys.triggers })
       setOpen(false)
     },
@@ -90,7 +93,7 @@ export function ListenEditor({ trigger, title }: { trigger: Trigger; title: stri
     return <p className="truncate text-xs text-muted-foreground">{listenSummary(trigger)}</p>
   }
   return (
-    <Popover
+    <DraftPopover
       open={open}
       onOpenChange={(next) => {
         if (next) {
@@ -99,40 +102,40 @@ export function ListenEditor({ trigger, title }: { trigger: Trigger; title: stri
         }
         setOpen(next)
       }}
-    >
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ml-2 flex max-w-full justify-start px-2 font-sans font-normal text-muted-foreground pointer-coarse:h-11"
-            aria-label={`O que chega ao agente em ${title}`}
-          >
-            <MessageSquareIcon data-icon="inline-start" />
-            <span className="truncate">{listenSummary(trigger)}</span>
-          </Button>
-        }
-      />
-      <PopoverContent aria-label="Quem pode acionar" align="start" className="w-[28rem] max-w-[calc(100vw-2rem)]">
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            save.mutate()
-          }}
+      trigger={
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-ml-2 flex max-w-full justify-start px-2 font-sans font-normal text-muted-foreground pointer-coarse:h-11"
+          aria-label={`O que chega ao agente em ${title}`}
         >
-          <ListenField
-            id={`listen-${trigger.id}`}
-            listen={listen}
-            mention={mention}
-            onListen={setListen}
-            onMention={setMention}
-          />
-          <Button type="submit" size="sm" className="self-start pointer-coarse:h-11" disabled={save.isPending}>
-            Salvar
-          </Button>
-        </form>
-      </PopoverContent>
-    </Popover>
+          <MessageSquareIcon data-icon="inline-start" />
+          <span className="truncate">{listenSummary(trigger)}</span>
+        </Button>
+      }
+      aria-label="Quem pode acionar"
+      align="start"
+      className="w-[28rem] max-w-[calc(100vw-2rem)]"
+    >
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          save.mutate()
+        }}
+      >
+        <FormGuard ref={guard} value={[listen, mention]} />
+        <ListenField
+          id={`listen-${trigger.id}`}
+          listen={listen}
+          mention={mention}
+          onListen={setListen}
+          onMention={setMention}
+        />
+        <Button type="submit" size="sm" className="self-start pointer-coarse:h-11" disabled={save.isPending}>
+          Salvar
+        </Button>
+      </form>
+    </DraftPopover>
   )
 }

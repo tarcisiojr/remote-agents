@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { PencilIcon, PlusIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -13,10 +13,12 @@ import { Textarea } from "@/components/ui/textarea"
 import { api, type LoginProvider, type LoginProviderInput, type LoginProviderKind } from "@/lib/api"
 import { ConfirmDialog } from "./confirm-delete-button"
 import { CopyRow } from "./copy-row"
+import { FormGuard, type FormGuardHandle } from "./draft-guard"
 import { providerCopy } from "./duplicate/drafts"
 import { DuplicateForm } from "./duplicate/duplicate-form"
 import { RowMenu } from "./duplicate/row-menu"
 import { useDuplicate } from "./duplicate/use-duplicate"
+import { leaveDrafts } from "./leave-drafts"
 import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock } from "./settings-section"
 import { queryKeys } from "@/lib/query-keys"
@@ -36,6 +38,9 @@ export function parseAllowed(text: string): string[] {
 export function LoginProvidersBlock({ providers, callbackUrl }: { providers: LoginProvider[]; callbackUrl: string }) {
   const [editing, setEditing] = useState<string | null>(null) // ID, "new" ou nada
   const close = () => setEditing(null)
+  const block = useRef<HTMLDivElement>(null)
+  /** Só um formulário fica aberto: abrir outro pergunta pelo que há neste. */
+  const swap = (go: () => void) => leaveDrafts(go, { within: block.current })
   const copy = useDuplicate<{ id: string; from: string; draft: LoginProviderInput }>()
   return (
     <SettingsGroupBlock
@@ -43,54 +48,65 @@ export function LoginProvidersBlock({ providers, callbackUrl }: { providers: Log
       action={
         editing !== "new" &&
         !copy.copying && (
-          <Button variant="outline" size="sm" className="pointer-coarse:h-11" onClick={() => setEditing("new")}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="pointer-coarse:h-11"
+            onClick={() => swap(() => setEditing("new"))}
+          >
             <PlusIcon data-icon="inline-start" />
             Novo provedor
           </Button>
         )
       }
     >
-      {editing === "new" && <ProviderForm callbackUrl={callbackUrl} onClose={close} />}
-      {copy.copying && (
-        <DuplicateForm
-          key={copy.copying.id}
-          from={copy.copying.from}
-          note="O client secret não vem junto: informe o da cópia. Ela nasce desligada."
-          focus="provider-name"
-          onCancel={copy.close}
-        >
-          <ProviderForm copy={copy.copying.draft} callbackUrl={callbackUrl} onClose={copy.close} />
-        </DuplicateForm>
-      )}
-      {providers.length === 0 && editing !== "new" && (
-        <p className="max-w-[65ch] text-sm text-muted-foreground">
-          Nenhum provedor cadastrado. Adicione o Google, ou outro serviço compatível com OpenID Connect, como Microsoft
-          Entra, Okta ou Keycloak.
-        </p>
-      )}
-      {providers.length > 0 && (
-        <SettingsList>
-          {providers.map((p) => (
-            <li key={p.id} className="py-2.5">
-              {editing === p.id ? (
-                <ProviderForm provider={p} callbackUrl={callbackUrl} onClose={close} />
-              ) : (
-                <ProviderRow
-                  provider={p}
-                  onEdit={() => {
-                    copy.leave()
-                    setEditing(p.id)
-                  }}
-                  onDuplicate={(from) => {
-                    close()
-                    copy.start({ id: p.id, from: p.name, draft: providerCopy(p, providers) }, from)
-                  }}
-                />
-              )}
-            </li>
-          ))}
-        </SettingsList>
-      )}
+      <div ref={block} className="contents">
+        {editing === "new" && <ProviderForm callbackUrl={callbackUrl} onClose={close} />}
+        {copy.copying && (
+          <DuplicateForm
+            key={copy.copying.id}
+            from={copy.copying.from}
+            note="O client secret não vem junto: informe o da cópia. Ela nasce desligada."
+            focus="provider-name"
+            onCancel={copy.close}
+          >
+            <ProviderForm copy={copy.copying.draft} callbackUrl={callbackUrl} onClose={copy.close} />
+          </DuplicateForm>
+        )}
+        {providers.length === 0 && editing !== "new" && (
+          <p className="max-w-[65ch] text-sm text-muted-foreground">
+            Nenhum provedor cadastrado. Adicione o Google, ou outro serviço compatível com OpenID Connect, como
+            Microsoft Entra, Okta ou Keycloak.
+          </p>
+        )}
+        {providers.length > 0 && (
+          <SettingsList>
+            {providers.map((p) => (
+              <li key={p.id} className="py-2.5">
+                {editing === p.id ? (
+                  <ProviderForm provider={p} callbackUrl={callbackUrl} onClose={close} />
+                ) : (
+                  <ProviderRow
+                    provider={p}
+                    onEdit={() =>
+                      swap(() => {
+                        copy.leave()
+                        setEditing(p.id)
+                      })
+                    }
+                    onDuplicate={(from) =>
+                      swap(() => {
+                        close()
+                        copy.start({ id: p.id, from: p.name, draft: providerCopy(p, providers) }, from)
+                      })
+                    }
+                  />
+                )}
+              </li>
+            ))}
+          </SettingsList>
+        )}
+      </div>
     </SettingsGroupBlock>
   )
 }
@@ -180,6 +196,7 @@ function ProviderForm({
 }) {
   const queryClient = useQueryClient()
   const from = provider ?? copy
+  const guard = useRef<FormGuardHandle>(null)
   const [form, setForm] = useState(() => ({
     name: from?.name ?? "",
     kind: from?.kind ?? ("google" as LoginProviderKind),
@@ -209,6 +226,7 @@ function ProviderForm({
       return api.saveLoginProvider(provider?.id ?? null, req)
     },
     onSuccess: async (saved) => {
+      guard.current?.release()
       toast.success(`${saved.name} salvo`)
       onClose()
       await queryClient.invalidateQueries({ queryKey: queryKeys.access })
@@ -238,6 +256,7 @@ function ProviderForm({
         if (ready) save.mutate()
       }}
     >
+      <FormGuard ref={guard} value={form} long={form.allowed} />
       <FieldGroup>
         {/* Na cópia, o nome distingue os dois botões de login, mesmo que ambos sejam do Google. */}
         {copy && nameField}
@@ -356,7 +375,13 @@ function ProviderForm({
             {save.isPending && <Spinner data-icon="inline-start" />}
             {provider ? "Salvar" : "Criar provedor"}
           </Button>
-          <Button type="button" size="sm" variant="ghost" className="pointer-coarse:h-11" onClick={onClose}>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="pointer-coarse:h-11"
+            onClick={() => guard.current?.cancel(onClose)}
+          >
             Cancelar
           </Button>
         </div>

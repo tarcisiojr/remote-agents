@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { PencilIcon, PlayIcon, PlusIcon, TriangleAlertIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -21,15 +21,17 @@ import { api, type Playbook, type Schedule, type ScheduleInput } from "@/lib/api
 import { AUTO_BLUEPRINT, blueprintItems } from "@/lib/blueprint-choice"
 import { NO_VARIABLES, sameChoice, validChoice, variablesSummary } from "@/lib/own-variables"
 import { allows } from "@/lib/permissions"
-import { incomplete, workOf } from "@/lib/playbooks"
+import { incomplete, workOf, workText } from "@/lib/playbooks"
 import { formatRelative } from "@/lib/session-status"
 import { validateRepoUrl } from "@/lib/repo-url"
 import { ActsAs } from "./automation/commanding"
 import { ConfirmDialog } from "./confirm-delete-button"
+import { FormGuard, type FormGuardHandle } from "./draft-guard"
 import { detachWork, scheduleCopy } from "./duplicate/drafts"
 import { DuplicateForm } from "./duplicate/duplicate-form"
 import { RowMenu } from "./duplicate/row-menu"
 import { useCopyContext, useDuplicate } from "./duplicate/use-duplicate"
+import { leaveDrafts } from "./leave-drafts"
 import { LoadError } from "./load-error"
 import { PERMISSION_MODES } from "./permission-modes"
 import { Choice, RecurrenceFields } from "./recurrence-fields"
@@ -72,6 +74,9 @@ export function SchedulesBlock() {
   const [editing, setEditing] = useState<Schedule | "new" | null>(null)
   const copy = useDuplicate<ScheduleCopy & { id: string }>()
   const context = useCopyContext()
+  const form = useRef<HTMLDivElement>(null)
+  /** Só um formulário fica aberto: abrir outro pergunta pelo que há neste. */
+  const swap = (go: () => void) => leaveDrafts(go, { within: form.current })
   const list = useQuery({ queryKey: queryKeys.schedules, queryFn: () => api.listSchedules(), refetchInterval: 5000 })
   return (
     <SettingsGroupBlock
@@ -86,24 +91,26 @@ export function SchedulesBlock() {
         )
       }
     >
-      {editing && (
-        <ScheduleForm
-          key={editing === "new" ? "new" : editing.id}
-          schedule={editing === "new" ? null : editing}
-          onClose={() => setEditing(null)}
-        />
-      )}
-      {copy.copying && (
-        <DuplicateForm
-          key={copy.copying.id}
-          from={copy.copying.from}
-          note="A cópia nasce pausada: ligue-a na lista quando quiser que comece."
-          focus="schedule-name"
-          onCancel={copy.close}
-        >
-          <ScheduleForm schedule={null} copy={copy.copying} onClose={copy.close} />
-        </DuplicateForm>
-      )}
+      <div ref={form} className="contents">
+        {editing && (
+          <ScheduleForm
+            key={editing === "new" ? "new" : editing.id}
+            schedule={editing === "new" ? null : editing}
+            onClose={() => setEditing(null)}
+          />
+        )}
+        {copy.copying && (
+          <DuplicateForm
+            key={copy.copying.id}
+            from={copy.copying.from}
+            note="A cópia nasce pausada: ligue-a na lista quando quiser que comece."
+            focus="schedule-name"
+            onCancel={copy.close}
+          >
+            <ScheduleForm schedule={null} copy={copy.copying} onClose={copy.close} />
+          </DuplicateForm>
+        )}
+      </div>
       {list.isPending && <Skeleton className="h-8 w-full" />}
       {list.isError && <LoadError what="as tarefas agendadas" error={list.error} onRetry={() => void list.refetch()} />}
       {list.data?.length === 0 && !editing && (
@@ -117,28 +124,32 @@ export function SchedulesBlock() {
             <ScheduleRow
               key={s.id}
               schedule={s}
-              onEdit={() => {
-                copy.leave()
-                setEditing(s)
-              }}
-              onDuplicate={async (from) => {
-                setEditing(null)
-                const work = await detachWork(
-                  scheduleCopy(s, list.data, context),
-                  { instructions: s.instructions, content: s.playbookContent },
-                  api.renderPlaybook
-                )
-                copy.start(
-                  {
-                    id: s.id,
-                    from: s.name,
-                    ...work,
-                    teamAccount: s.teamAccount,
-                    playbookContent: s.playbookContent,
-                  },
-                  from
-                )
-              }}
+              onEdit={() =>
+                swap(() => {
+                  copy.leave()
+                  setEditing(s)
+                })
+              }
+              onDuplicate={(from) =>
+                swap(async () => {
+                  setEditing(null)
+                  const work = await detachWork(
+                    scheduleCopy(s, list.data, context),
+                    { instructions: s.instructions, content: s.playbookContent },
+                    api.renderPlaybook
+                  )
+                  copy.start(
+                    {
+                      id: s.id,
+                      from: s.name,
+                      ...work,
+                      teamAccount: s.teamAccount,
+                      playbookContent: s.playbookContent,
+                    },
+                    from
+                  )
+                })
+              }
             />
           ))}
         </SettingsList>
@@ -320,6 +331,7 @@ function ScheduleForm({
   const saved = schedule?.variables ?? NO_VARIABLES
   const [variables, setVariables] = useState(saved)
   const set = (change: Partial<ScheduleInput>) => setDraft((d) => ({ ...d, ...change }))
+  const guard = useRef<FormGuardHandle>(null)
   const { blueprint } = draft
   const repoUrl = draft.repoUrl.trim()
   const repoError = validateRepoUrl(repoUrl)
@@ -368,6 +380,7 @@ function ScheduleForm({
       })
     },
     onSuccess: async () => {
+      guard.current?.release()
       await queryClient.invalidateQueries({ queryKey: queryKeys.schedules })
       toast.success(schedule ? "Tarefa alterada" : copy ? "Tarefa criada, pausada" : "Tarefa agendada")
       onClose()
@@ -383,6 +396,7 @@ function ScheduleForm({
         if (valid) save.mutate()
       }}
     >
+      <FormGuard ref={guard} value={[draft, recurrence, variables, account.picked]} long={workText(draft)} />
       <FieldGroup>
         <Field>
           <FieldLabel htmlFor="schedule-name">Nome</FieldLabel>
@@ -516,7 +530,13 @@ function ScheduleForm({
           <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={!valid || save.isPending}>
             {schedule ? "Salvar" : copy ? "Criar pausada" : "Criar tarefa"}
           </Button>
-          <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11" onClick={onClose}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="pointer-coarse:h-11"
+            onClick={() => guard.current?.cancel(onClose)}
+          >
             Cancelar
           </Button>
         </div>

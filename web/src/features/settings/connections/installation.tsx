@@ -16,6 +16,7 @@ import { queryKeys } from "@/lib/query-keys"
 import { covers } from "@/lib/repo-rule"
 import { hostOf, type ScmProvider } from "@/lib/scm"
 import { toastError } from "@/lib/toast-error"
+import { FormGuard, type FormGuardHandle } from "../draft-guard"
 import { LoadError } from "../load-error"
 import { ConfirmIdentity } from "./confirm-identity"
 import { SettingsList } from "../settings-list"
@@ -81,6 +82,8 @@ export function useInstallation(teamId: string, app: AppInstallations | undefine
     items,
     unseen,
     selected,
+    /** Só o que a pessoa escolheu: o resto se preenche sozinho. */
+    touched: [place, chosen],
     toggle: (path: string) =>
       setChosen(selected.includes(path) ? selected.filter((p) => p !== path) : [...selected, path]),
     /** Entradas da lista atual que a pessoa não administra: elas saem. */
@@ -242,6 +245,7 @@ export function InstallationForm({ connection: c, onDone }: { connection: Connec
   const { pending, app, error, retry } = useTeamApp(teamId, c.provider, c.baseUrl)
   const installing = useInstallation(teamId, app, c)
   const [identity, setIdentity] = useState("")
+  const guard = useRef<FormGuardHandle>(null)
   const save = useMutation({
     mutationFn: (confirm: boolean) =>
       api.reinstallTeamAccount(teamId, c.id, {
@@ -250,6 +254,7 @@ export function InstallationForm({ connection: c, onDone }: { connection: Connec
         ...(confirm && { confirm }),
       }),
     onSuccess: async (saved) => {
+      guard.current?.release()
       await queryClient.invalidateQueries({ queryKey: queryKeys.connections })
       toast.success(`Conta do time pelo App, como @${saved.username}`)
       onDone()
@@ -280,6 +285,7 @@ export function InstallationForm({ connection: c, onDone }: { connection: Connec
         if (ready) save.mutate(false)
       }}
     >
+      <FormGuard ref={guard} value={installing.touched} />
       <FieldGroup>
         <p className="max-w-[65ch] text-sm text-muted-foreground">
           {c.name} continua a mesma conta: as sandboxes e os gatilhos que a usam não mudam.

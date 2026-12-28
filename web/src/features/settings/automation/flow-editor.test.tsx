@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import type { BoardChoice, FlowCheck, Trigger } from "@/lib/api"
+import { asksOnUnload, expectGuarded } from "@/test/drafts"
 import { OWNER_CAN, policy, renderWithQuery } from "@/test/render"
 import { FlowEditor } from "./flow-editor"
 
@@ -238,4 +239,16 @@ it("quem não é dono só vê o quadro, e nada quando não há um", () => {
   view.unmount()
   renderWithQuery(<FlowEditor trigger={trigger({ can: ["trigger:view"] })} />)
   expect(screen.queryByText(/quadro/)).toBeNull()
+})
+
+it("Esc não leva o quadro montado", async () => {
+  const { user, dialog } = await open()
+  const working = await dialog.findByRole("combobox", { name: "Trabalhando" })
+  expect(asksOnUnload(), "as colunas sugeridas não contam").toBe(false)
+  await choose(user, working, "Fazendo")
+  await user.keyboard("{Escape}")
+  const asked = await screen.findByRole("alertdialog", { name: "Descartar as mudanças?" })
+  await user.click(within(asked).getByRole("button", { name: "Cancelar" }))
+  expect(working).toHaveTextContent("Fazendo")
+  await expectGuarded()
 })

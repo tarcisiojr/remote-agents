@@ -45,12 +45,12 @@ export function focusField(id: string) {
 }
 
 /** Esc fecha, menos quando ele é de uma lista ou de um diálogo aberto por cima. */
-export function onEscape(close: () => void) {
+export function onEscape(close: (around: HTMLElement) => void) {
   return (e: SyntheticEvent<HTMLElement, KeyboardEvent>) => {
     const target = e.target as HTMLElement
     const elsewhere = !e.currentTarget.contains(target) || target.getAttribute("aria-expanded") === "true"
     if (e.nativeEvent.key !== "Escape" || elsewhere || e.defaultPrevented) return
     e.preventDefault()
-    close()
+    close(e.currentTarget)
   }
 }

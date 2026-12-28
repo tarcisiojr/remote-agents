@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useMutation } from "@tanstack/react-query"
 import { CircleAlertIcon, PlusIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -13,6 +13,7 @@ import { api, ApiError, type McpAuth, type McpServer } from "@/lib/api"
 import { sameServer } from "@/lib/mcp-servers"
 import { toastError } from "@/lib/toast-error"
 import { CopyRow } from "../copy-row"
+import { FormGuard, type FormGuardHandle } from "../draft-guard"
 import { NewerVersion } from "./newer-version"
 import { useRefreshProfiles } from "./use-refresh-profiles"
 
@@ -39,6 +40,7 @@ const MAX_HEADERS = 8
 /** Nome, endereço, credencial e ferramentas permitidas de um servidor MCP. */
 export function McpServerForm({ level, server, offered, logins, onCancel, onSaved }: McpServerFormProps) {
   const refresh = useRefreshProfiles()
+  const guard = useRef<FormGuardHandle>(null)
   const id = server?.id ?? "mcp-new"
   const [name, setName] = useState(server?.name ?? "")
   const [description, setDescription] = useState(server?.description ?? "")
@@ -84,6 +86,7 @@ export function McpServerForm({ level, server, offered, logins, onCancel, onSave
       return server ? api.updateMcpServer(server.id, { ...req, version }) : api.createMcpServer(level, req)
     },
     onSuccess: async (saved) => {
+      guard.current?.release()
       await refresh()
       toast.success(`Servidor ${saved.name} salvo`, {
         description:
@@ -108,6 +111,11 @@ export function McpServerForm({ level, server, offered, logins, onCancel, onSave
         if (!save.isPending && !outdated) save.mutate()
       }}
     >
+      <FormGuard
+        ref={guard}
+        value={[name, description, url, tools, headers, auth, scopes, clientId, clientSecret]}
+        long={[description, tools].join("\n")}
+      />
       <FieldGroup>
         <Field>
           <FieldLabel htmlFor={`${id}-name`}>Nome</FieldLabel>
@@ -356,7 +364,13 @@ export function McpServerForm({ level, server, offered, logins, onCancel, onSave
             {save.isPending && <Spinner data-icon="inline-start" />}
             {server ? "Salvar" : "Criar servidor"}
           </Button>
-          <Button type="button" size="sm" variant="ghost" className="pointer-coarse:h-11" onClick={onCancel}>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="pointer-coarse:h-11"
+            onClick={() => guard.current?.cancel(onCancel)}
+          >
             Cancelar
           </Button>
         </div>

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { PlusIcon } from "lucide-react"
 
@@ -16,6 +16,7 @@ import { detachWork, triggerCopy, type TriggerDraft } from "../duplicate/drafts"
 import { DuplicateForm } from "../duplicate/duplicate-form"
 import { RowMenu } from "../duplicate/row-menu"
 import { useCopyContext, useDuplicate } from "../duplicate/use-duplicate"
+import { leaveDrafts } from "../leave-drafts"
 import { ListenEditor } from "../listen-field"
 import { LoadError } from "../load-error"
 import { SettingsGroupBlock } from "../settings-section"
@@ -48,6 +49,7 @@ export function Triggers() {
     playbook?: Trigger["playbook"]
   }>()
   const context = useCopyContext()
+  const form = useRef<HTMLDivElement>(null)
   return (
     <SettingsGroupBlock
       title="Gatilhos"
@@ -62,55 +64,62 @@ export function Triggers() {
         )
       }
     >
-      {creating && (
-        <NewTriggerForm
-          onCancel={() => setCreating(false)}
-          onCreated={(t) => {
-            setCreating(false)
-            setCreated(t)
-          }}
-        />
-      )}
-      {copy.copying && (
-        <DuplicateForm
-          key={copy.copying.id}
-          from={copy.copying.from}
-          note="A URL e o token não vêm junto: a cópia ganha os dela, para um webhook novo."
-          focus={copy.copying.draft.source === "repo" ? "trigger-repo" : "trigger-name"}
-          onCancel={copy.close}
-        >
+      <div ref={form} className="contents">
+        {creating && (
           <NewTriggerForm
-            copy={copy.copying}
-            onCancel={copy.close}
+            onCancel={() => setCreating(false)}
             onCreated={(t) => {
-              copy.leave()
+              setCreating(false)
               setCreated(t)
             }}
           />
-        </DuplicateForm>
-      )}
+        )}
+        {copy.copying && (
+          <DuplicateForm
+            key={copy.copying.id}
+            from={copy.copying.from}
+            note="A URL e o token não vêm junto: a cópia ganha os dela, para um webhook novo."
+            focus={copy.copying.draft.source === "repo" ? "trigger-repo" : "trigger-name"}
+            onCancel={copy.close}
+          >
+            <NewTriggerForm
+              copy={copy.copying}
+              onCancel={copy.close}
+              onCreated={(t) => {
+                copy.leave()
+                setCreated(t)
+              }}
+            />
+          </DuplicateForm>
+        )}
+      </div>
       {created && <WebhookInstructions trigger={created} onDone={() => setCreated(null)} />}
       <TriggerList
         showEmpty={!creating && !created}
-        onDuplicate={async (t, all, from) => {
-          setCreating(false)
-          setCreated(null)
-          const work = await detachWork(
-            triggerCopy(t, all, context),
-            { instructions: t.instructions, content: t.playbook?.content },
-            api.renderPlaybook
-          )
-          copy.start(
-            {
-              id: t.id,
-              from: triggerTitle(t),
-              ...work,
-              teamAccount: t.teamAccount,
-              playbook: t.playbook,
+        onDuplicate={(t, all, from) =>
+          leaveDrafts(
+            async () => {
+              setCreating(false)
+              setCreated(null)
+              const work = await detachWork(
+                triggerCopy(t, all, context),
+                { instructions: t.instructions, content: t.playbook?.content },
+                api.renderPlaybook
+              )
+              copy.start(
+                {
+                  id: t.id,
+                  from: triggerTitle(t),
+                  ...work,
+                  teamAccount: t.teamAccount,
+                  playbook: t.playbook,
+                },
+                from
+              )
             },
-            from
+            { within: form.current }
           )
-        }}
+        }
       />
     </SettingsGroupBlock>
   )

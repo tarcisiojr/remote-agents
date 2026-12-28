@@ -9,10 +9,17 @@ export interface OpenDraft {
 
 const open = new Set<OpenDraft>()
 
+/** O navegador faz a própria pergunta a quem fecha a aba ou volta para outra página. */
+const onUnload = (e: BeforeUnloadEvent) => e.preventDefault()
+
 /** Registra um rascunho com mudança; devolve como tirá-lo. */
 export function holdDraft(draft: OpenDraft) {
   open.add(draft)
-  return () => void open.delete(draft)
+  window.addEventListener("beforeunload", onUnload)
+  return () => {
+    open.delete(draft)
+    if (open.size === 0) window.removeEventListener("beforeunload", onUnload)
+  }
 }
 
 /**

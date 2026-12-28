@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import type { Trigger } from "@/lib/api"
+import { expectGuarded } from "@/test/drafts"
 import { OWNER_CAN, renderWithQuery } from "@/test/render"
 import { ListenEditor } from "../listen-field"
 import { AllowedUsersEditor, InstructionsEditor, InstructionsField, TaskAgentEditor } from "./trigger-fields"
@@ -131,4 +132,19 @@ it("avisa quando não consegue mudar o que chega ao agente", async () => {
   await userEvent.click(screen.getByRole("button", { name: "O que chega ao agente em dono/api" }))
   await userEvent.click(await screen.findByRole("button", { name: "Salvar" }))
   await waitFor(() => expect(toast.error).toHaveBeenCalled())
+})
+
+it("Esc não leva as instruções escritas, e salvar fecha sem perguntar", async () => {
+  renderWithQuery(<InstructionsEditor trigger={trigger} />)
+  await userEvent.click(await screen.findByRole("button", { name: /Instruções do gatilho/ }))
+  await userEvent.type(await screen.findByRole("textbox"), " com cuidado")
+  await userEvent.keyboard("{Escape}")
+  const dialog = await screen.findByRole("alertdialog", { name: "Descartar as mudanças?" })
+  await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }))
+  await waitFor(() => expect(screen.getByRole("textbox")).toHaveFocus())
+  expect(screen.getByRole("textbox")).toHaveValue("Responda no PR com cuidado")
+  await expectGuarded()
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+  await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull())
+  expect(screen.queryByRole("alertdialog")).toBeNull()
 })

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import type { Agent } from "@/lib/api"
+import { asksOnUnload, expectGuarded } from "@/test/drafts"
 import { renderWithQuery } from "@/test/render"
 import { rowAction } from "@/test/row-menu"
 import { AgentsSection, settingsWith } from "./agents-section"
@@ -313,4 +314,21 @@ it("avisa que o agente da plataforma homologado não tem imagem na instalação"
   expect(guide).toHaveAttribute("href", expect.stringContaining("docs/operations/versoes.md#imagens-dos-agentes"))
   expect(guide.closest("li")).toHaveTextContent("Claude Code")
   expect(screen.getByText("sem imagem")).toBeTruthy()
+})
+
+it("não perde o agente em edição, e salvo não pergunta mais", async () => {
+  api.listAgents.mockResolvedValue([claude, acme])
+  api.updateAgent.mockResolvedValue(acme)
+  renderWithQuery(<AgentsSection />)
+  await userEvent.click(await screen.findByRole("button", { name: "Editar Acme" }))
+  expect(asksOnUnload(), "nada mudou").toBe(false)
+  await userEvent.type(screen.getByLabelText("Nome"), " 2")
+  await userEvent.click(screen.getByRole("button", { name: "Agentes homologados" }))
+  const dialog = await screen.findByRole("alertdialog", { name: "Descartar as mudanças?" })
+  await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }))
+  expect(screen.getByLabelText("Nome")).toHaveValue("Acme 2")
+  await expectGuarded()
+  await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
+  expect(await screen.findByRole("button", { name: "Editar Acme" })).toBeTruthy()
+  expect(asksOnUnload()).toBe(false)
 })

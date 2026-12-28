@@ -12,10 +12,17 @@ export const appAt = (
   url: string
 ): AppOption | undefined => options?.apps.find((a) => a.provider === provider && hostOf(a.baseUrl) === hostOf(url))
 
-/** Leva a pessoa à página do servidor de código em que ela autoriza a plataforma. */
-export function useAuthorize() {
+/**
+ * Leva a pessoa à página do servidor de código em que ela autoriza a plataforma.
+ * `onLeave` roda no instante de sair, com o endereço na mão.
+ */
+export function useAuthorize(onLeave?: () => void) {
   return useMutation({
-    mutationFn: async (req: AuthorizationRequest) => leaveTo((await api.startAuthorization(req)).url),
+    mutationFn: async (req: AuthorizationRequest) => {
+      const { url } = await api.startAuthorization(req)
+      onLeave?.()
+      leaveTo(url)
+    },
     onError: toastError("Não foi possível abrir o servidor de código"),
   })
 }

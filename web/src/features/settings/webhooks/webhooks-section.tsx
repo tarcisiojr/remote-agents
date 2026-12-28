@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { CircleOffIcon, KeyRoundIcon, PlusIcon } from "lucide-react"
 
@@ -10,6 +10,7 @@ import { api } from "@/lib/api"
 import { allows } from "@/lib/permissions"
 import { queryKeys } from "@/lib/query-keys"
 import { CopyRow } from "../copy-row"
+import { leaveDrafts } from "../leave-drafts"
 import { LoadError } from "../load-error"
 import { SettingsList } from "../settings-list"
 import { SettingsGroupBlock, SettingsSection } from "../settings-section"
@@ -36,6 +37,7 @@ export function WebhooksSection() {
   const me = useMe()
   const queryClient = useQueryClient()
   const [adding, setAdding] = useState(false)
+  const form = useRef<HTMLDivElement>(null)
   const [secret, setSecret] = useState<NewSecret | null>(null)
   const copy = useDuplicate<{ id: string; from: string; draft: WebhookDraft }>()
   const policy = useQuery({ queryKey: queryKeys.webhookPolicy, queryFn: () => api.getWebhookPolicy() })
@@ -85,35 +87,37 @@ export function WebhooksSection() {
               )
             }
           >
-            {adding && policy.data.enabled && (
-              <WebhookForm
-                policy={policy.data}
-                onCancel={() => setAdding(false)}
-                onCreated={(created) => {
-                  setAdding(false)
-                  setSecret({ name: created.name, secret: created.secret, rotated: false })
-                }}
-              />
-            )}
-            {copy.copying && (
-              <DuplicateForm
-                key={copy.copying.id}
-                from={copy.copying.from}
-                note="O segredo não vem junto: a cópia ganha o dela. Ela nasce pausada, para você conferir o destino antes."
-                focus="webhook-new-name"
-                onCancel={copy.close}
-              >
+            <div ref={form} className="contents">
+              {adding && policy.data.enabled && (
                 <WebhookForm
                   policy={policy.data}
-                  copy={copy.copying}
-                  onCancel={copy.close}
+                  onCancel={() => setAdding(false)}
                   onCreated={(created) => {
-                    copy.leave()
-                    setSecret({ name: created.name, secret: created.secret, rotated: false, paused: true })
+                    setAdding(false)
+                    setSecret({ name: created.name, secret: created.secret, rotated: false })
                   }}
                 />
-              </DuplicateForm>
-            )}
+              )}
+              {copy.copying && (
+                <DuplicateForm
+                  key={copy.copying.id}
+                  from={copy.copying.from}
+                  note="O segredo não vem junto: a cópia ganha o dela. Ela nasce pausada, para você conferir o destino antes."
+                  focus="webhook-new-name"
+                  onCancel={copy.close}
+                >
+                  <WebhookForm
+                    policy={policy.data}
+                    copy={copy.copying}
+                    onCancel={copy.close}
+                    onCreated={(created) => {
+                      copy.leave()
+                      setSecret({ name: created.name, secret: created.secret, rotated: false, paused: true })
+                    }}
+                  />
+                </DuplicateForm>
+              )}
+            </div>
             {list.data.length > 0 ? (
               <SettingsList>
                 {list.data.map((w) => (
@@ -124,10 +128,14 @@ export function WebhooksSection() {
                     onSecret={(value) => setSecret({ name: w.name, secret: value, rotated: true })}
                     onDuplicate={
                       policy.data.enabled
-                        ? (from) => {
-                            setAdding(false)
-                            copy.start({ id: w.id, from: w.name, draft: webhookCopy(w, list.data) }, from)
-                          }
+                        ? (from) =>
+                            leaveDrafts(
+                              () => {
+                                setAdding(false)
+                                copy.start({ id: w.id, from: w.name, draft: webhookCopy(w, list.data) }, from)
+                              },
+                              { within: form.current }
+                            )
                         : undefined
                     }
                   />

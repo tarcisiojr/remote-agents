@@ -1,17 +1,18 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { CircleAlertIcon, CircleCheckIcon, CircleDashedIcon, ScanSearchIcon } from "lucide-react"
 
 import { OptionSelect } from "@/components/option-select"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
 import { api, type CodeReview, type Trigger } from "@/lib/api"
 import { allows } from "@/lib/permissions"
 import { queryKeys } from "@/lib/query-keys"
 import { formatRelative } from "@/lib/session-status"
 import { toastError } from "@/lib/toast-error"
+import { FormGuard, type FormGuardHandle } from "../draft-guard"
+import { DraftPopover } from "../draft-popover"
 import { DEFAULT_MENTION } from "../listen"
 import { LoadError } from "../load-error"
 import { REVIEW_OPTIONS, REVIEW_STATES, reviewChoice, reviewOf, reviewSummary, type ReviewChoice } from "./review"
@@ -53,6 +54,7 @@ export function ReviewField({
 export function ReviewEditor({ trigger }: { trigger: Trigger }) {
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
+  const guard = useRef<FormGuardHandle>(null)
   const [choice, setChoice] = useState<ReviewChoice>("off")
   const editable = allows(trigger, "trigger:edit")
   const save = useMutation({
@@ -61,6 +63,7 @@ export function ReviewEditor({ trigger }: { trigger: Trigger }) {
       return api.updateTrigger(trigger.id, review ? { review } : { reviewOff: true })
     },
     onSuccess: async () => {
+      guard.current?.release()
       await queryClient.invalidateQueries({ queryKey: queryKeys.triggers })
       setOpen(false)
     },
@@ -70,48 +73,44 @@ export function ReviewEditor({ trigger }: { trigger: Trigger }) {
     return <p className="truncate text-xs text-muted-foreground">{reviewSummary(trigger.review)}</p>
   }
   return (
-    <Popover
+    <DraftPopover
       open={open}
       onOpenChange={(next) => {
         if (next) setChoice(reviewChoice(trigger.review))
         setOpen(next)
       }}
+      trigger={
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-ml-2 flex max-w-full justify-start px-2 font-sans font-normal text-muted-foreground pointer-coarse:h-11"
+          aria-label={`${reviewSummary(trigger.review)}: revisor de ${triggerTitle(trigger)}`}
+        >
+          <ScanSearchIcon data-icon="inline-start" />
+          <span className="truncate">{reviewSummary(trigger.review)}</span>
+        </Button>
+      }
+      aria-label="Revisor de código"
+      align="start"
+      className="flex max-h-[min(36rem,var(--available-height))] w-[28rem] max-w-[calc(100vw-2rem)] flex-col gap-4 overflow-y-auto"
     >
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ml-2 flex max-w-full justify-start px-2 font-sans font-normal text-muted-foreground pointer-coarse:h-11"
-            aria-label={`${reviewSummary(trigger.review)}: revisor de ${triggerTitle(trigger)}`}
-          >
-            <ScanSearchIcon data-icon="inline-start" />
-            <span className="truncate">{reviewSummary(trigger.review)}</span>
+      {editable && (
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            save.mutate()
+          }}
+        >
+          <FormGuard ref={guard} value={choice} />
+          <ReviewField id={`review-${trigger.id}`} mention={trigger.mention} value={choice} onChange={setChoice} />
+          <Button type="submit" size="sm" className="self-start pointer-coarse:h-11" disabled={save.isPending}>
+            Salvar
           </Button>
-        }
-      />
-      <PopoverContent
-        aria-label="Revisor de código"
-        align="start"
-        className="flex max-h-[min(36rem,var(--available-height))] w-[28rem] max-w-[calc(100vw-2rem)] flex-col gap-4 overflow-y-auto"
-      >
-        {editable && (
-          <form
-            className="flex flex-col gap-4"
-            onSubmit={(e) => {
-              e.preventDefault()
-              save.mutate()
-            }}
-          >
-            <ReviewField id={`review-${trigger.id}`} mention={trigger.mention} value={choice} onChange={setChoice} />
-            <Button type="submit" size="sm" className="self-start pointer-coarse:h-11" disabled={save.isPending}>
-              Salvar
-            </Button>
-          </form>
-        )}
-        <LatestReviews triggerId={trigger.id} />
-      </PopoverContent>
-    </Popover>
+        </form>
+      )}
+      <LatestReviews triggerId={trigger.id} />
+    </DraftPopover>
   )
 }
 
