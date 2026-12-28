@@ -13,7 +13,7 @@ export const SANDBOX_STATE_LABEL: Record<SandboxState, string> = {
 
 /** O que falta para a sandbox ligar. */
 const SANDBOX_STAGE_LABEL: Record<SandboxStage, string> = {
-  node: "esperando um nó",
+  node: "esperando espaço no cluster",
   disks: "conectando os discos",
   image: "baixando a imagem",
   login: "conferindo o login",

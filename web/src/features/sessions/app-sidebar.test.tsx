@@ -112,7 +112,7 @@ it("lista as sandboxes e as sessões, e escolhe uma", async () => {
   expect(screen.getByText("imagem não encontrada")).toBeTruthy()
   expect(screen.getByText("Nenhuma sessão. Use + para criar.")).toBeTruthy()
   // A etapa não entra no nome do botão nem é anunciada a cada atualização.
-  const stage = screen.getByText("esperando um nó")
+  const stage = screen.getByText("esperando espaço no cluster")
   expect(stage.closest("button, [aria-live], [role=status]")).toBeNull()
   expect(screen.getByRole("button", { name: /^Subindo\s?criando$/ })).toBeTruthy()
   expect(screen.getByTitle("q (em segundo plano)")).toBeTruthy()

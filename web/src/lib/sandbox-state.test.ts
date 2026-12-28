@@ -18,7 +18,7 @@ describe("sandbox-state", () => {
   })
 
   it("diz a etapa só enquanto a sandbox liga e se a conhece", () => {
-    expect(sandboxStageText("provisioning", "node")).toBe("esperando um nó")
+    expect(sandboxStageText("provisioning", "node")).toBe("esperando espaço no cluster")
     expect(sandboxStageText("resuming", "disks")).toBe("conectando os discos")
     expect(sandboxStageText("provisioning")).toBeNull()
     expect(sandboxStageText("running", "node")).toBeNull()
