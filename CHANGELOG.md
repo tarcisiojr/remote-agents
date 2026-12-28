@@ -4,6 +4,10 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+## [0.21.0] - 2026-12-28
+
+Os formulários longos avisam antes de perder o que você escreveu, e ninguém desfaz sem ver a regra que outra pessoa mudou. Não há migração do banco.
+
 ### Adicionado
 
 - **`revision` nas regras gravadas inteiras.** Na API, a leitura dos limites e das regras dos tokens, dos webhooks e dos perfis, da organização e do time, traz uma `revision`. Quem a manda de volta ao gravar recebe `409`, com o código `revision_changed`, se outra pessoa mudou as regras nesse meio-tempo, e nada é gravado. O campo é opcional: sem ele, tudo segue como antes ([gravar sem desfazer o que outra pessoa mudou](docs/development/api-rest.md#gravar-sem-desfazer-o-que-outra-pessoa-mudou)).
@@ -623,7 +627,8 @@ A primeira versão. A plataforma funciona no ambiente local e no Kubernetes, mas
 
 - Uma sandbox com mais de 30 dias deixava de conectar para sempre, no Docker e no Kubernetes. Agora ela continua conectada, e as que já tinham parado voltam ao retomar.
 
-[Não lançado]: https://github.com/tarcisiojr/remote-agents/compare/v0.20.0...main
+[Não lançado]: https://github.com/tarcisiojr/remote-agents/compare/v0.21.0...main
+[0.21.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/tarcisiojr/remote-agents/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.18.0...v0.19.0
