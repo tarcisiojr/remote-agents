@@ -196,6 +196,26 @@ func TestDestinosDosAgentesHomologados(t *testing.T) {
 	}
 }
 
+// Numa atualização, o proxy de antes ainda sincroniza enquanto termina as conexões dele.
+func TestProxyQueSaiNaoDizOsDestinosDaInstalacao(t *testing.T) {
+	s, _ := newService(t, memstore.New())
+	ctx := t.Context()
+	before := s.applied
+	policy, err := s.Sync(ctx, protocol.EgressSync{Base: []string{"antigo.example"}, Identifies: true, Leaving: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(policy.Allow, "pypi.org") || slices.Contains(policy.Allow, "antigo.example") {
+		t.Errorf("ele recebe a lista de agora: %v", policy.Allow)
+	}
+	if hosts, err := s.installation(); err != nil || slices.Contains(hosts, "antigo.example") {
+		t.Errorf("destinos da instalação: %v %v", hosts, err)
+	}
+	if s.applied != before {
+		t.Error("quem espera o proxy conhecer um destino não pode se contentar com o que está saindo")
+	}
+}
+
 func TestEsperaAProximaSincronizacaoDoProxy(t *testing.T) {
 	s, _ := newService(t, memstore.New())
 	ctx := context.Background()

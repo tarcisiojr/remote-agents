@@ -254,7 +254,9 @@ func (s *Service) Sync(ctx context.Context, in protocol.EgressSync) (protocol.Eg
 	s.started++
 	turn := s.started
 	s.mu.Unlock()
-	s.setInstallation(in.Base)
+	if !in.Leaving {
+		s.setInstallation(in.Base)
+	}
 	s.recordBlocks(ctx, in.Blocked[:min(len(in.Blocked), maxSyncBlocks)])
 	narrowed, err := s.store.NetworkNarrowed(ctx, s.now())
 	if err != nil {
@@ -270,7 +272,9 @@ func (s *Service) Sync(ctx context.Context, in protocol.EgressSync) (protocol.Eg
 	if err != nil {
 		return protocol.EgressPolicy{}, err
 	}
-	s.syncDone(turn)
+	if !in.Leaving { // quem espera quer saber do proxy que recebe as conexões novas
+		s.syncDone(turn)
+	}
 	return protocol.EgressPolicy{Allow: allow, Narrowed: narrowed}, nil
 }
 

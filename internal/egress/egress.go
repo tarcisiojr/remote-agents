@@ -128,6 +128,7 @@ type Proxy struct {
 	blocked  blockLog
 	sources  sourceLog
 	flows    flowSet
+	leaving  atomic.Bool // está encerrando: outro proxy já responde pela instalação
 }
 
 // policy é o que a última sincronia mandou aplicar. Um valor novo a cada uma: quem guardou
@@ -136,6 +137,8 @@ type policy struct {
 	allow Allowlist
 	// narrowed diz que os destinos dependem de quem se conecta.
 	narrowed bool
+	// pending diz que a primeira lista do control plane ainda não chegou.
+	pending bool
 }
 
 // names diz se quem administra liberou o destino pelo nome completo, para todos ou para quem
@@ -166,13 +169,33 @@ func (p *Proxy) SetAllowlist(a Allowlist) { p.policy.Store(&policy{allow: a}) }
 
 func (p *Proxy) allowlist() Allowlist { return p.policy.Load().allow }
 
-// HealthPath diz que o proxy está vivo.
-const HealthPath = "/healthz"
+const (
+	// HealthPath diz que o proxy está vivo.
+	HealthPath = "/healthz"
+	// ReadyPath diz se ele já sabe o que deixar passar. Uma vez pronto, continua: sem o
+	// control plane, vale a última lista.
+	ReadyPath = "/readyz"
+)
+
+// AwaitPolicy fecha tudo até a primeira lista do control plane. Chame antes de atender.
+func (p *Proxy) AwaitPolicy() { p.policy.Store(&policy{pending: true}) }
+
+// probe responde às sondas; false, o pedido não é uma.
+func (p *Proxy) probe(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method != http.MethodGet || r.URL.IsAbs() || (r.URL.Path != HealthPath && r.URL.Path != ReadyPath) {
+		return false
+	}
+	if r.URL.Path == ReadyPath && p.policy.Load().pending {
+		http.Error(w, "à espera da lista de rede do control plane", http.StatusServiceUnavailable)
+		return true
+	}
+	_, _ = w.Write([]byte("ok"))
+	return true
+}
 
 // ServeHTTP trata CONNECT (HTTPS) e requisições HTTP simples.
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet && !r.URL.IsAbs() && r.URL.Path == HealthPath {
-		_, _ = w.Write([]byte("ok"))
+	if p.probe(w, r) {
 		return
 	}
 	p.sources.add(sourceIP(r.RemoteAddr))

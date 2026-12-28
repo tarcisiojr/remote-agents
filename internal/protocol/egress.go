@@ -12,6 +12,9 @@ type EgressSync struct {
 	Identifies bool `json:"identifies,omitempty"`
 	// Sources são os endereços que se conectaram desde a última sincronia.
 	Sources []string `json:"sources,omitempty"`
+	// Leaving diz que este proxy está encerrando e só termina as conexões abertas. Os
+	// destinos da instalação que ele conhece podem ser os de antes de uma atualização.
+	Leaving bool `json:"leaving,omitempty"`
 }
 
 // EgressBlock resume as recusas de um domínio.

@@ -28,7 +28,7 @@ type PolicySource struct {
 // FollowPolicy consulta o control plane até ctx acabar. Até a primeira resposta
 // nada passa; se ele sair do ar, a última allowlist recebida continua valendo.
 func (p *Proxy) FollowPolicy(ctx context.Context, src PolicySource) {
-	p.SetAllowlist(Allowlist{})
+	p.AwaitPolicy()
 	p.callers.Store(&callers{looked: p.LookedUp, ask: func(ctx context.Context, ip string) (caller protocol.EgressCaller, err error) {
 		return caller, src.post(ctx, protocol.EgressCallerPath, protocol.EgressCallerQuery{IP: ip}, &caller)
 	}})
@@ -62,7 +62,7 @@ func (p *Proxy) FollowPolicy(ctx context.Context, src PolicySource) {
 
 func (p *Proxy) syncOnce(ctx context.Context, src PolicySource) error {
 	blocked, sources := p.blocked.take(), p.sources.take()
-	got, err := p.fetchPolicy(ctx, src, protocol.EgressSync{Base: src.Base, Blocked: blocked, Identifies: true, Sources: sources})
+	got, err := p.fetchPolicy(ctx, src, protocol.EgressSync{Base: src.Base, Blocked: blocked, Identifies: true, Sources: sources, Leaving: p.leaving.Load()})
 	if err != nil {
 		p.blocked.merge(blocked) // vão na próxima tentativa
 		p.sources.add(sources...)
@@ -85,6 +85,10 @@ var (
 // blueprint, e recebe só o que sempre recebeu.
 func (p *Proxy) fetchPolicy(ctx context.Context, src PolicySource, body protocol.EgressSync) (protocol.EgressPolicy, error) {
 	got, err := p.report(ctx, src, body)
+	if errors.Is(err, errRefusedBody) && body.Leaving {
+		body.Leaving = false // o anterior já pergunta de quem é cada conexão
+		got, err = p.report(ctx, src, body)
+	}
 	if !errors.Is(err, errRefusedBody) {
 		return got, err
 	}

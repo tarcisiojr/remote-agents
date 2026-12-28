@@ -28,6 +28,7 @@ type controlPlane struct {
 	callers  map[string]protocol.EgressCaller
 	down     bool // sem resposta sobre endereços
 	old      bool // o anterior: recusa os campos que não conhece
+	noLeave  bool // o que ainda não conhece leaving
 	asked    []string
 	received []map[string]any
 }
@@ -57,7 +58,9 @@ func (c *controlPlane) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(got)
 		return
 	}
-	if _, isNew := body["identifies"]; c.old && isNew {
+	_, identifies := body["identifies"]
+	_, leaves := body["leaving"]
+	if c.old && identifies || c.noLeave && leaves {
 		http.Error(w, "campo desconhecido", http.StatusBadRequest)
 		return
 	}

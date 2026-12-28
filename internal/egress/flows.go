@@ -2,7 +2,10 @@ package egress
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sync"
+	"time"
 
 	"remote-agents/internal/protocol"
 )
@@ -113,6 +116,29 @@ func (s *flowSet) bySource() map[string][]*flow {
 		out[f.ip] = append(out[f.ip], f)
 	}
 	return out
+}
+
+func (s *flowSet) all() []*flow {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Collect(maps.Keys(s.open))
+}
+
+// drainPoll é de quanto em quanto tempo se confere se a última conexão terminou.
+const drainPoll = 100 * time.Millisecond
+
+// wait espera todas terminarem, até ctx acabar.
+func (s *flowSet) wait(ctx context.Context) error {
+	tick := time.NewTicker(drainPoll)
+	defer tick.Stop()
+	for len(s.all()) > 0 {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-tick.C:
+		}
+	}
+	return nil
 }
 
 // start registra a conexão que v deixou passar. A política pode ter mudado entre a decisão
