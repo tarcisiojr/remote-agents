@@ -103,6 +103,39 @@ wait("suspensa", lambda: in_state(sid, "suspended"))
 wait("editor encerrado com a suspensão", lambda: not editor_pods())
 call("POST", f"/api/v1/sandboxes/{sid}/resume", {})
 wait("retomada", lambda: in_state(sid, "running"))
+
+
+# Sem nó que a aceite, a sandbox fica esperando: é o meio da operação, para cancelá-la.
+def leftovers(of):
+    found = kubectl("-n", "ra-exec", "get", "statefulsets,pods,pvc,secrets", "-o", "name").stdout.split()
+    return [name for name in found if of in name]
+
+
+def waits_for_node(of):
+    s = sandbox(of)
+    return s and s.get("stage") == "node" and f"pod/ra-{of}-0" in leftovers(of)
+
+
+nodes = kubectl("get", "nodes", "-o", "name").stdout.split()
+kubectl("cordon", *nodes)
+try:
+    canceled = call("POST", "/api/v1/sandboxes", {"blueprint": "linux-claude"})["id"]
+    wait("nova sandbox à espera de um nó", lambda: waits_for_node(canceled))
+    call("DELETE", f"/api/v1/sandboxes/{canceled}")
+    wait("criação cancelada, sem sobras", lambda: sandbox(canceled) is None and not leftovers(canceled), timeout=60)
+
+    call("POST", f"/api/v1/sandboxes/{sid}/suspend", {})
+    wait("suspensa de novo", lambda: in_state(sid, "suspended"))
+    call("POST", f"/api/v1/sandboxes/{sid}/resume", {})
+    wait("retomada à espera de um nó", lambda: waits_for_node(sid))
+    call("POST", f"/api/v1/sandboxes/{sid}/suspend", {})
+    wait("retomada cancelada", lambda: in_state(sid, "suspended"), timeout=60)
+finally:
+    kubectl("uncordon", *nodes)
+call("POST", f"/api/v1/sandboxes/{sid}/resume", {})
+wait("retomada depois do cancelamento", lambda: in_state(sid, "running"))
+kept = kubectl("-n", "ra-exec", "exec", pod, "--", "sh", "-c", "cat $HOME/workspace/da-sandbox").stdout
+assert kept == "oi\n", f"o workspace deveria ser o mesmo: {kept!r}"
 open_editor()
 call("DELETE", f"/api/v1/sandboxes/{sid}")
 wait("apagada", lambda: sandbox(sid) is None and not editor_pods())

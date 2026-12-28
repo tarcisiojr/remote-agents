@@ -1,7 +1,7 @@
 import { docker, sandboxResources } from "../../support/docker.ts"
 import { platform } from "../../support/platform.ts"
 import { expect, test } from "../../support/test.ts"
-import { expectConnected, openSession, sandboxAction, sandboxHeading, TerminalPage } from "../../support/ui.ts"
+import { createSandbox, expectConnected, openSession, sandboxAction, sandboxHeading, TerminalPage } from "../../support/ui.ts"
 
 const ECO = { agent: "Eco", prompt: "eco>" }
 const CLAUDE = { agent: "Claude Code", prompt: "claude>" }
@@ -167,6 +167,54 @@ test.describe("com o Claude Code homologado", () => {
       await expect.poll(() => sandboxResources(gone.id)).toEqual({ containers: [], volumes: [] })
     })
   })
+})
+
+/** Segura a cópia do blueprint para a sandbox, que é parte da criação: o auxiliar dela fica em pausa. */
+async function holdCopy(id: string) {
+  const helper = async () => (await docker("ps", "-q", "--filter", `label=remote-agents.helper-to=ra-ws-${id}`)).trim()
+  await expect.poll(helper, { message: "a cópia começou", intervals: [50] }).not.toBe("")
+  await docker("pause", await helper())
+}
+
+test("cancela a criação no meio, nada sobra, e a vaga volta na hora", async ({ app, person, newPerson }) => {
+  test.setTimeout(180_000)
+  const boss = await newPerson("Bia", "admin")
+  const { limits } = await boss.api.send<{ limits: object }>("GET", "/api/v1/limits")
+  const before = { ...limits, idleSuspend: 0 }
+  const model = await person.createSandbox({ title: "Modelo" })
+  // Arquivos bastantes para dar tempo de achar a cópia e segurá-la.
+  await inWorkspace(model.id, "mkdir muitos && cd muitos && seq 60000 | xargs touch")
+  const blueprint = await person.api.send<{ id: string }>("POST", `/api/v1/sandboxes/${model.id}/blueprints`, {
+    name: "Com muitos arquivos",
+    description: "",
+  })
+  await person.api.send("DELETE", `/api/v1/sandboxes/${model.id}`)
+  await expect(sandboxHeading(app, "Modelo")).toHaveCount(0, { timeout: 60_000 })
+  try {
+    await boss.api.send("PUT", "/api/v1/limits", { ...before, runningPerUser: 1 })
+    const { id } = await person.api.send<{ id: string }>("POST", "/api/v1/sandboxes", {
+      blueprint: blueprint.id,
+      title: "Engano",
+    })
+    await holdCopy(id)
+    await expect(sandboxHeading(app, "Engano")).toHaveText(/criando/)
+    const refused = await person.api.fetch("POST", "/api/v1/sandboxes", { blueprint: "linux-claude" })
+    expect(refused.status(), "a que é criada ocupa a única vaga").toBe(409)
+
+    await sandboxAction(app, "Engano", "Cancelar criação")
+    const dialog = app.getByRole("alertdialog", { name: "Cancelar a criação de Engano?" })
+    await dialog.getByRole("button", { name: "Continuar criando" }).click()
+    await expect(sandboxHeading(app, "Engano")).toHaveText(/criando/)
+    await sandboxAction(app, "Engano", "Cancelar criação")
+    await dialog.getByRole("button", { name: "Cancelar criação" }).click()
+    await expect(sandboxHeading(app, "Engano")).toHaveCount(0, { timeout: 60_000 })
+    await expect.poll(() => sandboxResources(id)).toEqual({ containers: [], volumes: [] })
+    expect(await docker("ps", "-aq", "--filter", `label=remote-agents.helper-to=ra-ws-${id}`), "o auxiliar da cópia").toBe("")
+
+    await createSandbox(app, "A certa")
+  } finally {
+    await boss.api.send("PUT", "/api/v1/limits", before)
+  }
 })
 
 test("no limite de ligadas, a pessoa suspende uma e segue, com o tamanho que escolheu", async ({
