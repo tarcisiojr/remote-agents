@@ -217,7 +217,7 @@ test("cancela a criação no meio, nada sobra, e a vaga volta na hora", async ({
     const late = await person.api.fetch("DELETE", `/api/v1/sandboxes/${right}?state=provisioning`)
     expect(late.status(), "o cancelamento que chega tarde não apaga a que já ligou").toBe(409)
     expect(await late.json()).toMatchObject({ error: { code: "state_changed" } })
-    await expect(sandboxHeading(app, "A certa")).toHaveText(/rodando/)
+    expect(await person.api.send("GET", `/api/v1/sandboxes/${right}`)).toMatchObject({ state: "running" })
   } finally {
     await boss.api.send("PUT", "/api/v1/limits", before)
   }
