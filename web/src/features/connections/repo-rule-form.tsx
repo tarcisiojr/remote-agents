@@ -167,7 +167,11 @@ export function RepoRuleForm<T>({
       <DraftGuard changed={waiting} onDiscard={discard} />
       {form.replaced && (
         <ReplacedNote
-          lost={undone && !undone.all ? { what: "Só estes repositórios", text: undone.only.join("\n") } : null}
+          lost={
+            undone?.only && !sameRule({ all: false, only: undone.only }, rule)
+              ? { what: "Só estes repositórios", text: undone.only.join("\n") }
+              : null
+          }
           onSeen={form.onSeen}
         />
       )}

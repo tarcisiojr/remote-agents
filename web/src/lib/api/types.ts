@@ -3311,7 +3311,7 @@ export interface PlatformApi {
   listWebhookDeliveries(id: string, cursor?: string): Promise<Page<WebhookDelivery>>
   resendWebhookDelivery(id: string, deliveryId: string): Promise<void>
   getWebhookPolicy(): Promise<Revised<WebhookPolicy>>
-  setWebhookPolicy(policy: Revised<WebhookPolicy>): Promise<void>
+  setWebhookPolicy(policy: Revised<WebhookPolicy>): Promise<Revised<WebhookPolicy>>
   getOrganization(): Promise<Organization>
   setOrganization(organization: Organization): Promise<Organization>
   /** As regras de segurança da organização, para guardar ou levar a outra instalação. */

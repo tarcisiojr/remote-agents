@@ -20,7 +20,7 @@ it("a gravação da própria pessoa não parece de outra, mesmo que a releitura 
   // Já é o que vale: a próxima mudança é mesmo de outra pessoa.
   rerender({ saved: { a: 3, b: 1 } })
   expect(result.current.draft).toEqual({ a: 3, b: 1 })
-  expect(result.current.lost).toEqual({ a: 2, b: 5 })
+  expect(result.current.lost).toEqual({ b: 5 })
   act(() => result.current.form.onSeen())
   expect(result.current.lost).toBeNull()
 })
@@ -46,5 +46,25 @@ it("uma mudança de outra pessoa só avisa quem perdeu alguma coisa", () => {
   expect(result.current.form.replaced).toBe(true)
   // Outra mudança antes do "Entendi" não apaga o aviso.
   rerender({ saved: { a: 9, b: 3 } })
-  expect(result.current.lost).toEqual({ a: 4, b: 1 })
+  expect(result.current.lost).toEqual({ a: 4 })
+})
+
+it("o segundo conflito mantém o texto perdido no primeiro, até a resposta ou outro texto", () => {
+  const { result, rerender } = renderHook(({ saved }) => useDraft(saved), {
+    initialProps: { saved: { on: false, text: "a" } },
+  })
+  act(() => result.current.set({ text: "lista longa" }))
+  rerender({ saved: { on: false, text: "b" } })
+  expect(result.current.lost).toEqual({ text: "lista longa" })
+  act(() => result.current.set({ on: true }))
+  rerender({ saved: { on: false, text: "c" } })
+  expect(result.current.lost).toEqual({ on: true, text: "lista longa" })
+  act(() => result.current.set({ text: "" }))
+  rerender({ saved: { on: false, text: "d" } })
+  expect(result.current.lost, "esvaziado, não há outro texto a copiar").toEqual({ on: true, text: "lista longa" })
+  act(() => result.current.set({ text: "outra lista" }))
+  rerender({ saved: { on: false, text: "e" } })
+  expect(result.current.lost).toEqual({ on: true, text: "outra lista" })
+  act(() => result.current.form.onSeen())
+  expect(result.current.lost).toBeNull()
 })

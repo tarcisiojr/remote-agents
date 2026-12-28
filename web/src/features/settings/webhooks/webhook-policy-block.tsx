@@ -23,8 +23,10 @@ export function WebhookPolicyBlock({ policy }: { policy: Revised<WebhookPolicy> 
   const save = useMutation({
     mutationFn: () =>
       api.setWebhookPolicy({ enabled: draft.enabled, hosts: parseHosts(draft.text), revision: policy.revision }),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       accepted()
+      // Com a revisão nova na mão, a próxima gravação vale mesmo que a releitura falhe.
+      queryClient.setQueryData(queryKeys.webhookPolicy, saved)
       toast.success("Regras dos webhooks salvas")
     },
     // Também na recusa: outra pessoa pode ter mudado agora.
@@ -37,7 +39,9 @@ export function WebhookPolicyBlock({ policy }: { policy: Revised<WebhookPolicy> 
         aria-label="Regras da organização"
         {...form}
         lost={
-          lost && !sameHosts(lost.text, policy.hosts.join("\n")) ? { what: "Destinos aceitos", text: lost.text } : null
+          lost?.text !== undefined && !sameHosts(lost.text, policy.hosts.join("\n"))
+            ? { what: "Destinos aceitos", text: lost.text }
+            : null
         }
         pending={save.isPending}
         onSave={() => save.mutate()}

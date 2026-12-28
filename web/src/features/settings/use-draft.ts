@@ -7,8 +7,8 @@ interface State<T> {
   base: T
   /** O que a pessoa acabou de gravar, até a releitura o mostrar salvo. */
   mine: T | null
-  /** O rascunho que a gravação de outra pessoa desfez. */
-  lost: T | null
+  /** O que a pessoa tinha mudado, e a gravação de outra desfez. */
+  lost: Partial<T> | null
 }
 
 /**
@@ -29,7 +29,7 @@ export function useDraft<T>(saved: T, same: (draft: T, saved: T) => boolean = sa
     set: (to: Partial<T>) => setState((s) => ({ ...s, draft: { ...s.draft, ...to } })),
     /** A gravação deu certo: a próxima mudança do que está salvo é a da própria pessoa. */
     accepted: () => setState((s) => ({ ...s, mine: s.draft, lost: null })),
-    /** O rascunho que não foi salvo, até a pessoa responder ao aviso. */
+    /** Só os campos mudados e não salvos, até a pessoa responder ao aviso. */
     lost: now.lost,
     /** Para o DraftForm. */
     form: {
@@ -50,5 +50,18 @@ function follow<T>(state: State<T>, fresh: State<T>, same: (draft: T, saved: T) 
   if (draft === mine) return fresh
   // A releitura da gravação chegou tarde, e a pessoa já mudava outra coisa.
   if (mine && same(mine, saved)) return { draft, base: saved, mine: null, lost }
-  return { ...fresh, lost: same(draft, base) || same(draft, saved) ? lost : draft }
+  if (same(draft, base) || same(draft, saved)) return { ...fresh, lost }
+  // O que se perdeu antes, e a pessoa ainda não respondeu, só sai para dar lugar a outro texto.
+  return { ...fresh, lost: { ...lost, ...changes(draft, base, same) } }
+}
+
+/** Os campos que a pessoa mudou, menos os que ela esvaziou: neles não há o que copiar. */
+function changes<T>(draft: T, base: T, same: (a: T, b: T) => boolean): Partial<T> {
+  const changed: Partial<T> = {}
+  for (const key in draft) {
+    const value = draft[key]
+    const empty = value === "" || (Array.isArray(value) && value.length === 0)
+    if (!empty && !same({ ...base, [key]: value }, base)) changed[key] = value
+  }
+  return changed
 }

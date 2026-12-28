@@ -2196,6 +2196,7 @@ export function createDemoApi(options: DemoApiOptions = {}): PlatformApi {
     },
     async setWebhookPolicy(policy) {
       webhookPolicy = unlessChanged(webhookPolicy, policy)
+      return revised(webhookPolicy)
     },
     async setPersonAccess(id, change) {
       Object.assign(findPerson(id), change)
