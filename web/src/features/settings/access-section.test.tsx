@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import type { Access, Person } from "@/lib/api"
-import { asksOnUnload, expectGuarded } from "@/test/drafts"
+import { asksOnUnload, discard, expectGuarded } from "@/test/drafts"
 import { renderWithQuery } from "@/test/render"
 import { rowAction } from "@/test/row-menu"
 import { AccessSection } from "./access-section"
@@ -400,4 +400,15 @@ it("não perde o provedor em criação para outro formulário", async () => {
   await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }))
   expect(screen.getByLabelText("Client secret")).toHaveValue("s3cr3t")
   await expectGuarded()
+})
+
+it("duplicar de novo o mesmo provedor e descartar recomeça a cópia, sem o client secret", async () => {
+  renderWithQuery(<AccessSection />)
+  await screen.findByText("Ana")
+  await rowAction("Google", "Duplicar")
+  await userEvent.type(screen.getByLabelText("Client secret"), "outro")
+  await rowAction("Google", "Duplicar")
+  await discard()
+  expect(screen.getByLabelText("Client secret")).toHaveValue("")
+  expect(asksOnUnload()).toBe(false)
 })

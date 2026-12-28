@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
-import { asksOnUnload, expectGuarded } from "@/test/drafts"
+import { asksOnUnload, discard, expectGuarded } from "@/test/drafts"
 import { account, OWNER_CAN, PERSONAL_ACCOUNT, TEAM_WEB, renderWithQuery } from "@/test/render"
 import { rowAction } from "@/test/row-menu"
 import type { Me } from "@/lib/api"
@@ -476,5 +476,16 @@ it("não perde o gatilho em criação para uma cópia nem para outra tela", asyn
   await expectGuarded()
   await user.click(form.getByRole("button", { name: "Criar gatilho" }))
   expect(await screen.findByText("Configure o webhook no GitLab")).toBeInTheDocument()
+  expect(asksOnUnload()).toBe(false)
+})
+
+it("duplicar de novo o mesmo gatilho e descartar recomeça a cópia", async () => {
+  api.listTriggers.mockResolvedValue([trigger])
+  renderWithQuery(<Triggers />)
+  await rowAction("gatilho de gitlab.com/g/p", "Duplicar")
+  await userEvent.type(screen.getByLabelText("Quem mais pode acionar"), "bia")
+  await rowAction("gatilho de gitlab.com/g/p", "Duplicar")
+  await discard()
+  await waitFor(() => expect(screen.getByLabelText("Quem mais pode acionar")).toHaveValue(""))
   expect(asksOnUnload()).toBe(false)
 })

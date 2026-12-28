@@ -99,7 +99,7 @@ function Notes({ notes, enabled }: { notes: Memory[]; enabled: boolean }) {
         {creating && <NoteForm onClose={() => setCreating(false)} />}
         {copy.copying && (
           <DuplicateForm
-            key={copy.copying.id}
+            key={copy.opening}
             from={copy.copying.from}
             note="Mude o repositório ou quem vê, se for o caso."
             focus="note-title-new"

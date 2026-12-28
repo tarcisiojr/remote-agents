@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import type { Memory } from "@/lib/api"
-import { asksOnUnload, expectGuarded } from "@/test/drafts"
+import { asksOnUnload, discard, expectGuarded } from "@/test/drafts"
 import { OWNER_CAN, TEAM_WEB, renderWithQuery } from "@/test/render"
 import { MemorySection } from "./memory-section"
 
@@ -195,5 +195,17 @@ it("não perde a nota em edição para a busca nem ao recolher a linha", async (
   await expectGuarded()
   await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   await waitFor(() => expect(screen.queryByRole("form", { name: "Editar Testes" })).toBeNull())
+  expect(asksOnUnload()).toBe(false)
+})
+
+it("duplicar de novo a mesma nota e descartar recomeça a cópia", async () => {
+  renderWithQuery(<MemorySection />)
+  await userEvent.click(await screen.findByRole("button", { name: /^Deploy/ }))
+  const duplicate = async () => userEvent.click(await screen.findByRole("button", { name: "Duplicar Deploy" }))
+  await duplicate()
+  await userEvent.type(screen.getByLabelText("Título"), " x")
+  await duplicate()
+  await discard()
+  expect(screen.getByLabelText("Título")).toHaveValue("Deploy (cópia)")
   expect(asksOnUnload()).toBe(false)
 })

@@ -72,6 +72,8 @@ interface ScheduleCopy {
 /** Tarefas que o agente executa de tempos em tempos. */
 export function SchedulesBlock() {
   const [editing, setEditing] = useState<Schedule | "new" | null>(null)
+  // A `key` do formulário: abrir de novo a mesma tarefa recomeça do que está salvo.
+  const [opening, setOpening] = useState(0)
   const copy = useDuplicate<ScheduleCopy & { id: string }>()
   const context = useCopyContext()
   const form = useRef<HTMLDivElement>(null)
@@ -93,15 +95,11 @@ export function SchedulesBlock() {
     >
       <div ref={form} className="contents">
         {editing && (
-          <ScheduleForm
-            key={editing === "new" ? "new" : editing.id}
-            schedule={editing === "new" ? null : editing}
-            onClose={() => setEditing(null)}
-          />
+          <ScheduleForm key={opening} schedule={editing === "new" ? null : editing} onClose={() => setEditing(null)} />
         )}
         {copy.copying && (
           <DuplicateForm
-            key={copy.copying.id}
+            key={copy.opening}
             from={copy.copying.from}
             note="A cópia nasce pausada: ligue-a na lista quando quiser que comece."
             focus="schedule-name"
@@ -128,11 +126,14 @@ export function SchedulesBlock() {
                 swap(() => {
                   copy.leave()
                   setEditing(s)
+                  setOpening((n) => n + 1)
                 })
               }
               onDuplicate={(from) =>
                 swap(async () => {
                   setEditing(null)
+                  // Conferir o playbook leva um tempo, e a cópia descartada não espera na tela.
+                  copy.leave()
                   const work = await detachWork(
                     scheduleCopy(s, list.data, context),
                     { instructions: s.instructions, content: s.playbookContent },

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import { ApiError } from "@/lib/api/types"
-import { asksOnUnload, expectGuarded } from "@/test/drafts"
+import { asksOnUnload, discard, expectGuarded } from "@/test/drafts"
 import { account, PERSONAL_ACCOUNT, renderWithQuery, TEAM_WEB } from "@/test/render"
 import { rowAction } from "@/test/row-menu"
 import { ConnectionsSection } from "./connections-section"
@@ -457,4 +457,15 @@ it("não perde a conta nova", async () => {
   expect(asksOnUnload(), "o servidor sugerido não conta").toBe(false)
   await userEvent.type(form.getByLabelText("Token de acesso pessoal"), "t")
   await expectGuarded()
+})
+
+it("duplicar de novo a mesma conta e descartar recomeça a cópia, sem o token", async () => {
+  api.listConnections.mockResolvedValue([account()])
+  show()
+  await rowAction("Trabalho", "Duplicar")
+  await userEvent.type(screen.getByLabelText("Token de acesso pessoal"), "glpat-x")
+  await rowAction("Trabalho", "Duplicar")
+  await discard()
+  expect(screen.getByLabelText("Token de acesso pessoal")).toHaveValue("")
+  expect(asksOnUnload()).toBe(false)
 })

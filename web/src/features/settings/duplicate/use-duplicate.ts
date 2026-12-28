@@ -10,6 +10,7 @@ import type { CopyContext } from "./drafts"
  */
 export function useDuplicate<T>() {
   const [copying, setCopying] = useState<T | null>(null)
+  const [opening, setOpening] = useState(0)
   const origin = useRef<HTMLElement | null>(null)
   useEffect(() => {
     if (copying) return
@@ -18,9 +19,12 @@ export function useDuplicate<T>() {
   }, [copying])
   return {
     copying,
+    /** A `key` do formulário: duplicar de novo o mesmo item recomeça do que está salvo. */
+    opening,
     start: (item: T, from: HTMLElement | null) => {
       origin.current = from
       setCopying(item)
+      setOpening((n) => n + 1)
     },
     close: () => setCopying(null),
     /** Fecha sem devolver o foco: outra coisa na tela o recebe, como o segredo que acabou de sair. */

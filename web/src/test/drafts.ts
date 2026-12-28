@@ -48,3 +48,10 @@ export async function expectGuarded() {
   await answer("Descartar")
   expect(go).toHaveBeenCalledOnce()
 }
+
+/** Diz que sim à pergunta de descartar, e espera ela sair da tela. */
+export async function discard() {
+  const dialog = await screen.findByRole("alertdialog", { name: "Descartar as mudanças?" })
+  await userEvent.click(within(dialog).getByRole("button", { name: "Descartar" }))
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+}

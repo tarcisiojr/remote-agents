@@ -64,7 +64,7 @@ export function LoginProvidersBlock({ providers, callbackUrl }: { providers: Log
         {editing === "new" && <ProviderForm callbackUrl={callbackUrl} onClose={close} />}
         {copy.copying && (
           <DuplicateForm
-            key={copy.copying.id}
+            key={copy.opening}
             from={copy.copying.from}
             note="O client secret não vem junto: informe o da cópia. Ela nasce desligada."
             focus="provider-name"

@@ -76,7 +76,7 @@ export function ConnectionsSection(links: UsageLinks) {
           )}
           {copy.copying && (
             <DuplicateForm
-              key={copy.copying.id}
+              key={copy.opening}
               from={copy.copying.from}
               note="O acesso e os grupos em que ela é a preferida não vêm junto: conecte a nova conta com o dela."
               focus="connection-name"

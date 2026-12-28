@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import type { Schedule } from "@/lib/api"
-import { asksOnUnload, expectGuarded } from "@/test/drafts"
+import { asksOnUnload, discard, expectGuarded } from "@/test/drafts"
 import { account, OWNER_CAN, PERSONAL_ACCOUNT, TEAM_WEB, renderWithQuery } from "@/test/render"
 import { rowAction } from "@/test/row-menu"
 import { SchedulesBlock } from "./schedules-block"
@@ -428,5 +428,24 @@ it("não perde a tarefa em edição para outra", async () => {
   await expectGuarded()
   await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   await waitFor(() => expect(screen.queryByRole("form")).toBeNull())
+  expect(asksOnUnload()).toBe(false)
+})
+
+it("abrir de novo a mesma tarefa e descartar volta ao que está salvo", async () => {
+  renderWithQuery(<SchedulesBlock />)
+  const name = () => screen.getByLabelText("Nome")
+  await userEvent.click(await screen.findByRole("button", { name: "Editar Dependências" }))
+  await userEvent.type(name(), " novas")
+  await userEvent.click(screen.getByRole("button", { name: "Editar Dependências" }))
+  await discard()
+  expect(name()).toHaveValue("Dependências")
+  expect(asksOnUnload()).toBe(false)
+
+  await rowAction("Dependências", "Duplicar")
+  await waitFor(() => expect(name()).toHaveValue("Dependências (cópia)"))
+  await userEvent.type(name(), " x")
+  await rowAction("Dependências", "Duplicar")
+  await discard()
+  await waitFor(() => expect(name()).toHaveValue("Dependências (cópia)"))
   expect(asksOnUnload()).toBe(false)
 })

@@ -76,7 +76,7 @@ export function Triggers() {
         )}
         {copy.copying && (
           <DuplicateForm
-            key={copy.copying.id}
+            key={copy.opening}
             from={copy.copying.from}
             note="A URL e o token não vêm junto: a cópia ganha os dela, para um webhook novo."
             focus={copy.copying.draft.source === "repo" ? "trigger-repo" : "trigger-name"}
@@ -101,6 +101,8 @@ export function Triggers() {
             async () => {
               setCreating(false)
               setCreated(null)
+              // Conferir o playbook leva um tempo, e a cópia descartada não espera na tela.
+              copy.leave()
               const work = await detachWork(
                 triggerCopy(t, all, context),
                 { instructions: t.instructions, content: t.playbook?.content },
