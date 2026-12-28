@@ -22,6 +22,19 @@ export function holdDraft(draft: OpenDraft) {
   }
 }
 
+/** Como `leaveDrafts`, dizendo se a pessoa foi. */
+export function goLeavingDrafts(go: () => void) {
+  return new Promise<boolean>((went) =>
+    leaveDrafts(
+      () => {
+        go()
+        went(true)
+      },
+      { stay: () => went(false) }
+    )
+  )
+}
+
 /**
  * Faz o que tiraria da tela rascunhos não salvos, perguntando antes se há algum.
  * `within` limita aos de uma parte da página; `stay` diz que a pessoa ficou.

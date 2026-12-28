@@ -263,6 +263,9 @@ async function changeLimits() {
   await openTerminal()
   await userEvent.click(screen.getByRole("button", { name: /^Configurações/ }))
   await userEvent.click(await screen.findByRole("button", { name: "Tempos e limites" }))
+  return changeCount()
+}
+async function changeCount() {
   const count = await screen.findByLabelText("Sandboxes por pessoa")
   await userEvent.clear(count)
   await userEvent.type(count, "7")
@@ -336,13 +339,18 @@ async function arrive(hash: string) {
   await screen.findByRole("navigation", { name: "Seções das configurações" })
 }
 const section = (name: string) => screen.getByRole("button", { name, current: "page" })
+// A tela de uma seção pode ter um botão com o nome de outra.
+const pick = (name: string) =>
+  userEvent.click(
+    within(screen.getByRole("navigation", { name: "Seções das configurações" })).getByRole("button", { name })
+  )
 
 it("abre a seção do endereço, e o Voltar do navegador passa pelas anteriores", async () => {
   await arrive("#/configuracoes/security")
   expect(section("Segurança")).toBeInTheDocument()
   expect(window.location.hash).toBe("#/configuracoes/security")
-  await userEvent.click(screen.getByRole("button", { name: "Tempos e limites" }))
-  await userEvent.click(screen.getByRole("button", { name: "Avisos" }))
+  await pick("Tempos e limites")
+  await pick("Avisos")
   expect(window.location.hash).toBe("#/configuracoes/notifications")
   act(() => window.history.back())
   await waitFor(() => expect(section("Tempos e limites")).toBeInTheDocument())
@@ -351,6 +359,37 @@ it("abre a seção do endereço, e o Voltar do navegador passa pelas anteriores"
   await waitFor(() => expect(section("Segurança")).toBeInTheDocument())
   act(() => window.history.forward())
   await waitFor(() => expect(section("Tempos e limites")).toBeInTheDocument())
+})
+
+it("quem cancela o Voltar não perde a tela anterior", async () => {
+  await arrive("#/configuracoes/notifications")
+  await pick("Tempos e limites")
+  const count = await changeCount()
+  act(() => window.history.back())
+  await answer("Cancelar")
+  await waitFor(() => expect(window.location.hash).toBe("#/configuracoes/limits"))
+  expect(count).toHaveValue(7)
+  await pick("Segurança")
+  await answer("Descartar")
+  await waitFor(() => expect(window.location.hash).toBe("#/configuracoes/security"))
+  act(() => window.history.back())
+  await waitFor(() => expect(section("Tempos e limites")).toBeInTheDocument())
+  act(() => window.history.back())
+  await waitFor(() => expect(section("Avisos")).toBeInTheDocument())
+  expect(window.location.hash).toBe("#/configuracoes/notifications")
+})
+
+it("um endereço que cai na seção aberta não atrapalha o Voltar seguinte", async () => {
+  await arrive("#/configuracoes/connections")
+  act(() => {
+    window.history.pushState(null, "", "#/configuracoes/nao-existe")
+    window.dispatchEvent(new HashChangeEvent("hashchange"))
+  })
+  await waitFor(() => expect(window.location.hash).toBe("#/configuracoes/connections"))
+  const length = window.history.length
+  await pick("Avisos")
+  expect(window.location.hash).toBe("#/configuracoes/notifications")
+  expect(window.history.length).toBe(length + 1)
 })
 
 it("voltar das configurações para o começo leva à visão geral", async () => {

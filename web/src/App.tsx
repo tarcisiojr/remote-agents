@@ -33,7 +33,7 @@ import {
   watchByWebSocket,
   watchDemo,
 } from "@/lib/terminal-transport"
-import { leaveDrafts } from "@/features/settings/leave-drafts"
+import { goLeavingDrafts } from "@/features/settings/leave-drafts"
 
 // O terminal (xterm) é o maior pedaço do bundle: só carrega ao abrir uma sessão.
 const FocusView = lazy(() => import("@/features/terminal/focus-view"))
@@ -93,19 +93,18 @@ export function App() {
   }, [mode, selectedKey, selectedActivity, markSeen])
 
   // Toda saída das configurações passa por aqui: um rascunho não salvo pergunta antes.
-  const show = useCallback((next: Mode, prepare = () => {}) => {
-    leaveDrafts(() => {
-      prepare()
-      setMode(next)
-    })
-  }, [])
+  const show = useCallback(
+    (next: Mode, prepare = () => {}) =>
+      goLeavingDrafts(() => {
+        prepare()
+        setMode(next)
+      }),
+    []
+  )
 
   const openBackground = useOpenBackground()
-  const open = useCallback(
+  const launch = useCallback(
     async (s: Pick<SessionView, "sandboxId" | "name"> & { background?: boolean }) => {
-      if (!(await new Promise<boolean>((done) => leaveDrafts(() => done(true), { stay: () => done(false) })))) {
-        return false
-      }
       // Um agente em segundo plano só tem terminal depois de ligado a uma sessão.
       if (s.background && !(await openBackground(s.sandboxId, s.name))) {
         return false
@@ -115,6 +114,10 @@ export function App() {
       return true
     },
     [openBackground]
+  )
+  const open = useCallback(
+    async (s: Parameters<typeof launch>[0]) => (await goLeavingDrafts(() => {})) && launch(s),
+    [launch]
   )
 
   const watch = useCallback((shareId: string) => show("watch", () => setWatching(shareId)), [show])
@@ -136,9 +139,16 @@ export function App() {
             : focused
               ? selection
               : null,
-    onOpen: (s) => void open(s),
+    onOpen: async (s) => {
+      if (!(await goLeavingDrafts(() => {}))) return false
+      await launch(s)
+      return true
+    },
     onWatch: watch,
-    onReceive: setReceiving,
+    onReceive: (id) => {
+      setReceiving(id)
+      return true
+    },
     onDivided: openSplit,
     onSettings: (section) => showSection(section as SettingsSectionId),
     onHome: () => show("overview"),
@@ -161,8 +171,9 @@ export function App() {
       setMode("settings")
     }
     // Quem já está na seção não perde nada.
-    if (mode === "settings" && section === settingsSection) go()
-    else leaveDrafts(go)
+    if (mode !== "settings" || section !== settingsSection) return goLeavingDrafts(go)
+    go()
+    return true
   }
   const openSettings = () => showSection(proposals > 0 ? "blueprints" : undefined)
   const openSecret = (name: string) => showSection("secrets", name)

@@ -3,17 +3,17 @@ import { beforeEach, expect, it, vi } from "vitest"
 
 import { rememberLink, type AppLink } from "@/lib/session-link"
 import { OWNER_CAN } from "@/test/render"
-import { toSandboxViews } from "./model"
+import { toSandboxViews, type SessionView } from "./model"
 import { useSessionLink } from "./use-session-link"
 
 const toast = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn() }))
 vi.mock("sonner", () => ({ toast }))
 
-const onWatch = vi.fn()
-const onReceive = vi.fn()
-const onDivided = vi.fn()
-const onSettings = vi.fn()
-const onHome = vi.fn()
+const onWatch = vi.fn(() => true)
+const onReceive = vi.fn(() => true)
+const onDivided = vi.fn(() => true)
+const onSettings = vi.fn(() => true)
+const onHome = vi.fn(() => true)
 const others = { onWatch, onReceive, onDivided, onSettings, onHome }
 const session = (name: string) => ({ name, lastActivity: "2026-01-01T00:00:00Z", attached: 0 })
 const sandboxes = toSandboxViews(
@@ -34,7 +34,7 @@ beforeEach(() => {
 
 function open(hash: string) {
   rememberLink(hash)
-  const onOpen = vi.fn()
+  const onOpen = vi.fn<(s: SessionView) => boolean>(() => true)
   const props = { sandboxes, focused: null, onOpen, ...others }
   const view = renderHook((p: { ready: boolean }) => useSessionLink({ ...props, ...p }), {
     initialProps: { ready: false },
@@ -95,11 +95,11 @@ it("abre o trabalho oferecido do endereço", () => {
   expect(toast.error).not.toHaveBeenCalled()
 })
 
-it("quem desiste de sair fica com o endereço da tela em que está", () => {
-  const onOpen = vi.fn()
+it("quem desiste de sair fica com o endereço da tela em que está", async () => {
+  const onOpen = vi.fn(() => false)
   const focused = { sandboxId: "sbx-1", name: "a" }
   renderHook(() => useSessionLink({ ready: true, sandboxes, focused, onOpen, ...others }))
-  act(() => {
+  await act(async () => {
     window.history.replaceState(null, "", "#/sandbox/sbx-1/b")
     window.dispatchEvent(new HashChangeEvent("hashchange"))
   })
@@ -109,7 +109,7 @@ it("quem desiste de sair fica com o endereço da tela em que está", () => {
 
 it("abre a seção do endereço sem esperar as sandboxes", () => {
   rememberLink("#/configuracoes/security")
-  renderHook(() => useSessionLink({ ready: false, sandboxes: [], focused: null, onOpen: vi.fn(), ...others }))
+  renderHook(() => useSessionLink({ ready: false, sandboxes: [], focused: null, onOpen: vi.fn(() => true), ...others }))
   expect(onSettings).toHaveBeenCalledExactlyOnceWith("security")
 })
 
@@ -117,7 +117,7 @@ it("só o que passa pelas configurações fica no histórico", () => {
   const push = vi.spyOn(window.history, "pushState")
   const { rerender } = renderHook(
     ({ focused }: { focused: AppLink | null }) =>
-      useSessionLink({ ready: true, sandboxes, focused, onOpen: vi.fn(), ...others }),
+      useSessionLink({ ready: true, sandboxes, focused, onOpen: vi.fn(() => true), ...others }),
     { initialProps: { focused: { sandboxId: "sbx-1", name: "a" } as AppLink | null } }
   )
   rerender({ focused: { sandboxId: "sbx-1", name: "b" } })

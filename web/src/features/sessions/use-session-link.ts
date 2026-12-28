@@ -1,9 +1,12 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { allows } from "@/lib/permissions"
 import { pendingSettings, rememberLink, sessionHash, takeLink, type AppLink } from "@/lib/session-link"
 import type { SandboxView, SessionView } from "./model"
+
+/** Se a tela mudou: `false` diz que a pessoa preferiu ficar, para não perder um rascunho. */
+type Went = boolean | Promise<boolean>
 
 interface Options {
   /** A lista de sandboxes já chegou. */
@@ -11,17 +14,17 @@ interface Options {
   sandboxes: SandboxView[]
   /** O que está na tela, refletido no endereço. */
   focused: AppLink | null
-  onOpen: (session: SessionView) => void
+  onOpen: (session: SessionView) => Went
   /** O endereço é o de um convite. */
-  onWatch: (shareId: string) => void
+  onWatch: (shareId: string) => Went
   /** O endereço é o de um trabalho oferecido. */
-  onReceive: (handoffId: string) => void
+  onReceive: (handoffId: string) => Went
   /** O endereço é o de uma tarefa dividida. */
-  onDivided: (splitId: string) => void
+  onDivided: (splitId: string) => Went
   /** O endereço é o de uma seção das configurações. */
-  onSettings: (section: string) => void
+  onSettings: (section: string) => Went
   /** A pessoa voltou, no navegador, a antes de qualquer endereço. */
-  onHome: () => void
+  onHome: () => Went
 }
 
 function showHash(hash: string, { keep = false } = {}) {
@@ -47,38 +50,48 @@ export function useSessionLink({
   const settings = focused !== null && "section" in focused
   // A tela vai mudar porque o endereço mudou: ele já está no histórico.
   const following = useRef(false)
+  // Muda quando a tela do endereço chega, que pode ser a mesma de antes.
+  const [arrivals, setArrivals] = useState(0)
+  const settle = async (going: Went) => {
+    if (await going) {
+      setArrivals((n) => n + 1)
+      return
+    }
+    // Quem fica volta ao endereço da tela numa entrada nova: a que tentou abrir continua atrás dela.
+    following.current = false
+    showHash(hash, { keep: true })
+  }
   const follow = useRef(() => {})
   useEffect(() => {
     follow.current = () => {
       // As configurações não dependem das sandboxes.
       const link = ready || pendingSettings() ? takeLink() : null
       if (!link) return
-      following.current = sessionHash(link) !== hash
-      // O endereço é sempre o da tela: se a pessoa desiste de sair dela, continua certo.
-      showHash(hash)
+      following.current = true
       if ("shareId" in link) {
-        onWatch(link.shareId)
+        void settle(onWatch(link.shareId))
         return
       }
       if ("handoffId" in link) {
-        onReceive(link.handoffId)
+        void settle(onReceive(link.handoffId))
         return
       }
       if ("splitId" in link) {
-        onDivided(link.splitId)
+        void settle(onDivided(link.splitId))
         return
       }
       if ("section" in link) {
-        onSettings(link.section)
+        void settle(onSettings(link.section))
         return
       }
       const sandbox = sandboxes.find((s) => s.id === link.sandboxId)
       const session = sandbox?.sessions.find((s) => s.name === link.name) ?? sandbox?.sessions[0]
       if (session) {
-        onOpen(session)
+        void settle(onOpen(session))
         return
       }
       following.current = false
+      showHash(hash)
       if (sandbox && !allows(sandbox, "sandbox:open"))
         toast.info(`Só ${sandbox.ownerName || "o dono"} abre ${sandbox.label}`, {
           description: "O terminal usa a conta e as variáveis de quem criou a sandbox.",
@@ -96,8 +109,7 @@ export function useSessionLink({
     leave.current = () => {
       if (!hash) return
       following.current = true
-      showHash(hash)
-      onHome()
+      void settle(onHome())
     }
   })
   useEffect(() => {
@@ -121,5 +133,5 @@ export function useSessionLink({
     last.current = { settings }
     following.current = false
     showHash(hash, { keep })
-  }, [ready, hash, settings])
+  }, [ready, hash, settings, arrivals])
 }
