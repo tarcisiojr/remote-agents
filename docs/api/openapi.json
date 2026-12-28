@@ -8730,6 +8730,21 @@
           "ownerName"
         ]
       },
+      "ReadySlotsView": {
+        "type": "object",
+        "properties": {
+          "wanted": {
+            "type": "integer"
+          },
+          "ready": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "wanted",
+          "ready"
+        ]
+      },
       "ReceivedGroup": {
         "type": "object",
         "properties": {
@@ -26434,6 +26449,39 @@
         "summary": "Lista o que espera para começar",
         "tags": [
           "queue"
+        ]
+      }
+    },
+    "/api/v1/ready-slots": {
+      "get": {
+        "description": "Só no Kubernetes. `wanted` em zero é o recurso desligado.\n\nSó pelo navegador: não aceita token de API.",
+        "operationId": "getReadySlots",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadySlotsView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Error"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Mostra quantas vagas prontas a instalação mantém e quantas há",
+        "tags": [
+          "ready-slots"
         ]
       }
     },

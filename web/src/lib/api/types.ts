@@ -2662,6 +2662,12 @@ export interface TeamBudgetChange {
   running?: number
 }
 
+export interface ReadySlots {
+  /** Quantas a instalação mantém. */
+  wanted: number
+  ready: number
+}
+
 export interface Budgets {
   price?: UsagePrice
   teams: TeamBudget[]
@@ -3582,6 +3588,8 @@ export interface PlatformApi {
   exportUsage(query: UsageQuery): Promise<Blob>
   /** O preço e o orçamento de cada time no mês. */
   getBudgets(): Promise<Budgets>
+  /** As vagas prontas do cluster; `wanted` em zero é o recurso desligado. */
+  getReadySlots(): Promise<ReadySlots>
   /** Recusa com "currency_change" se a moeda muda e há orçamentos, até alguém confirmar. */
   setUsagePrice(price: UsagePrice, confirmCurrency: boolean): Promise<void>
   /** Os orçamentos ficam guardados. */

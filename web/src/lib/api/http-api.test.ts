@@ -959,6 +959,7 @@ it("chama as rotas das sugestões", async () => {
 it("lê e muda o preço e os orçamentos, e lê o custo da sandbox", async () => {
   const fetcher = vi.fn(async () => new Response(null, { status: 204 }))
   const api = createHttpApi(fetcher)
+  await api.getReadySlots()
   await api.getBudgets()
   await api.setUsagePrice({ currency: "BRL", cpuHour: 1, gbHour: 2, timeZone: "UTC" }, true)
   await api.deleteUsagePrice()
@@ -968,6 +969,7 @@ it("lê e muda o preço e os orçamentos, e lê o custo da sandbox", async () =>
   await api.getSandboxCost("s1")
   const calls = fetcher.mock.calls as unknown as [string, RequestInit | undefined][]
   expect(calls.map(([url, init]) => `${init?.method ?? "GET"} ${url} ${init?.body ?? ""}`.trim())).toEqual([
+    "GET /api/v1/ready-slots",
     "GET /api/v1/budgets",
     'PUT /api/v1/budgets/price {"currency":"BRL","cpuHour":1,"gbHour":2,"timeZone":"UTC","confirmCurrency":true}',
     "DELETE /api/v1/budgets/price",

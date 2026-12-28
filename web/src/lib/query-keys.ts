@@ -150,6 +150,7 @@ export const queryKeys = {
   usage: (query: unknown) => ["usage", query] as const,
   /** Alcança o orçamento de cada time. */
   budgets: ["budgets"],
+  readySlots: ["ready-slots"],
   teamBudget: (teamId: string) => ["budgets", teamId],
   sandboxCost: (sandboxId: string) => ["sandbox-cost", sandboxId],
   work: (sandboxId: string) => ["work", sandboxId],

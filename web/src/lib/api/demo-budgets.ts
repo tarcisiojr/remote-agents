@@ -6,6 +6,7 @@ type BudgetApi = Pick<
   PlatformApi,
   | "getUsage"
   | "exportUsage"
+  | "getReadySlots"
   | "getBudgets"
   | "setUsagePrice"
   | "deleteUsagePrice"
@@ -70,6 +71,9 @@ export function demoBudgets(now: () => number): BudgetApi {
       const { totals, teams = [{ ...totals, name: "Meu uso" }] } = demoUsageReport(query, now())
       const rows = teams.map((t) => [t.name ?? "Sem time", t.runSeconds / 3600, t.cpuSeconds / 3600].join(","))
       return new Blob([["grupo,horas_ligada,vcpu_horas", ...rows].join("\n")], { type: "text/csv" })
+    },
+    async getReadySlots() {
+      return { wanted: 2, ready: 1 }
     },
     async getBudgets() {
       return { price, teams: budgets() }

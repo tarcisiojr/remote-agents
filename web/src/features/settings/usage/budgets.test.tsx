@@ -61,6 +61,7 @@ beforeEach(() => {
   vi.spyOn(api, "getUsage").mockImplementation(async (query) => report(query))
   vi.spyOn(api, "listTeams").mockRejectedValue(new Error("sem lista"))
   vi.spyOn(api, "getBudgets").mockResolvedValue(budgets)
+  vi.spyOn(api, "getReadySlots").mockResolvedValue({ wanted: 0, ready: 0 })
   vi.spyOn(api, "setUsagePrice").mockResolvedValue()
   vi.spyOn(api, "deleteUsagePrice").mockResolvedValue()
   vi.spyOn(api, "setTeamBudget").mockResolvedValue()

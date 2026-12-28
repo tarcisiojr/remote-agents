@@ -364,6 +364,7 @@ export function createHttpApi(fetcher: typeof fetch = fetch): PlatformApi {
     setRetention: (next, confirm) => mutate("/v1/retention", "PUT", { ...next, confirm }, fetcher),
     getUsage: (query) => request(`/v1/usage?${usage(query)}`, undefined, fetcher),
     exportUsage: async (query) => (await send(`/v1/usage/export?${usage(query)}`, undefined, fetcher)).blob(),
+    getReadySlots: () => request("/v1/ready-slots", undefined, fetcher),
     getBudgets: () => request("/v1/budgets", undefined, fetcher),
     setUsagePrice: (price, confirmCurrency) =>
       mutate("/v1/budgets/price", "PUT", { ...price, confirmCurrency }, fetcher),

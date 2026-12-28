@@ -54,6 +54,10 @@ func (s *Server) budgetRoutes(mux *http.ServeMux) {
 		},
 		route{pattern: "DELETE /api/v1/teams/{id}/budget", summary: "Deixa o time sem orçamento", note: "O limite de ligadas fica.", handler: s.handleDeleteTeamBudget},
 		route{
+			pattern: "GET /api/v1/ready-slots", summary: "Mostra quantas vagas prontas a instalação mantém e quantas há", note: "Só no Kubernetes. `wanted` em zero é o recurso desligado.",
+			handler: s.handleReadySlots, action: cp.ManageLimits, out: cp.ReadySlotsView{},
+		},
+		route{
 			pattern: "GET /api/v1/sandboxes/{id}/cost", summary: "Diz ao dono quanto a sandbox custou até agora", note: money + " Sem um preço definido, vem vazio.",
 			handler: s.handleSandboxCost, scopes: scopes, out: cp.SandboxCost{},
 		},
@@ -62,6 +66,10 @@ func (s *Server) budgetRoutes(mux *http.ServeMux) {
 
 func (s *Server) handleBudgets(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusOK)(s.svc.Budgets(r.Context(), UserFrom(r)))
+}
+
+func (s *Server) handleReadySlots(w http.ResponseWriter, r *http.Request) {
+	respond(w, http.StatusOK)(s.svc.ReadySlots(r.Context(), UserFrom(r)))
 }
 
 func (s *Server) handleSetPrice(w http.ResponseWriter, r *http.Request) {

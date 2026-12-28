@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils"
 import { LoadError } from "../load-error"
 import { SettingsSection } from "../settings-section"
 import { BudgetsBlock } from "./budgets-block"
+import { ReadySlotsBlock } from "./ready-slots-block"
 import { TeamBudgetSummary } from "./team-budget"
 import { UsageByDay } from "./usage-by-day"
 import { UsageByTeam } from "./usage-by-team"
@@ -132,6 +133,7 @@ export function UsageSection() {
         </div>
       )}
       {query.teamId && <TeamBudgetSummary teamId={query.teamId} />}
+      {scope === ORGANIZATION && allows(me, "limits:manage") && <ReadySlotsBlock />}
       {scope === ORGANIZATION && allows(me, "budgets:manage") && <BudgetsBlock />}
     </SettingsSection>
   )

@@ -170,7 +170,7 @@ var browserRoutes = []string{
 	"PUT /profile-items/{id}/dismissed", "GET /profile-preview", "GET /profile-policy", "PUT /profile-policy",
 	"GET /teams/{id}/profile-policy", "PUT /teams/{id}/profile-policy", "GET /sandboxes/{id}/profile", "POST /sandboxes/{id}/profile",
 	// O preço e a verba dos times: um token não muda o próprio limite.
-	"PUT /budgets/price", "DELETE /budgets/price", "PUT /teams/{id}/budget", "DELETE /teams/{id}/budget",
+	"GET /ready-slots", "PUT /budgets/price", "DELETE /budgets/price", "PUT /teams/{id}/budget", "DELETE /teams/{id}/budget",
 	// Configuração da plataforma.
 	"GET /agents", "PUT /agents", "DELETE /agents", "POST /agents/custom", "PUT /agents/custom/{id}", "DELETE /agents/custom/{id}",
 	"GET /limits", "PUT /limits", "DELETE /limits", "POST /limits/preview", "GET /retention", "PUT /retention", "POST /retention/preview", "GET /policy", "GET /policy/docker", "GET /policy/web-editor",
