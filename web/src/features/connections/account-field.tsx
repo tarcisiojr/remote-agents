@@ -22,7 +22,7 @@ export function AccountField({
   /** O que o MR ou PR diz de quem está por trás da conta do time. */
   credit?: string
 }) {
-  const { candidates, selected, gone, undecided, pick, robot } = choice
+  const { candidates, pending, selected, gone, undecided, pick, robot } = choice
   const ofTeam = candidates.some((c) => c.teamId)
   if (candidates.length === 0 || (candidates.length === 1 && !gone && !ofTeam)) {
     return null
@@ -39,7 +39,7 @@ export function AccountField({
         }))}
         value={selected}
         onChange={pick}
-        placeholder="Escolha a conta"
+        placeholder={pending ? "Conferindo…" : "Escolha a conta"}
       />
       <FieldDescription>
         {gone && !selected

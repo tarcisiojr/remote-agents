@@ -93,7 +93,10 @@ export function canChooseAccount(connections: Connection[] | undefined, repoUrl 
 }
 
 export interface AccountChoice {
+  /** As que servem ao repositório; enquanto a plataforma não responde, as que a tela já conhece. */
   candidates: Connection[]
+  /** A plataforma ainda não disse qual conta vale. */
+  pending: boolean
   /** A conta que vale: a escolhida pela pessoa, a atual ou a do repositório. */
   selected: string
   /** A escolhida pela pessoa, para enviar; sem ela, quem decide é a plataforma. */
@@ -128,8 +131,8 @@ export function useAccountChoice(
   const url = useDebounced(repoUrl)
   const valid = url !== "" && validateRepoUrl(url) === null
   // A conta escolhida só vale no servidor em que foi escolhida.
-  const chosen = choice.host === hostOf(url) ? choice.id : ""
-  const connectionId = chosen || current
+  const chosenAt = (address: string) => (choice.host === hostOf(address) ? choice.id : "")
+  const connectionId = chosenAt(url) || current
   const match = useQuery({
     queryKey: queryKeys.connectionMatch(url, teamId, connectionId, unattended, existing),
     queryFn: () =>
@@ -145,18 +148,26 @@ export function useAccountChoice(
   })
   // Enquanto a URL muda, a resposta é da anterior: uma escolha antiga não vale.
   const data = valid && url === repoUrl ? match.data : undefined
-  const candidates = data?.candidates ?? []
+  // A resposta demora, e o campo que nascesse com ela empurraria o botão debaixo do clique.
+  const known = useSandboxAccounts(teamId)
+  const candidates =
+    data?.candidates ??
+    (validateRepoUrl(repoUrl) === null
+      ? connectionsAt(known, repoUrl).filter((c) => !c.teamId || reaches(c, repoUrl))
+      : [])
   const has = (id: string) => candidates.some((c) => c.id === id)
+  const chosen = chosenAt(repoUrl)
   const picked = has(chosen) ? chosen : undefined
   const gone = !!data && current !== "" && !has(current)
   const preferred = prefer && !current ? candidates.find((c) => c.teamId && c.username === prefer)?.id : undefined
   const selected = picked ?? (gone ? "" : current || preferred || (data?.connectionId ?? ""))
   return {
     candidates,
+    pending: !data && !match.isError,
     // A identidade não muda sozinha: sem a conta atual, a pessoa escolhe outra.
     selected,
     picked,
-    pick: (id) => setChoice({ id, host: hostOf(url) ?? "" }),
+    pick: (id) => setChoice({ id, host: hostOf(repoUrl) ?? "" }),
     missing: !!data && candidates.length === 0,
     gone,
     undecided: !picked && !current && !preferred && data?.reason === "connection_ambiguous",

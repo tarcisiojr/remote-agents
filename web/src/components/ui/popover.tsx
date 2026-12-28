@@ -44,6 +44,27 @@ function PopoverContent({
   )
 }
 
+/**
+ * Formulário cujos campos aparecem aos poucos: eles rolam, e as ações ficam no rodapé. A altura do
+ * `PopoverContent` precisa ser fixa (`h-…`): se ela mudasse entre apertar e soltar o botão, o botão
+ * andaria e o navegador não geraria o clique.
+ */
+function PopoverForm({
+  className,
+  footer,
+  children,
+  ...props
+}: React.ComponentProps<"form"> & { footer: React.ReactNode }) {
+  return (
+    <form data-slot="popover-form" className={cn("-m-2.5 flex min-h-0 flex-1 flex-col", className)} {...props}>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2.5">{children}</div>
+      <div data-slot="popover-form-footer" className="flex shrink-0 flex-col border-t border-border p-2.5">
+        {footer}
+      </div>
+    </form>
+  )
+}
+
 function PopoverHeader({ className, ...props }: React.ComponentProps<"div">) {
   return <div data-slot="popover-header" className={cn("flex flex-col gap-0.5 text-sm", className)} {...props} />
 }
@@ -62,4 +83,4 @@ function PopoverDescription({ className, ...props }: PopoverPrimitive.Descriptio
   )
 }
 
-export { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger }
+export { Popover, PopoverContent, PopoverDescription, PopoverForm, PopoverHeader, PopoverTitle, PopoverTrigger }

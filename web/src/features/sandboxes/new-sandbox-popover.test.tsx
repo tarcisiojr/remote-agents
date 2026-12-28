@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { beforeEach, expect, it, vi } from "vitest"
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest"
 
 import { account, PERSONAL_ACCOUNT, policy, TEAM_WEB, renderWithQuery } from "@/test/render"
 import type { Me } from "@/lib/api"
@@ -115,6 +115,49 @@ it("mostra a conta do repositório quando há mais de uma e deixa trocar", async
   await user.click(screen.getByRole("button", { name: "Criar sandbox" }))
   await waitFor(() => expect(onCreated).toHaveBeenCalled())
   expect(api.createSandbox).toHaveBeenCalledWith(expect.objectContaining({ connectionId: "con-pessoal" }))
+})
+
+it("mostra o campo da conta sem esperar a resposta, e guarda o que se escolhe antes dela", async () => {
+  const robot = account({ id: "con-robo", name: "Robô", teamId: "team-web" })
+  api.listConnections.mockResolvedValue([
+    account(),
+    PERSONAL_ACCOUNT,
+    account({ id: "con-hub", baseUrl: "https://github.com" }),
+  ])
+  let answer: (value: unknown) => void = () => {}
+  api.matchConnection.mockReturnValue(new Promise((done) => (answer = done)))
+  api.createSandbox.mockResolvedValue({ id: "sbx-1" })
+  const { user } = await open()
+  await user.click(screen.getByLabelText("Repositório"))
+  await user.paste("https://gitlab.com/g/p")
+  const field = await screen.findByLabelText("Conta de código")
+  expect(field).toHaveTextContent("Conferindo…")
+  await user.click(field)
+  expect(await screen.findAllByRole("option")).toHaveLength(2)
+  await user.click(screen.getByRole("option", { name: "Pessoal" }))
+  answer({ connectionId: "con-trabalho", reason: "", candidates: [account(), PERSONAL_ACCOUNT, robot] })
+  expect(await screen.findByText("Opcional. É clonado em ~/workspace com a conta de código abaixo.")).toBeVisible()
+  expect(screen.getByLabelText("Conta de código")).toHaveTextContent("Pessoal")
+  await user.click(screen.getByRole("button", { name: "Criar sandbox" }))
+  expect(api.createSandbox).toHaveBeenCalledWith(expect.objectContaining({ connectionId: "con-pessoal" }))
+})
+
+it("traz à vista a conta que falta escolher, com o botão desligado até lá", async () => {
+  const scroll = vi.fn()
+  Element.prototype.scrollIntoView = scroll
+  onTestFinished(() => void Reflect.deleteProperty(Element.prototype, "scrollIntoView"))
+  api.matchConnection.mockResolvedValue({
+    connectionId: "",
+    reason: "connection_ambiguous",
+    candidates: [account(), PERSONAL_ACCOUNT],
+  })
+  const { user } = await open()
+  await user.type(screen.getByLabelText("Repositório"), "https://gitlab.com/g/p")
+  await waitFor(() => expect(screen.getByRole("button", { name: "Criar sandbox" })).toBeDisabled())
+  expect(scroll.mock.contexts).toContain(screen.getByLabelText("Conta de código"))
+  await user.click(screen.getByLabelText("Conta de código"))
+  await user.click(await screen.findByRole("option", { name: "Pessoal" }))
+  expect(screen.getByRole("button", { name: "Criar sandbox" })).toBeEnabled()
 })
 
 it("não envia a conta escolhida para o servidor anterior", async () => {

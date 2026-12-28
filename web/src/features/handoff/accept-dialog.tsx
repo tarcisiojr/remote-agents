@@ -45,18 +45,22 @@ export function AcceptDialog({ handoffId, onClose }: { handoffId: string | null;
 function AcceptBody({ id, onClose }: { id: string; onClose: () => void }) {
   const received = useReceivedHandoffs()
   const handoff = received.data?.find((h) => h.id === id)
-  if (handoff) return <AcceptForm handoff={handoff} onClose={onClose} />
+  // O formulário só aparece com o que decide a altura dele: o botão não anda debaixo do clique.
+  const blueprints = useQuery({ queryKey: queryKeys.blueprints, queryFn: () => api.listBlueprints() })
+  const size = useSizeChoice(handoff?.teams?.[0] ?? "", !!handoff)
+  const preparing = !!handoff && (blueprints.isPending || size.pending)
+  if (handoff && !preparing) return <AcceptForm handoff={handoff} onClose={onClose} />
   return (
     <>
       <DialogHeader>
         <DialogTitle>Trabalho recebido</DialogTitle>
-        {received.isSuccess && (
+        {received.isSuccess && !handoff && (
           <DialogDescription>
             {GONE} Ela pode ter sido cancelada ou vencido; quem passou o trabalho pode oferecer de novo.
           </DialogDescription>
         )}
       </DialogHeader>
-      {received.isPending && (
+      {(received.isPending || preparing) && (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
           <Spinner /> Carregando…
         </p>

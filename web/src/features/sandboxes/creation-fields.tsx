@@ -68,6 +68,8 @@ export function useSizeChoice(teamId: string, enabled = true) {
   // Trocar de time pode tirar da lista o que já estava escolhido.
   const size = sizes.some((s) => s.name === chosen) ? chosen : BLUEPRINT_SIZE
   return {
+    /** Ainda não se sabe se há tamanhos ou orçamento a mostrar. */
+    pending: policy.isPending,
     sizes,
     size,
     setSize,

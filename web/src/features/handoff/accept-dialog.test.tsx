@@ -212,3 +212,15 @@ it("a seção da barra some sem ofertas", async () => {
   await act(async () => {})
   expect(empty.container.textContent).toBe("")
 })
+
+it("só mostra o formulário quando sabe o que cabe nele, para o botão não andar", async () => {
+  let answer: (value: unknown) => void = () => {}
+  api.getPolicy.mockReturnValue(new Promise((done) => (answer = done)))
+  const { panel } = await open([])
+  await waitFor(() => expect(api.getPolicy).toHaveBeenCalled())
+  expect(panel.getByText("Carregando…")).toBeVisible()
+  expect(panel.queryByText(/Esta oferta não vale mais/)).toBeNull()
+  expect(panel.queryByRole("button", { name: "Aceitar e criar sandbox" })).toBeNull()
+  answer(policy())
+  expect(await accept(panel)).toBeEnabled()
+})

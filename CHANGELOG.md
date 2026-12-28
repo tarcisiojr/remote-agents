@@ -4,6 +4,10 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+### Corrigido
+
+- **O clique em "Criar sandbox" não se perde mais enquanto a tela carrega.** Contas, playbooks e tamanhos que chegavam entre apertar e soltar empurravam o botão, e nada era enviado. Agora ele fica fixo no rodapé, e o campo da conta aparece assim que se digita o endereço, também ao dividir uma tarefa e nos agendamentos e gatilhos. Ao receber um trabalho, o formulário só aparece pronto.
+
 ## [0.19.1] - 2026-12-28
 
 Correção de segurança nos textos que chegam ao agente e nos que ele grava. Não há migração do banco.

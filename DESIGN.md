@@ -173,6 +173,7 @@ Toda seção usa as mesmas peças, em `web/src/features/settings`: `SettingsList
 - **Releitura que falha:** o erro só toma o lugar do formulário quando não há nada lido. Com dados na tela, o rascunho fica.
 - **Enquanto salva:** os campos ficam desabilitados. Depois de salvar ou descartar, o foco volta ao último campo mudado.
 - **Número:** vazio fica vazio e não salva; só o zero digitado é zero.
+- **O botão não anda sozinho:** o que chega depois de a tela abrir não empurra a ação principal, ou o clique dado naquele instante se perde. Num popover cujos campos aparecem aos poucos, use `PopoverForm`, com altura fixa e o botão no rodapé; o que o desliga precisa estar à vista.
 - **Botões:** "Salvar" muda o que existe, "Criar <coisa>" cria, "Cancelar" fecha um formulário. Primário primeiro, à esquerda, sob o conteúdo.
 - **Apagar:** `ConfirmDeleteButton`, com o nome do item no título.
 

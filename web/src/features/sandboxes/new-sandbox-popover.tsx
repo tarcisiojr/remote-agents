@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { PlusIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Popover, PopoverContent, PopoverForm, PopoverTrigger } from "@/components/ui/popover"
 import { Spinner } from "@/components/ui/spinner"
 import { AccountField, RepoBlocked } from "@/features/connections/account-field"
 import { RepoUrlInput } from "@/features/connections/repo-search"
@@ -26,6 +26,8 @@ import { toastError } from "@/lib/toast-error"
 import { cn } from "@/lib/utils"
 import { BlueprintField, SizeField, TeamBudgetNote, useSizeChoice } from "./creation-fields"
 import { RunningLimitNote } from "./running-limit"
+
+const ACCOUNT_FIELD = "new-sandbox-account"
 
 /**
  * Cria uma sandbox a partir de um blueprint. Inline num popover: tudo é
@@ -55,6 +57,11 @@ export function NewSandboxPopover({ onCreated }: { onCreated?: (id: string) => v
   // A do time só vale na sandbox posta nele, e esse campo vem depois do repositório.
   const ofTeams = useMyTeamAccounts(open && account.missing && teamId === "", repoUrl.trim())
   const shownRepoError = repoTouched ? repoError : null
+
+  // O botão desligado fica no rodapé: o que falta escolher não pode ficar abaixo da dobra.
+  useEffect(() => {
+    if (account.undecided) document.getElementById(ACCOUNT_FIELD)?.scrollIntoView?.({ block: "center" })
+  }, [account.undecided])
 
   const create = useMutation({
     mutationFn: () =>
@@ -110,9 +117,23 @@ export function NewSandboxPopover({ onCreated }: { onCreated?: (id: string) => v
       <PopoverContent
         aria-label="Nova sandbox"
         align="start"
-        className={cn("max-w-[calc(100vw-1rem)]", playbook.chosen ? "w-[28rem]" : "w-80")}
+        className={cn(
+          "h-[min(var(--available-height),40rem)] max-w-[calc(100vw-1rem)]",
+          playbook.chosen ? "w-[28rem]" : "w-80"
+        )}
       >
-        <form
+        <PopoverForm
+          footer={
+            <Button
+              type="submit"
+              size="sm"
+              className="pointer-coarse:h-11"
+              disabled={!playbook.ready || !!repoError || account.undecided || !!account.blocked || create.isPending}
+            >
+              {create.isPending && <Spinner data-icon="inline-start" />}
+              Criar sandbox
+            </Button>
+          }
           onSubmit={(e) => {
             e.preventDefault()
             if (playbook.ready && !repoError && !account.undecided && !account.blocked) {
@@ -167,7 +188,7 @@ export function NewSandboxPopover({ onCreated }: { onCreated?: (id: string) => v
                 </FieldDescription>
               )}
             </Field>
-            <AccountField id="new-sandbox-account" choice={account} />
+            <AccountField id={ACCOUNT_FIELD} choice={account} />
             <Field>
               <FieldLabel htmlFor="new-sandbox-branch">Branch</FieldLabel>
               <Input
@@ -211,17 +232,8 @@ export function NewSandboxPopover({ onCreated }: { onCreated?: (id: string) => v
             <TeamBudgetNote budget={size.budget} personal />
             <SizeField id="new-sandbox-size" choice={size} />
             {running && <RunningLimitNote limit={running} pending={create.isPending} onFreed={() => create.mutate()} />}
-            <Button
-              type="submit"
-              size="sm"
-              className="pointer-coarse:h-11"
-              disabled={!playbook.ready || !!repoError || account.undecided || !!account.blocked || create.isPending}
-            >
-              {create.isPending && <Spinner data-icon="inline-start" />}
-              Criar sandbox
-            </Button>
           </FieldGroup>
-        </form>
+        </PopoverForm>
       </PopoverContent>
     </Popover>
   )
