@@ -98,6 +98,8 @@ func TestPropostaRecusadaENaoPermitida(t *testing.T) {
 		"script com retorno":  {Name: "a", Setup: "rm x\recho ok"},
 		"caractere invisível": {Name: "a", Context: "rode\u200b isto"},
 		"texto invertido":     {Name: "a\u202eb"},
+		"letra vazia":         {Name: "a", Setup: "rm x\u3164"},
+		"uso privado":         {Name: "a", Description: "a\ue000"},
 		"controle":            {Name: "a", Description: "\x1b[2J"},
 	} {
 		if _, err := e.Blueprints.Propose(ctx, sb.ID, req); !errors.Is(err, cp.ErrInvalidInput) {
@@ -105,7 +107,7 @@ func TestPropostaRecusadaENaoPermitida(t *testing.T) {
 		}
 	}
 
-	p, err := e.Blueprints.Propose(ctx, sb.ID, blueprints.ProposeRequest{Name: "API", Context: "linha 1\n\tlinha 2"})
+	p, err := e.Blueprints.Propose(ctx, sb.ID, blueprints.ProposeRequest{Name: "API", Description: "Pronto ❤\ufe0f", Context: "linha 1\n\tlinha 2"})
 	if err != nil {
 		t.Fatal(err)
 	}

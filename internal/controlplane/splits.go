@@ -326,7 +326,7 @@ func splitText(what, text string, limit, kb int) (string, error) {
 	switch {
 	case utf8.RuneCountInString(text) > limit || len(text) > kb<<10:
 		return "", fmt.Errorf("%w: %s pode ter até %d caracteres; emojis contam mais", ErrInvalidInput, what, limit)
-	case !utf8.ValidString(text) || hasHidden(strings.NewReplacer("\n", " ", "\t", " ").Replace(text)):
+	case !utf8.ValidString(text) || HasHidden(strings.NewReplacer("\n", " ", "\t", " ").Replace(text)):
 		return "", fmt.Errorf("%w: %s tem caracteres que não aparecem para quem lê; tire-os e tente de novo", ErrInvalidInput, what)
 	}
 	return text, nil

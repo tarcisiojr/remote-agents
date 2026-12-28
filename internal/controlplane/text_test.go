@@ -26,7 +26,7 @@ func TestStripHidden(t *testing.T) {
 		{"não-juntor de largura zero", "a\u200cb", "ab"},
 		{"marca de ordem de bytes", "\ufeffab", "ab"},
 		{"inversão de direção", "a\u202eb", "ab"},
-		{"controles", "a\x00\x07\x1b\r\x7fb", "ab"},
+		{"controles", "a\x00\x07\x1b\r\x7fb", "a\nb"},
 		{"várias seguidas", "\u200b\u200c\ufeff", ""},
 		{"quebra de linha e tabulação ficam", "a\n\tb", "a\n\tb"},
 		{"texto comum fica", "Corrigir o login (#42)", "Corrigir o login (#42)"},

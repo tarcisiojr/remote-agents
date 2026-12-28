@@ -168,7 +168,7 @@ func validateBlueprintText(name, desc, context, setup string) error {
 	if utf8.RuneCountInString(setup) > maxBlueprintSetup {
 		return fmt.Errorf("%w: o script de preparação passa de %d caracteres", cp.ErrInvalidInput, maxBlueprintSetup)
 	}
-	if strings.ContainsFunc(name+desc+context+setup, cp.HiddenRune) {
+	if cp.HasHidden(strings.Join([]string{name, desc, context, setup}, "\n")) {
 		return fmt.Errorf("%w: o texto tem caracteres invisíveis ou de controle", cp.ErrInvalidInput)
 	}
 	return nil

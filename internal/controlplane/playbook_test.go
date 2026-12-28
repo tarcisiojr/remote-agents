@@ -92,13 +92,33 @@ func TestPlaybookPreenchido(t *testing.T) {
 		"preencha o campo":       {},
 		"não é uma opção":        {"defeito": "x", "severidade": "média"},
 		"não tem o campo":        {"defeito": "x", "nada": "y"},
-		"caracteres invisíveis":  {"defeito": "x\u200by"},
+		"caracteres invisíveis":  {"defeito": "x\u3164y"},
 		"até 4000 caracteres":    {"defeito": strings.Repeat("x", 4001)},
 		"preencha o campo \"O d": {"defeito": "  "},
 	} {
 		if _, err := p.Render(values, nil); !errors.Is(err, cp.ErrInvalidInput) || !strings.Contains(err.Error(), says) {
 			t.Errorf("%s: %v", says, err)
 		}
+	}
+}
+
+// O playbook salvo por uma regra mais antiga continua servindo, sem o que não se vê.
+func TestPlaybookAntigoContinuaServindo(t *testing.T) {
+	p := cp.Playbook{Name: "a", Text: "Corrija\u3164 {{area}} com {{nivel}}", Fields: []cp.PlaybookField{
+		{Key: "area", Label: "Área\u3164", Type: cp.FieldText, Initial: "loja\u2800"},
+		{Key: "nivel", Label: "Nível", Type: cp.FieldChoice, Options: []string{"alta\ufe01"}, Initial: "alta\ufe01"},
+	}}
+	if _, err := p.Clean(); !errors.Is(err, cp.ErrInvalidInput) {
+		t.Errorf("salvar assim é recusado: %v", err)
+	}
+	for name, values := range map[string]map[string]string{"inicial": nil, "escolhido": {"nivel": "alta\ufe01"}} {
+		if got, err := p.Render(values, nil); err != nil || got != "Corrija loja com alta" || cp.CheckFirstPrompt(got) != nil {
+			t.Errorf("%s: %q %v", name, got, err)
+		}
+	}
+	got, err := cp.TriggerPlaybook{Content: p, Event: map[string]string{"area": cp.FromTitle}}.Instructions()
+	if err != nil || cp.HasHidden(got) {
+		t.Errorf("num gatilho: %+q %v", got, err)
 	}
 }
 

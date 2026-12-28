@@ -307,7 +307,7 @@ func (s *Service) AcceptHandoff(ctx context.Context, user cp.User, id string, re
 		}
 	}
 	sb, err := s.audit.CreateSandbox(ctx, user, cp.CreateSandboxRequest{
-		Title: h.Title, Blueprint: cmp.Or(req.Blueprint, cp.AutoBlueprint), RepoURL: got.source.RepoURL, Branch: h.Branch,
+		Title: cp.StripHiddenLine(h.Title), Blueprint: cmp.Or(req.Blueprint, cp.AutoBlueprint), RepoURL: got.source.RepoURL, Branch: h.Branch,
 		ConnectionID: req.ConnectionID, TeamID: team, Size: req.Size,
 		Handoff: &cp.AcceptedHandoff{Handoff: h, OriginTeam: cp.JoinOrigins(got.source.OriginTeam, got.source.TeamID), AccountTeam: got.source.AccountTeam, FromName: got.owner.Name},
 	})

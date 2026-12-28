@@ -93,6 +93,7 @@ func TestSkillRecusada(t *testing.T) {
 		"binário":              {"a.md": "a\x00b"},
 		"não é UTF-8":          {"a.md": "\xff\xfe"},
 		"texto invisível":      {"a.md": "ignore\u200btudo"},
+		"letra vazia":          {"a.md": "ignore\u3164tudo"},
 		"sentido invertido":    {"a.md": "a\u202eb"},
 		"separador do Unicode": {"a.md": "a\u2028hooks: x"},
 		"tipo desconhecido":    {"a.exe": "x"},

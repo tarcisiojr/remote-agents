@@ -61,7 +61,7 @@ const maxTriggerInstructions = 3000
 
 func cleanInstructions(text string) (string, error) {
 	text = strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n"))
-	if utf8.RuneCountInString(text) > maxTriggerInstructions || strings.ContainsFunc(text, cp.HiddenRune) {
+	if utf8.RuneCountInString(text) > maxTriggerInstructions || cp.HasHidden(text) {
 		return "", fmt.Errorf("%w: as instruções devem ter até %d caracteres, sem caracteres invisíveis", cp.ErrInvalidInput, maxTriggerInstructions)
 	}
 	return text, nil
@@ -315,8 +315,10 @@ func (a *Service) UpdateTrigger(ctx context.Context, user cp.User, id string, p 
 		}
 	}
 	if p.Instructions != nil {
-		if t.Instructions, err = cleanInstructions(*p.Instructions); err != nil {
-			return cp.Trigger{}, err
+		if *p.Instructions != t.Instructions { // as que não mudam foram aceitas antes
+			if t.Instructions, err = cleanInstructions(*p.Instructions); err != nil {
+				return cp.Trigger{}, err
+			}
 		}
 		if p.Playbook != nil {
 			return cp.Trigger{}, errPlaybookOrText

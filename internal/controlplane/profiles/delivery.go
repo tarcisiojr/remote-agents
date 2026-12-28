@@ -207,16 +207,7 @@ func withoutMCP(layers []cp.ProfileLayer) []cp.ProfileLayer {
 }
 
 // cleanError deixa numa linha o que a sandbox escreveu.
-func cleanError(text string) string {
-	out := []rune{}
-	for _, r := range text {
-		if hidden(r) || r == '\n' || r == '\t' {
-			r = ' '
-		}
-		out = append(out, r)
-	}
-	return string(out)
-}
+func cleanError(text string) string { return cp.StripHiddenLine(text) }
 
 // describe resume o que está em vigor, sem os nomes: os das skills pessoais são
 // só da pessoa.

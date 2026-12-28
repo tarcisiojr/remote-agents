@@ -587,7 +587,7 @@ func cleanScopes(scopes []string) ([]string, error) {
 // servidor", com um número se já houver uma assim.
 func (s *Service) name(ctx context.Context, c cp.Connection, name string) (string, error) {
 	name = strings.Join(strings.Fields(name), " ")
-	if utf8.RuneCountInString(name) > maxName || strings.ContainsFunc(name, cp.HiddenRune) {
+	if utf8.RuneCountInString(name) > maxName || cp.HasHidden(name) {
 		return "", fmt.Errorf("%w: o nome da conta aceita até %d caracteres", cp.ErrInvalidInput, maxName)
 	}
 	list, whose := s.store.ListConnections, "você já tem"

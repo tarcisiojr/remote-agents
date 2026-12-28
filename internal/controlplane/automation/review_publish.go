@@ -113,7 +113,7 @@ func checkResult(j reviewJob, result cp.ReviewResult) (cp.ReviewResult, error) {
 
 func reviewText(text string, limit int, field string) (string, error) {
 	text = strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n"))
-	if text == "" || utf8.RuneCountInString(text) > limit || strings.ContainsFunc(text, cp.HiddenRune) {
+	if text == "" || utf8.RuneCountInString(text) > limit || cp.HasHidden(text) {
 		return "", fmt.Errorf("%w: %s deve ter de 1 a %d caracteres, sem caracteres invisíveis", cp.ErrInvalidInput, field, limit)
 	}
 	return text, nil

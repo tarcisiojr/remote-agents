@@ -94,7 +94,7 @@ func (w Webhook) Wants(f Fact) bool {
 // Check confere e arruma o que a pessoa escreveu, e preenche Host.
 func (w *Webhook) Check() error {
 	w.Name = strings.Join(strings.Fields(w.Name), " ")
-	if w.Name == "" || utf8.RuneCountInString(w.Name) > maxWebhookName || strings.ContainsFunc(w.Name, HiddenRune) {
+	if w.Name == "" || utf8.RuneCountInString(w.Name) > maxWebhookName || HasHidden(w.Name) {
 		return fmt.Errorf("%w: dê um nome ao webhook, com até %d caracteres", ErrInvalidInput, maxWebhookName)
 	}
 	if w.Scope != WebhookOrganization && slices.Contains(w.Events, EventAuditRecorded) {
@@ -105,7 +105,7 @@ func (w *Webhook) Check() error {
 	}
 	w.URL = strings.TrimSpace(w.URL)
 	u, err := url.Parse(w.URL)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || len(w.URL) > maxWebhookURL || strings.ContainsFunc(w.URL, HiddenRune) {
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || len(w.URL) > maxWebhookURL || HasHidden(w.URL) {
 		return fmt.Errorf("%w: use um endereço https completo, sem usuário, senha nem #", ErrInvalidInput)
 	}
 	w.Host = strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))

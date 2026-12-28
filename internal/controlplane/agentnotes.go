@@ -83,7 +83,7 @@ func (s *Service) AgentAsk(ctx context.Context, sandboxID string, q Question) (Q
 
 // checkNote confere um texto do agente que a pessoa vai ler.
 func checkNote(text string, limit int, what string) error {
-	if text == "" || utf8.RuneCountInString(text) > limit || strings.ContainsFunc(text, HiddenRune) {
+	if text == "" || utf8.RuneCountInString(text) > limit || HasHidden(text) {
 		return fmt.Errorf("%w: %s deve ter de 1 a %d caracteres visíveis", ErrInvalidInput, what, limit)
 	}
 	return nil

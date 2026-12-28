@@ -62,7 +62,7 @@ func Repriced(old, next *Price) bool {
 
 func (p Price) check() error {
 	switch {
-	case p.Currency == "" || utf8.RuneCountInString(p.Currency) > maxCurrency || strings.ContainsFunc(p.Currency, func(r rune) bool { return r < ' ' || HiddenRune(r) }):
+	case p.Currency == "" || utf8.RuneCountInString(p.Currency) > maxCurrency || strings.ContainsAny(p.Currency, "\n\t") || HasHidden(p.Currency):
 		return fmt.Errorf("%w: dê à moeda um nome de até %d caracteres", ErrInvalidInput, maxCurrency)
 	case p.CPUHour < 0 || p.CPUHour > maxMoney || p.GBHour < 0 || p.GBHour > maxMoney:
 		return fmt.Errorf("%w: cada preço vai de zero a um bilhão", ErrInvalidInput)

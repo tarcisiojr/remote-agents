@@ -83,10 +83,18 @@ func New(store Store, audit Sandboxes, secrets ...Secrets) *Service {
 
 func cleanName(name string) (string, error) {
 	name = strings.Join(strings.Fields(name), " ")
-	if name == "" || utf8.RuneCountInString(name) > maxName || strings.ContainsFunc(name, cp.HiddenRune) {
+	if name == "" || utf8.RuneCountInString(name) > maxName || cp.HasHidden(name) {
 		return "", fmt.Errorf("%w: dê um nome de até %d caracteres", cp.ErrInvalidInput, maxName)
 	}
 	return name, nil
+}
+
+// keptName confere o nome que muda. O que já estava salvo não impede mudar as regras.
+func keptName(old, name string) (string, error) {
+	if old != "" && name == old {
+		return old, nil
+	}
+	return cleanName(name)
 }
 
 // describe diz, para a auditoria, o que mudou: de quanto para quanto, e o que
@@ -297,7 +305,7 @@ func (s *Service) SetOrganization(ctx context.Context, user cp.User, name string
 		return cp.Organization{}, err
 	}
 	old := o
-	if o.Name, err = cleanName(name); err != nil {
+	if o.Name, err = keptName(old.Name, name); err != nil {
 		return cp.Organization{}, err
 	}
 	if policy.Limits != nil {
@@ -378,7 +386,7 @@ func (s *Service) Update(ctx context.Context, user cp.User, id, name string, pol
 		return cp.Team{}, err
 	}
 	old := t
-	if t.Name, err = cleanName(name); err != nil {
+	if t.Name, err = keptName(old.Name, name); err != nil {
 		return cp.Team{}, err
 	}
 	if policy.TeamAccounts != nil || policy.TeamAccountsAnyRepo != nil {

@@ -266,3 +266,19 @@ func TestBranchInvisivelJaGravadoNaoPrendeAsRegras(t *testing.T) {
 		t.Errorf("corrigir o nome: %v", err)
 	}
 }
+
+// O nome aceito por uma regra mais antiga não impede mudar as regras do time.
+func TestNomeAntigoNaoPrendeAsRegras(t *testing.T) {
+	e := cptest.Setup(t, nil, nil)
+	s := teams.New(e.Store, e.Svc, cptest.NoAccounts{})
+	const old = "Web\u3164"
+	if _, err := s.Create(ctx, e.Admin, old); !errors.Is(err, cp.ErrInvalidInput) {
+		t.Errorf("um nome novo é recusado: %v", err)
+	}
+	if err := e.Store.CreateTeam(ctx, cp.Team{ID: "team-antigo", Name: old, Policy: cp.Unrestricted}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Update(ctx, e.Admin, "team-antigo", old, teams.PolicyChange{NoWebhooks: new(true)}, ""); err != nil {
+		t.Errorf("mudar uma regra: %v", err)
+	}
+}

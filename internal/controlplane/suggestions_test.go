@@ -87,7 +87,7 @@ func TestTextoDaSugestao(t *testing.T) {
 func TestNomeDeQuemSugere(t *testing.T) {
 	for name, want := range map[string]string{
 		"Bia": "Bia", "": "colega", " \n ": "colega", "\u200b\u202e": "colega",
-		"Bia\r\n/clear": "Bia /clear", "B\x1b[31mia": "B[31mia", "Bia\u202e": "Bia", "B\u3164ia": "Bia", "a\xffb": "ab",
+		"Bia\r\n/clear": "Bia /clear", "B\x1b[31mia": "B[31mia", "Bia\u202e": "Bia", "B\u3164ia": "Bia", "a\xffb": "a�b",
 		strings.Repeat("é", 80): strings.Repeat("é", 60), strings.Repeat("a", 59) + " bc": strings.Repeat("a", 59),
 	} {
 		if line, _, err := SuggestionLine(name, "x"); err != nil || line != "Sugestão de "+want+": x" {

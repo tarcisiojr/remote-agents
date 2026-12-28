@@ -330,12 +330,7 @@ func sorted(v values) []string {
 // shorten contém um nome vindo do arquivo numa mensagem.
 func shorten(name string) string {
 	const most = 60
-	name = strings.ToValidUTF8(strings.Map(func(r rune) rune {
-		if cp.HiddenRune(r) || r < ' ' {
-			return '?'
-		}
-		return r
-	}, name), "?")
+	name = cp.ShowHidden(strings.NewReplacer("\n", "?", "\t", "?").Replace(name))
 	if runes := []rune(name); len(runes) > most {
 		return string(runes[:most]) + "…"
 	}

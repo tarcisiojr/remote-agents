@@ -250,3 +250,31 @@ func TestPromptDaExecucao(t *testing.T) {
 		t.Fatalf("com repositório: %s", got)
 	}
 }
+
+// O nome aceito por uma regra mais antiga não prende o agendamento: ele roda, e a pessoa o pausa.
+func TestAgendamentoComNomeAntigoContinua(t *testing.T) {
+	ctx := context.Background()
+	a := cptest.SetupAuto(t, cptest.Accounts{Username: "ana"})
+	req := cptest.ScheduleRequest()
+	req.Name = "Rotina\u3164 diária"
+	if _, err := a.Auto.CreateSchedule(ctx, a.Ana, req); !errors.Is(err, cp.ErrInvalidInput) {
+		t.Fatalf("um nome novo é recusado: %v", err)
+	}
+	s := cptest.NewSchedule(t, a)
+	s.ID, s.Name = "tr-antigo", req.Name
+	if err := a.Store.CreateTrigger(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Auto.RunSchedule(ctx, a.Ana, s.ID); err != nil {
+		t.Errorf("rodar: %v", err)
+	}
+	a.Auto.Wait()
+	req.Paused = true
+	if got, err := a.Auto.UpdateSchedule(ctx, a.Ana, s.ID, req); err != nil || got.NextRunAt != nil {
+		t.Errorf("pausar: %+v %v", got, err)
+	}
+	req.Name = "Outra\u3164"
+	if _, err := a.Auto.UpdateSchedule(ctx, a.Ana, s.ID, req); !errors.Is(err, cp.ErrInvalidInput) {
+		t.Errorf("trocar por outro assim: %v", err)
+	}
+}

@@ -84,7 +84,8 @@ func (r ScheduleRequest) lends(t cp.Trigger) bool {
 // fill confere o pedido de user e o passa para t, que age em nome de owner.
 func (a *Service) fill(ctx context.Context, user, owner cp.User, t *cp.Trigger, req ScheduleRequest) error {
 	name := strings.TrimSpace(req.Name)
-	if name == "" || utf8.RuneCountInString(name) > maxTriggerName || strings.ContainsFunc(name, cp.HiddenRune) {
+	// O nome que não muda foi aceito antes, e não impede pausar.
+	if (t.ID == "" || name != t.Name) && (name == "" || utf8.RuneCountInString(name) > maxTriggerName || cp.HasHidden(name)) {
 		return fmt.Errorf("%w: dê um nome de até %d caracteres", cp.ErrInvalidInput, maxTriggerName)
 	}
 	if t.ID != "" && req.TeamID != t.TeamID {

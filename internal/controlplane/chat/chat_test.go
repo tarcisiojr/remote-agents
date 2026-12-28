@@ -1244,6 +1244,11 @@ func TestSegredoPartidoPorUmCaractereInvisivel(t *testing.T) {
 	if strings.Contains(got, token[:12]) || !strings.Contains(got, "agora") {
 		t.Errorf("%q", got)
 	}
+	for _, broken := range []string{"\xff", "\ufffd"} {
+		if got, _ := outgoing("use "+token[:12]+broken+token[12:]+" agora", maxQuote); strings.Contains(got, token[:12]) || strings.Contains(got, token[12:]) {
+			t.Errorf("partido por %q: %q", broken, got)
+		}
+	}
 	if got, _ := outgoing("pronto ❤\ufe0f\u3164\u2028a\u00a0b\tc", maxQuote); got != "pronto ❤\ufe0f\na b c" {
 		t.Errorf("a cor do emoji fica, e o resto sai: %+q", got)
 	}

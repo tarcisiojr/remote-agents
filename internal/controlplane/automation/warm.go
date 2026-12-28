@@ -124,7 +124,7 @@ func (a *Service) keepPool(ctx context.Context, t cp.Trigger, pool []cp.Sandbox)
 	}
 	for range t.Warm - kept {
 		_, err := a.svc.CreateSandbox(ctx, owner, cp.CreateSandboxRequest{
-			Title: "Reserva de " + triggerName(t), Auto: true, Agent: t.Agent, Blueprint: t.Blueprint, RepoURL: t.RepoURL, ConnectionID: conn.ID, TeamID: t.TeamID, Pool: t.ID, OwnVariables: t.OwnVariables,
+			Title: cp.StripHiddenLine("Reserva de " + triggerName(t)), Auto: true, Agent: t.Agent, Blueprint: t.Blueprint, RepoURL: t.RepoURL, ConnectionID: conn.ID, TeamID: t.TeamID, Pool: t.ID, OwnVariables: t.OwnVariables,
 		})
 		if noRunningRoom(err) {
 			break // a reserva espera sobrar uma vaga, ou o time ter verba

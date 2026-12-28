@@ -77,7 +77,7 @@ func playbookError(format string, args ...any) error {
 
 // line confere um texto de uma linha, que aparece como rótulo na tela e no pedido.
 func line(what, text string, limit int) error {
-	if utf8.RuneCountInString(text) > limit || !utf8.ValidString(text) || strings.ContainsAny(text, "\n\t") || strings.ContainsFunc(text, HiddenRune) {
+	if utf8.RuneCountInString(text) > limit || !utf8.ValidString(text) || strings.ContainsAny(text, "\n\t") || HasHidden(text) {
 		return playbookError("%s vai até %d caracteres, numa linha e sem caracteres invisíveis", what, limit)
 	}
 	return nil
@@ -182,7 +182,7 @@ func (f PlaybookField) accepts(value string) error {
 		return nil
 	case f.Type == FieldChoice && !slices.Contains(f.Options, value):
 		return playbookError("%q não é uma opção do campo %q", value, f.Label)
-	case !utf8.ValidString(value) || strings.ContainsFunc(value, HiddenRune):
+	case !utf8.ValidString(value) || HasHidden(value):
 		return playbookError("o campo %q tem caracteres invisíveis", f.Label)
 	case utf8.RuneCountInString(value) > maxPlaybookValue:
 		return playbookError("o campo %q vai até %d caracteres", f.Label, maxPlaybookValue)
@@ -204,11 +204,18 @@ func (p Playbook) Render(values, replaced map[string]string) (string, error) {
 		if value = plainText(value); !given {
 			value = f.Initial
 		}
+		// O que veio do playbook foi conferido ao salvar, talvez por uma regra mais antiga.
+		own := value == f.Initial || slices.Contains(f.Options, value)
+		if own {
+			value = StripHidden(value)
+		}
 		if value == "" && f.Required {
 			return "", playbookError("preencha o campo %q", f.Label)
 		}
-		if err := f.accepts(value); err != nil {
-			return "", err
+		if !own {
+			if err := f.accepts(value); err != nil {
+				return "", err
+			}
 		}
 		final[f.Key] = value
 	}
@@ -217,7 +224,7 @@ func (p Playbook) Render(values, replaced map[string]string) (string, error) {
 			return "", playbookError("o playbook não tem o campo %q", key)
 		}
 	}
-	return strings.TrimSpace(placeholder.ReplaceAllStringFunc(p.Text, func(m string) string {
+	return strings.TrimSpace(placeholder.ReplaceAllStringFunc(StripHidden(p.Text), func(m string) string {
 		return final[placeholder.FindStringSubmatch(m)[1]]
 	})), nil
 }
@@ -297,7 +304,7 @@ func (t TriggerPlaybook) Instructions() (string, error) {
 		if t.Values[key] != "" {
 			return "", playbookError("o campo %q tem um valor ou vem do evento, e não os dois", t.Content.Fields[i].Label)
 		}
-		pointers[key] = fmt.Sprintf(`[campo "%s": o %s do evento, em dados_de_terceiros nesta mensagem]`, t.Content.Fields[i].Label, EventPart(t.Event[key]))
+		pointers[key] = fmt.Sprintf(`[campo "%s": o %s do evento, em dados_de_terceiros nesta mensagem]`, StripHiddenLine(t.Content.Fields[i].Label), EventPart(t.Event[key]))
 	}
 	return t.Content.Render(t.Values, pointers)
 }
@@ -307,7 +314,7 @@ func CheckFirstPrompt(text string) error {
 	switch {
 	case utf8.RuneCountInString(text) > MaxFirstPrompt || len(text) > maxFirstPromptBytes:
 		return playbookError("o pedido pode ter até %d caracteres; acentos e emojis contam mais", MaxFirstPrompt)
-	case !utf8.ValidString(text) || strings.ContainsFunc(text, HiddenRune):
+	case !utf8.ValidString(text) || HasHidden(text):
 		return playbookError("o pedido tem caracteres que não aparecem para quem lê; tire-os e tente de novo")
 	case text != "" && strings.ContainsRune("-/!", rune(text[0])):
 		// Seriam uma opção da linha de comando ou um comando do agente.

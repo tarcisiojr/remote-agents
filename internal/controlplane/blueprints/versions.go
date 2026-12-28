@@ -234,7 +234,7 @@ func (s *Service) checkVersion(ctx context.Context, user cp.User, req UpdateRequ
 	if err != nil {
 		return invalid("%v", err)
 	}
-	if strings.ContainsFunc(req.Devcontainer+req.Dockerfile, cp.HiddenRune) {
+	if cp.HasHidden(req.Devcontainer + "\n" + req.Dockerfile) {
 		return invalid("os arquivos têm caracteres invisíveis ou de controle")
 	}
 	if err := validateBlueprintText(f.Name, f.Description, f.Instructions, f.Setup); err != nil {
@@ -722,12 +722,7 @@ var ansiPattern = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
 // as credenciais de formato conhecido.
 func cleanLog(data []byte) string {
 	text := ansiPattern.ReplaceAllString(strings.ToValidUTF8(string(data), ""), "")
-	return logging.Redact(strings.Map(func(r rune) rune {
-		if cp.HiddenRune(r) || r == utf8.RuneError {
-			return -1
-		}
-		return r
-	}, text))
+	return logging.Redact(cp.StripHidden(strings.ReplaceAll(text, "\uFFFD", "")))
 }
 
 // Restore descarta as edições e volta ao blueprint original.

@@ -42,6 +42,9 @@ func (c PlaybookChoice) same(t cp.Trigger) bool {
 // playbook ou a versão é só do dono: o texto passa a rodar com a conta dele. Sem trocar,
 // vale o conteúdo guardado, mesmo que o original tenha mudado ou sido apagado.
 func (a *Service) choosePlaybook(ctx context.Context, user cp.User, t *cp.Trigger, c PlaybookChoice, teamID string) error {
+	if c.same(*t) { // foi aceito antes
+		return nil
+	}
 	next := cp.TriggerPlaybook{ID: c.ID, Version: c.Version, Values: maps.Clone(c.Values), Event: maps.Clone(c.Event)}
 	if next.Values == nil {
 		next.Values = map[string]string{}

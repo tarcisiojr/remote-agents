@@ -28,7 +28,7 @@ const (
 var fromLine = regexp.MustCompile(`(?im)^\s*FROM\s`)
 
 func checkInstall(install string) error {
-	if strings.ContainsFunc(install, HiddenRune) {
+	if HasHidden(install) {
 		return fmt.Errorf("%w: a instalação tem caracteres invisíveis ou de controle", ErrInvalidInput)
 	}
 	if fromLine.MatchString(install) {
@@ -348,12 +348,7 @@ func (l *logTail) String() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	text := ansiCodes.ReplaceAllString(strings.ToValidUTF8(string(l.data), ""), "")
-	return strings.TrimSpace(strings.Map(func(r rune) rune {
-		if HiddenRune(r) || r == '\uFFFD' {
-			return -1
-		}
-		return r
-	}, text))
+	return strings.TrimSpace(StripHidden(strings.ReplaceAll(text, "\uFFFD", "")))
 }
 
 // ParseAgentImages lê a imagem de cada agente da plataforma no formato

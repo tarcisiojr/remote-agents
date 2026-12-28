@@ -58,7 +58,7 @@ func (r *SaveRequest) validate() error {
 		}
 	}
 	all := r.Title + "\n" + r.Summary + "\n" + r.Content
-	if strings.ContainsFunc(all, cp.HiddenRune) {
+	if cp.HasHidden(all) {
 		return fmt.Errorf("%w: o texto tem caracteres invisíveis ou de controle", cp.ErrInvalidInput)
 	}
 	if cp.LooksLikeSecret(all) {

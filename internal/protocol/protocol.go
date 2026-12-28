@@ -459,7 +459,7 @@ func VisibleName(name string) string {
 // cada programa mostra de um jeito.
 func Invisible(r rune) bool {
 	switch r {
-	case '\u034f', '\u115f', '\u1160', '\u17b4', '\u17b5', '\u2028', '\u2029', '\u2800', '\u3164', '\uffa0', '\U00016fe4', '\U0001d159', utf8.RuneError:
+	case '\u034f', '\u115f', '\u1160', '\u17b4', '\u17b5', '\u2028', '\u2029', '\u2800', '\u3164', '\uffa0', '\U00016fe4', '\U0001d159':
 		return true
 	}
 	return unicode.In(r, unicode.Variation_Selector, unicode.Co, unicode.Cn)

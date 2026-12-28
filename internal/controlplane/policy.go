@@ -38,7 +38,7 @@ func checkSizes(sizes []Size) error {
 	for _, size := range sizes {
 		key := strings.ToLower(size.Name)
 		switch {
-		case size.Name == "" || size.Name != strings.TrimSpace(size.Name) || utf8.RuneCountInString(size.Name) > maxSizeName || strings.ContainsFunc(size.Name, HiddenRune):
+		case size.Name == "" || size.Name != strings.TrimSpace(size.Name) || utf8.RuneCountInString(size.Name) > maxSizeName || HasHidden(size.Name):
 			return fmt.Errorf("%w: dê a cada tamanho um nome de até %d caracteres", ErrInvalidInput, maxSizeName)
 		case seen[key]:
 			return fmt.Errorf("%w: o tamanho %q aparece duas vezes", ErrInvalidInput, size.Name)

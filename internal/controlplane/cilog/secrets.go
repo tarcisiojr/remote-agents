@@ -70,7 +70,19 @@ var (
 
 // HideSecrets troca por *** o que parece credencial. Um texto em base64 é aberto uma vez só,
 // e sai inteiro se tiver uma: o custo cresce com o tamanho do log, que já vem cortado.
+//
+// O � de um byte ilegível não protege a credencial que ele parte: se sem ele aparece uma, o
+// texto sai sem ele.
 func HideSecrets(text string) string {
+	if whole := strings.ReplaceAll(text, "\uFFFD", ""); whole != text {
+		if hidden := hideJoined(whole); hidden != whole {
+			return hidden
+		}
+	}
+	return hideJoined(text)
+}
+
+func hideJoined(text string) string {
 	text = encoded.ReplaceAllStringFunc(text, func(s string) string {
 		if inside, ok := decode(s); ok && hidePlain(inside) != inside {
 			return "***"

@@ -204,6 +204,7 @@ func TestEdicoesInvalidas(t *testing.T) {
 		"sem nome":       {Devcontainer: "{}"},
 		"grande":         {Devcontainer: strings.Repeat(" ", 25<<10)},
 		"invisível":      {Devcontainer: "{\"name\": \"a\"} // \u202e"},
+		"letra vazia":    {Devcontainer: `{"name": "a"}`, Dockerfile: "FROM a\nRUN x\u3164"},
 		"escapado":       {Devcontainer: `{"name": "a\u202e"}`},
 		"memória":        {Devcontainer: `{"name": "a", "hostRequirements": {"memory": "900gb"}}`},
 		"disco demais":   {Devcontainer: `{"name": "a", "hostRequirements": {"storage": "101gb"}}`},

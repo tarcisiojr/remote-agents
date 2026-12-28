@@ -13,7 +13,7 @@ const MaxSandboxTitle = 80
 // cleanTitle confere um título escrito por uma pessoa ou pelo agente.
 func cleanTitle(title string) (string, error) {
 	title = strings.Join(strings.Fields(title), " ")
-	if utf8.RuneCountInString(title) > MaxSandboxTitle || strings.ContainsFunc(title, HiddenRune) {
+	if utf8.RuneCountInString(title) > MaxSandboxTitle || HasHidden(title) {
 		return "", fmt.Errorf("%w: o título aceita até %d caracteres", ErrInvalidInput, MaxSandboxTitle)
 	}
 	return title, nil

@@ -503,6 +503,16 @@ func TestEditarWebhook(t *testing.T) {
 	e.must(err)
 	got, err = update(UpdateRequest{State: &active})
 	e.check("o destino que saiu da lista não impede de editar", err == nil && got.Blocked == BlockHost)
+	old, err := e.db.GetWebhook(ctx, w.ID)
+	e.must(err)
+	hidden := "CI\u3164"
+	_, err = update(UpdateRequest{Name: &hidden})
+	e.check("nome com algo que não se vê", errors.Is(err, cp.ErrInvalidInput))
+	old.Name = hidden
+	_, err = e.db.UpdateWebhook(ctx, old, cp.AuditEntry{})
+	e.must(err)
+	got, err = update(UpdateRequest{State: &paused})
+	e.check("o nome salvo antes não impede pausar", err == nil && got.State == cp.WebhookPaused)
 	for _, method := range []string{"GetWebhook", "WebhookPolicy", "UpdateWebhook"} {
 		e.db.Fail(method)
 		_, err := update(UpdateRequest{Name: &name})

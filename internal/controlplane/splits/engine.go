@@ -475,7 +475,7 @@ func (s *Service) birth(ctx context.Context, owner cp.User, sp cp.Split, p cp.Sp
 		return out
 	}
 	_, err := s.svc.CreateSandbox(ctx, owner, cp.CreateSandboxRequest{
-		Title: p.Title, Auto: true, Agent: sp.Agent, Blueprint: checked.Blueprint, RepoURL: sp.RepoURL, Branch: sp.Base, ConnectionID: checked.ConnectionID,
+		Title: cp.StripHiddenLine(p.Title), Auto: true, Agent: sp.Agent, Blueprint: checked.Blueprint, RepoURL: sp.RepoURL, Branch: sp.Base, ConnectionID: checked.ConnectionID,
 		TeamID: sp.TeamID, Size: sp.Size, OwnVariables: sp.Variables,
 		Part: &cp.PartBirth{Task: p.Ref(sp.ID).Task(), Ceiling: sp.Ceiling, Place: place},
 	})

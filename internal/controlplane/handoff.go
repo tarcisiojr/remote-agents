@@ -101,7 +101,7 @@ func (s *Service) CheckHandoffSummary(ctx context.Context, ownerID, text string)
 		return "", fmt.Errorf("%w: escreva o resumo", ErrInvalidInput)
 	case utf8.RuneCountInString(text) > MaxHandoffSummary || len(text) > maxSummaryBytes:
 		return "", fmt.Errorf("%w: o resumo pode ter até %d caracteres; emojis contam mais", ErrInvalidInput, MaxHandoffSummary)
-	case !utf8.ValidString(text) || hasHidden(text):
+	case !utf8.ValidString(text) || HasHidden(text):
 		return "", fmt.Errorf("%w: o resumo tem caracteres que não aparecem para quem lê, como os que juntam emojis; tire-os e tente de novo", ErrInvalidInput)
 	}
 	if err := s.checkNoSecret(ctx, ownerID, "o resumo", text); err != nil {

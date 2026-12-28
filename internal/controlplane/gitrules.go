@@ -98,9 +98,9 @@ func (g GitRules) Check() error {
 func validPattern(name string) bool {
 	return len(name) <= maxBranchPattern && strings.Trim(name, "*") != "" && !strings.HasPrefix(name, "refs/") && !strings.HasPrefix(name, "/") &&
 		!strings.HasSuffix(name, "/") && !strings.Contains(name, "//") && !strings.Contains(name, "..") &&
-		!strings.ContainsFunc(name, func(r rune) bool {
-			return r <= ' ' || r == utf8.RuneError || HiddenRune(r) || strings.ContainsRune(`~^:?[\`, r)
-		})
+		!HasHidden(name) && !strings.ContainsFunc(name, func(r rune) bool { // nem a cor do emoji, que muda o nome sem se notar
+		return r <= ' ' || r == utf8.RuneError || r == colored || strings.ContainsRune(`~^:?[\`, r)
+	})
 }
 
 // GitPolicy é o que vale para publicar código, com a origem de cada valor.

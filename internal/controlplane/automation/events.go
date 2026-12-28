@@ -31,7 +31,7 @@ func checkTool(source, name, instructions string) error {
 	if !(cp.Trigger{Provider: source}).IsTool() {
 		return fmt.Errorf("%w: origem desconhecida", cp.ErrInvalidInput)
 	}
-	if name == "" || utf8.RuneCountInString(name) > maxTriggerName || strings.ContainsFunc(name, cp.HiddenRune) {
+	if name == "" || utf8.RuneCountInString(name) > maxTriggerName || cp.HasHidden(name) {
 		return fmt.Errorf("%w: dê um nome de até %d caracteres", cp.ErrInvalidInput, maxTriggerName)
 	}
 	if source == toolhook.Custom && strings.TrimSpace(instructions) == "" {

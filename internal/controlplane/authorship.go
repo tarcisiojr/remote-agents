@@ -57,7 +57,7 @@ func (a Authorship) Check() error {
 	}
 	l := *a.Label
 	// A vírgula separa labels na API do GitLab.
-	if l != strings.TrimSpace(l) || utf8.RuneCountInString(l) > maxLabel || strings.ContainsRune(l, ',') || strings.ContainsFunc(l, func(r rune) bool { return r < ' ' || HiddenRune(r) }) {
+	if l != strings.TrimSpace(l) || utf8.RuneCountInString(l) > maxLabel || strings.ContainsRune(l, ',') || strings.ContainsAny(l, "\n\t") || HasHidden(l) {
 		return fmt.Errorf("%w: a label tem até %d caracteres, sem vírgula nem espaço nas pontas", ErrInvalidInput, maxLabel)
 	}
 	return nil

@@ -366,7 +366,7 @@ func (a *Service) runReview(ctx context.Context, j reviewJob) {
 	var sb cp.Sandbox
 	if err == nil {
 		sb, err = a.svc.StartReviewer(ctx, j.owner, cp.ReviewerRequest{
-			ReviewID: j.ID, Title: "Revisão de " + triggerName(j.trigger), Blueprint: j.trigger.Blueprint, Agent: j.trigger.Agent,
+			ReviewID: j.ID, Title: cp.StripHiddenLine("Revisão de " + triggerName(j.trigger)), Blueprint: j.trigger.Blueprint, Agent: j.trigger.Agent,
 			RepoURL: j.trigger.RepoURL, ConnectionID: conn.ID, TeamID: j.trigger.TeamID, Branch: j.Change.TargetBranch, Fork: j.Change.Fork,
 		})
 	}

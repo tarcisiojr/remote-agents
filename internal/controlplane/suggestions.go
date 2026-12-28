@@ -110,11 +110,11 @@ const (
 )
 
 // VisibleLine é o texto numa linha só, com cada espaço em branco valendo um espaço.
-// false se ele tem algo que quem lê não veria.
+// false se ele tem algo que quem lê não veria, ou um � no lugar do que se escreveu.
 func VisibleLine(text string) (string, bool) {
 	blank := func(r rune) bool { return r == '\n' || r == '\r' || r == '\t' || unicode.Is(unicode.Zs, r) }
 	line := strings.Join(strings.FieldsFunc(text, blank), " ")
-	return line, utf8.ValidString(text) && !hasHidden(line)
+	return line, !strings.ContainsRune(line, utf8.RuneError) && !HasHidden(line)
 }
 
 // visibleName é o nome de uma pessoa sem nada que não se veja, para um texto que vai

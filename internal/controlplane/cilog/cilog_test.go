@@ -24,7 +24,7 @@ func TestLimpaOLog(t *testing.T) {
 		"seção do GitLab":        {"section_start:1700000000:step_script[collapsed=true]\r\x1b[0Kerro", "erro", false},
 		"primeira linha cortada": {"resto-de-um-segredo\nerro", "erro", true},
 		"uma linha só cortada":   {"resto", "", true},
-		"UTF-8 quebrado":         {"a\xffb", "ab", false},
+		"UTF-8 quebrado":         {"a\xffb\ufffdc", "a�b�c", false},
 	} {
 		if got := Clean([]byte(c.raw), 1000, c.cut); got != c.want {
 			t.Errorf("%s: %q, esperado %q", name, got, c.want)
@@ -60,6 +60,22 @@ func TestEscondeCredenciais(t *testing.T) {
 	const harmless = "a_test.go:12: esperava 3, veio 4\nFAIL acme/api 0.01s"
 	if got := Clean([]byte(harmless), 1000, false); got != harmless {
 		t.Errorf("mudou um log comum: %q", got)
+	}
+}
+
+// O � de um byte ilegível não protege a credencial que ele parte, e o resto do log o mostra.
+func TestCredencialPartidaPorByteIlegivel(t *testing.T) {
+	for name, raw := range map[string]string{
+		"token": "glpat-abcde\xfffghijklmnop", "substituto": "glpat-abcde\ufffdfghijklmnop", "valor": "DB_PASSWORD=S3gr\xff3d0Muit0Secret0",
+		"os dois": "DB_PASSWORD=S3gr3d0\xffMuit0 glpat-abcde\xfffghijklmnop",
+	} {
+		got := Clean([]byte("a\n"+raw), 1000, false)
+		if !strings.Contains(got, "***") || strings.Contains(got, "fghij") || strings.Contains(got, "Muit0") {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	if got := HideSecrets("a\ufffdb glpat-abcdefghijklmnop"); strings.Contains(got, "abcdef") {
+		t.Errorf("com um � longe dela: %q", got)
 	}
 }
 

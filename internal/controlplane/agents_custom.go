@@ -172,7 +172,7 @@ func checkAgentArgs(args []string) error {
 		return fmt.Errorf("%w: o executável é só o nome, como opencode (letras, números, . _ + -)", ErrInvalidInput)
 	}
 	for _, arg := range args[1:] {
-		if arg == "" || utf8.RuneCountInString(arg) > maxAgentArg || strings.ContainsFunc(arg, HiddenRune) {
+		if arg == "" || utf8.RuneCountInString(arg) > maxAgentArg || HasHidden(arg) {
 			return fmt.Errorf("%w: cada opção tem de 1 a %d caracteres visíveis", ErrInvalidInput, maxAgentArg)
 		}
 	}

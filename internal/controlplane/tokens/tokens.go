@@ -78,7 +78,7 @@ type CreateRequest struct {
 
 func (r *CreateRequest) check(p cp.APITokenPolicy) error {
 	r.Name = strings.Join(strings.Fields(r.Name), " ")
-	if r.Name == "" || utf8.RuneCountInString(r.Name) > maxName || strings.ContainsFunc(r.Name, cp.HiddenRune) {
+	if r.Name == "" || utf8.RuneCountInString(r.Name) > maxName || cp.HasHidden(r.Name) {
 		return fmt.Errorf("%w: dê um nome ao token, com até %d caracteres", cp.ErrInvalidInput, maxName)
 	}
 	if len(r.Scopes) == 0 {

@@ -69,7 +69,7 @@ func (s *Service) Repositories(ctx context.Context, user cp.User, id string, q R
 		return RepoResults{}, err
 	}
 	q.Term = strings.TrimSpace(q.Term)
-	if utf8.RuneCountInString(q.Term) > maxSearchTerm || strings.ContainsFunc(q.Term, cp.HiddenRune) {
+	if utf8.RuneCountInString(q.Term) > maxSearchTerm || cp.HasHidden(q.Term) {
 		return RepoResults{}, fmt.Errorf("%w: procure por até %d caracteres", cp.ErrInvalidInput, maxSearchTerm)
 	}
 	if q.Page < 1 || q.Page > maxSearchPage {

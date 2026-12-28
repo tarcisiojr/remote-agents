@@ -3,7 +3,6 @@ package controlplane
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -231,7 +230,7 @@ func (e ImageException) Check(now time.Time) error {
 	}
 	switch e.Kind {
 	case ExceptionVulnerability:
-		if e.VulnID == "" || e.Package == "" || len(e.VulnID) > 100 || len(e.Package) > 300 || strings.ContainsFunc(e.VulnID+e.Package, HiddenRune) {
+		if e.VulnID == "" || e.Package == "" || len(e.VulnID) > 100 || len(e.Package) > 300 || HasHidden(e.VulnID+"\n"+e.Package) {
 			return invalid("diga a falha e o pacote")
 		}
 	case ExceptionUnverified:
@@ -244,7 +243,7 @@ func (e ImageException) Check(now time.Time) error {
 	default:
 		return invalid("a exceção é de uma falha ou de uma imagem não verificada")
 	}
-	if n := utf8.RuneCountInString(e.Reason); n < minExceptionReason || n > maxExceptionReason || strings.ContainsFunc(e.Reason, func(r rune) bool { return r != '\n' && HiddenRune(r) }) {
+	if n := utf8.RuneCountInString(e.Reason); n < minExceptionReason || n > maxExceptionReason || HasHidden(e.Reason) {
 		return invalid(fmt.Sprintf("explique o motivo, com %d a %d caracteres", minExceptionReason, maxExceptionReason))
 	}
 	if !e.ExpiresAt.After(now) || e.ExpiresAt.After(now.AddDate(0, 0, MaxExceptionDays).Add(time.Hour)) {

@@ -26,7 +26,7 @@ var (
 // Clean devolve o fim do log, até limit bytes, sem sequências de terminal, caracteres que
 // não se veem nem o que parece credencial. cut diz que raw já é só o fim de um log maior.
 func Clean(raw []byte, limit int, cut bool) string {
-	text := strings.ToValidUTF8(string(raw), "")
+	text := strings.ToValidUTF8(string(raw), "\uFFFD")
 	if cut { // a primeira linha pode ter perdido o começo, e com ele o que a denuncia
 		_, text, _ = strings.Cut(text, "\n")
 	}

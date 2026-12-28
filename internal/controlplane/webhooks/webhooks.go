@@ -373,8 +373,10 @@ func (s *Service) Update(ctx context.Context, user cp.User, id string, req Updat
 			w.FailingSince = time.Time{}
 		}
 	}
-	if err := w.Check(); err != nil {
-		return View{}, err
+	if w.Name != before.Name || w.URL != before.URL || req.Events != nil { // sem mudar, foram aceitos antes
+		if err := w.Check(); err != nil {
+			return View{}, err
+		}
 	}
 	// Pausar vale mesmo que o destino não seja mais aceito.
 	if w.URL != before.URL {

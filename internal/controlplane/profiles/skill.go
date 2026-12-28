@@ -122,7 +122,7 @@ func checkText(name, text string, maxKB int) error {
 		return invalid("%s passa do limite de %d KB por arquivo", name, maxKB)
 	case !utf8.ValidString(text) || strings.ContainsRune(text, 0):
 		return invalid("%s não é um arquivo de texto", name)
-	case strings.ContainsFunc(text, hidden):
+	case hidden(text):
 		return invalid("%s tem caracteres invisíveis ou de controle", name)
 	case cp.LooksLikeSecret(text):
 		return invalid("%s parece conter uma credencial; guarde-a em Variáveis de ambiente e cite só o nome", name)
@@ -130,10 +130,11 @@ func checkText(name, text string, maxKB int) error {
 	return nil
 }
 
-// hidden inclui os separadores de linha do Unicode, que alguns leitores de YAML
-// tomam por quebra de linha. O marcador que compõe emojis não esconde nada.
-func hidden(r rune) bool {
-	return r == '\u2028' || r == '\u2029' || r != '\u200d' && cp.HiddenRune(r)
+// hidden diz se o texto tem algo que não se vê. O marcador que compõe emojis não esconde nada.
+func hidden(text string) bool {
+	found := false
+	cp.EachHidden(text, func(_ int, r rune) bool { found = r != '\u200d'; return !found })
+	return found
 }
 
 // isScript diz se o arquivo se executa; o tipo fora das listas é recusado.
