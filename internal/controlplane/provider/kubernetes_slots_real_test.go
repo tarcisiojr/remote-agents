@@ -55,10 +55,11 @@ func TestKubernetesRealVagaPronta(t *testing.T) {
 	}
 	get("create", "priorityclass", priority, "--value=-10", "--preemption-policy=Never")
 	t.Cleanup(func() {
-		for _, id := range []string{"sbx-v1", "sbx-v2", "sbx-v3"} {
+		for _, id := range []string{"sbx-v1", "sbx-v2", "sbx-v3", "sbx-v4", "sbx-v5"} {
 			drop(id)
 		}
 		_ = k.DeleteVolume(context.Background(), "ra-home-u9")
+		_, _ = kubectl(context.Background(), "-n", "default", "delete", "pod", "ra-slot-filler", "--now", "--ignore-not-found")
 		_, _ = kubectl(context.Background(), "delete", "priorityclass", priority)
 	})
 	slotFor := func(spec Spec) SlotSpec {
@@ -138,6 +139,45 @@ func TestKubernetesRealVagaPronta(t *testing.T) {
 	}
 	check("vaga solta", k.waitFor(ctx, "saída", func() (bool, error) { return slotNamed("sbx-v1") == Slot{}, nil }))
 	drop("sbx-v1")
+
+	// Um disco apagado por fora: a vaga deixa de servir, e quem já a tinha tomado nasce com outro.
+	lost := cluster.spec(t, "sbx-v4", "u9")
+	prepare(lost)
+	old := claim("ra-ws-sbx-v4")
+	get("-n", "ra-exec", "delete", "pvc", "ra-ws-sbx-v4", "--wait=false")
+	if got := slotNamed("sbx-v4"); got.Whole || got.Ready {
+		t.Fatalf("o disco está saindo: %+v", got)
+	}
+	lost.SlotNode = slot.Node
+	if _, err := k.Create(ctx, lost); !errors.Is(err, ErrSlotMissed) {
+		t.Fatalf("o disco está saindo: %v", err)
+	}
+	lost.SlotNode = ""
+	_, err = k.Create(ctx, lost)
+	check("criar com outro disco", err)
+	if claim("ra-ws-sbx-v4") == old {
+		t.Fatal("a sandbox ficou com o disco que está saindo")
+	}
+	drop("sbx-v4")
+
+	// O nó cheio, e a vaga do tamanho da sandbox: ela cabe no lugar, e em nenhum outro.
+	exact := cluster.spec(t, "sbx-v5", "u9")
+	exact.MemoryMB = min(4096, 2*freeMB(t, get, slot.Node)*6/10) // sem microVM, a reserva é metade
+	prepare(exact)
+	filler, _ := json.Marshal(object{"spec": object{"nodeName": slot.Node, "containers": []object{{
+		"name": "ra-slot-filler", "image": exact.Image, "imagePullPolicy": "IfNotPresent", "command": []string{"sleep", "infinity"},
+		"resources": object{"requests": object{"memory": fmt.Sprintf("%dMi", freeMB(t, get, slot.Node)-64)}},
+	}}}})
+	get("-n", "default", "run", "ra-slot-filler", "--image="+exact.Image, "--overrides="+string(filler))
+	get("-n", "default", "wait", "pod/ra-slot-filler", "--for=condition=Ready", "--timeout=60s")
+	exact.SlotNode = slot.Node
+	_, err = k.Create(ctx, exact)
+	check(fmt.Sprintf("criar uma de %d MB na vaga, com o nó cheio", exact.MemoryMB), err)
+	if nodeOf("ra-sbx-v5-0") != slot.Node {
+		t.Fatal("a sandbox deveria estar no nó da vaga")
+	}
+	drop("sbx-v5")
+	get("-n", "default", "delete", "pod", "ra-slot-filler", "--now")
 
 	// Com o nó cheio, o lugar cede a outra sandbox, que não o tomou. Só o worker recebe pods.
 	big := cluster.spec(t, "sbx-v2", "u9")

@@ -126,6 +126,16 @@ class SandboxVolumesTest(unittest.TestCase):
         for bad in ("11", "-1", "1.5", "muitas"):
             self.assertIn("de 0 a 10", render("--set", f"sandboxes.readySlots={bad}", images=False, only="controlplane").stderr)
 
+    def test_ready_slot_memory(self):
+        name, one = "CP_KUBE_READY_SLOT_MEMORY_MB", ("--set", "sandboxes.readySlots=1")
+        self.assertEqual(self.variable(name), [])
+        self.assertEqual(self.variable(name, *one), ["2048"])
+        for mb in ("512", "4096", "262144"):
+            self.assertEqual(self.variable(name, *one, "--set", f"sandboxes.readySlotMemoryMB={mb}"), [mb])
+        for bad in ("511", "262145", "4Gi", "-1", "4096.5"):
+            out = render(*one, "--set", f"sandboxes.readySlotMemoryMB={bad}", images=False, only="controlplane")
+            self.assertIn("de 512 a 262144", out.stderr)
+
     def test_ready_slots_change_only_their_own_priority(self):
         off, on = ({d.strip() for d in render(*args, images=False, only="sandboxes").stdout.split("\n---\n")}
                    for args in ((), ("--set", "sandboxes.readySlots=1")))

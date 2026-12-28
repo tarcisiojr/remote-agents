@@ -42,12 +42,13 @@ type slotEnv struct {
 	meter   *bornMeter
 	now     time.Time
 	max     int // sandboxes por pessoa
+	slotMB  int // a memória de cada vaga
 }
 
 // setupReadySlots é uma plataforma que mantém want vagas, sem nenhuma ainda.
 func setupReadySlots(t *testing.T, want int) *slotEnv {
 	t.Helper()
-	e := &slotEnv{Env: cptest.Setup(t, nil, nil), t: t, max: 20, now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
+	e := &slotEnv{Env: cptest.Setup(t, nil, nil), t: t, max: 20, slotMB: cp.DefaultSlotMemoryMB, now: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
 	e.cluster, e.db = cptest.NewSlots(e.Prov), storetest.NewFaulty(e.Store)
 	e.restart(want)
 	return e
@@ -60,7 +61,7 @@ func (e *slotEnv) restart(want int) {
 	e.Build(cfg, e.db, e.cluster, nil, nil)
 	e.meter = &bornMeter{}
 	e.Svc.UseClock(func() time.Time { return e.now })
-	e.Svc.UseReadySlots(e.cluster, want, e.meter)
+	e.Svc.UseReadySlots(e.cluster, want, e.slotMB, e.meter)
 }
 
 func (e *slotEnv) keep() {
@@ -112,6 +113,32 @@ func (e *slotEnv) mustCreate() cp.Sandbox {
 	sb, err = e.Store.GetSandbox(context.Background(), sb.ID)
 	if err != nil || sb.State != cp.StateRunning {
 		e.t.Fatalf("%+v %v", sb, err)
+	}
+	return sb
+}
+
+// taken é a vaga tomada por uma sandbox que o banco conhece.
+func (e *slotEnv) taken(id, blueprint string, state cp.SandboxState, ref string) {
+	e.t.Helper()
+	ctx := context.Background()
+	slot, err := e.Store.TakeReadySlot(ctx, "", e.now)
+	if err != nil || slot.ID != id {
+		e.t.Fatalf("%+v %v", slot, err)
+	}
+	if err := e.Store.CreateSandbox(ctx, cp.Sandbox{ID: id, OwnerID: e.Ana.ID, Blueprint: blueprint, State: state, ProviderRef: ref}, cp.Quota{}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *slotEnv) resume(id string) cp.Sandbox {
+	e.t.Helper()
+	if _, err := e.Svc.Resume(context.Background(), e.Ana, id); err != nil {
+		e.t.Fatal(err)
+	}
+	e.Svc.Wait()
+	sb, err := e.Store.GetSandbox(context.Background(), id)
+	if err != nil {
+		e.t.Fatal(err)
 	}
 	return sb
 }
@@ -302,15 +329,11 @@ func TestQuedaEmCadaPassoDaTomada(t *testing.T) {
 			if left := e.cluster.Left(id); slices.Contains(left, "vaga") || len(left) != 2 {
 				t.Errorf("os pods da vaga saem, e os discos são da sandbox: %v", left)
 			}
+			if sb := e.resume(id); sb.State != cp.StateRunning || e.lastSpec().WorkspaceVolume != cp.WorkspaceVolume(id) {
+				t.Errorf("a criação interrompida continua com quem a pediu: %+v", sb)
+			}
 			if slices.ContainsFunc(e.slots(), func(s cp.ReadySlot) bool { return s.ID == id }) {
 				t.Error("a vaga acabou")
-			}
-			if _, err := e.Svc.Resume(ctx, e.Ana, id); err != nil {
-				t.Fatalf("a criação interrompida continua com quem a pediu: %v", err)
-			}
-			e.Svc.Wait()
-			if sb, _ := e.Store.GetSandbox(ctx, id); sb.State != cp.StateRunning || e.lastSpec().WorkspaceVolume != cp.WorkspaceVolume(id) {
-				t.Errorf("%+v", sb)
 			}
 		})
 	}
@@ -319,32 +342,339 @@ func TestQuedaEmCadaPassoDaTomada(t *testing.T) {
 // Entre a queda e a retomada, o blueprint passou a pedir outro disco.
 func TestVagaDeUmBlueprintQueMudou(t *testing.T) {
 	ctx := context.Background()
+	for _, kept := range []bool{false, true} { // com ou sem uma conferência antes de retomar
+		e := setupReadySlots(t, 1)
+		id := e.ready()
+		e.taken(id, "disco", cp.StateProvisioning, "")
+		if err := e.Store.CreateBlueprint(ctx, cp.Blueprint{ID: "disco", Name: "Disco", SessionInit: "claude", Source: cp.BlueprintSnapshot, DiskGB: 50}); err != nil {
+			t.Fatal(err)
+		}
+		e.restart(1)
+		if err := e.Svc.Reconcile(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if kept {
+			e.keep()
+			e.keep()
+		}
+		// Sem desfazer a vaga, nada nasce nos discos dela, e a tentativa seguinte ainda sabe disso.
+		e.Prov.Fail["undo"] = errors.New("cluster fora")
+		if sb := e.resume(id); sb.State != cp.StateFailed || len(e.Prov.Specs) != 0 {
+			t.Fatalf("%+v", sb)
+		}
+		e.keep()
+		delete(e.Prov.Fail, "undo")
+		if sb := e.resume(id); sb.State != cp.StateRunning || e.lastSpec().DiskGB != 50 {
+			t.Fatalf("%+v %+v", sb, e.lastSpec())
+		}
+		for _, volume := range []string{cp.WorkspaceVolume(id), cp.HomeVolume(id)} {
+			if disk := e.cluster.Disks[volume]; disk != "50 GB" {
+				t.Errorf("%s é o disco %q", volume, disk)
+			}
+		}
+		if slices.ContainsFunc(e.slots(), func(s cp.ReadySlot) bool { return s.ID == id }) {
+			t.Error("a vaga acabou")
+		}
+	}
+}
+
+// A sandbox ficou criada, e desfazê-la falhou: retomar a liga.
+func TestVagaQueNaoFoiDesfeita(t *testing.T) {
 	e := setupReadySlots(t, 1)
+	id := e.ready()
+	e.cluster.Missed = true
+	e.Prov.Fail["undo-set"] = errors.New("cluster fora")
+	if _, err := e.create(cp.CreateSandboxRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if sb, _ := e.Store.GetSandbox(context.Background(), id); sb.State != cp.StateFailed || sb.ProviderRef == "" {
+		t.Fatalf("sem a referência, retomar tentaria criá-la outra vez: %+v", sb)
+	}
+	if sb := e.resume(id); sb.State != cp.StateRunning {
+		t.Fatalf("%+v", sb)
+	}
+}
+
+// Só toma a vaga a sandbox que cabe na memória dela, com o tamanho que vai valer.
+func TestVagaSoServeAQuemCabeNela(t *testing.T) {
+	ctx := context.Background()
+	e := setupReadySlots(t, 1)
+	sizes := []cp.Size{{Name: "pequena", CPUs: 1, MemoryMB: 1024}, {Name: "media", CPUs: 2, MemoryMB: 4096}, {Name: "grande", CPUs: 8, MemoryMB: 8192}}
+	withSizes := func() {
+		limits, err := e.Svc.Limits(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		limits.Sizes = sizes
+		if err := e.Svc.SetLimits(ctx, e.Admin, &limits); err != nil {
+			t.Fatal(err)
+		}
+	}
+	withSizes()
+	for _, bp := range []cp.Blueprint{
+		{ID: "quatro", Name: "Quatro", SessionInit: "claude", Source: cp.BlueprintSnapshot, MemoryMB: 4096},
+		{ID: "oito", Name: "Oito", SessionInit: "claude", Source: cp.BlueprintSnapshot, Size: "grande"},
+	} {
+		if err := e.Store.CreateBlueprint(ctx, bp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		slotMB          int
+		blueprint, size string
+		used            bool
+	}{
+		{2048, "linux-claude", "", true}, {2048, "linux-claude", "pequena", true}, {2048, "linux-claude", "media", false},
+		{2048, "quatro", "", false}, {2048, "quatro", "pequena", true},
+		{4096, "quatro", "", true}, {4096, "linux-claude", "media", true}, {4096, "oito", "", false}, {4096, "linux-claude", "grande", false},
+	} {
+		e.slotMB = c.slotMB
+		e.restart(1)
+		id := e.ready()
+		sb, err := e.create(cp.CreateSandboxRequest{Blueprint: c.blueprint, Size: c.size})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if used := sb.ID == id; used != c.used || used != (e.lastSpec().SlotNode != "") {
+			t.Errorf("%+v: usou a vaga: %v", c, used)
+		}
+		if err := e.Svc.Delete(ctx, e.Ana, sb.ID); err != nil {
+			t.Fatal(err)
+		}
+		e.Svc.Wait()
+	}
+	// Outro tamanho refaz a vaga.
+	old := e.ready()
+	e.slotMB = 8192
+	e.restart(1)
+	e.keep()
+	e.gone("outro tamanho", old)
+}
+
+// Com o banco em falha, a criação segue: na vaga, se o cluster ainda a mostra, ou sem ela.
+func TestVagaQueOBancoNaoLe(t *testing.T) {
+	for name, c := range map[string]struct {
+		want int
+		slot string
+		fail func(e *slotEnv)
+	}{
+		"o cluster a mostra": {1, "no-1", func(*slotEnv) {}},
+		"nem o cluster":      {1, "", func(e *slotEnv) { e.Prov.Fail["slots"] = errors.New("cluster fora") }},
+		"com zero vagas":     {0, "", func(*slotEnv) {}},
+	} {
+		e := setupReadySlots(t, c.want)
+		id := ""
+		if c.want > 0 {
+			id = e.ready()
+		}
+		e.db.Fail("ReadySlot")
+		c.fail(e)
+		sb := e.mustCreate()
+		if e.lastSpec().SlotNode != c.slot {
+			t.Errorf("%s: %+v", name, e.lastSpec())
+		}
+		e.db.Fail()
+		delete(e.Prov.Fail, "slots")
+		e.keep()
+		if slices.Contains(e.cluster.Left(sb.ID), "vaga") || slices.ContainsFunc(e.slots(), func(s cp.ReadySlot) bool { return s.ID == id }) {
+			t.Errorf("%s: os pods saem depois: %v %+v", name, e.cluster.Left(sb.ID), e.slots())
+		}
+	}
+}
+
+// O nó da vaga caiu: ela não é oferecida nem contada até ele voltar.
+func TestVagaNumNoQueCaiu(t *testing.T) {
+	e := setupReadySlots(t, 1)
+	id := e.ready()
+	answers := func(ready bool) {
+		e.cluster.Change(func(live map[string]provider.Slot) {
+			slot := live[id]
+			slot.Ready = ready
+			live[id] = slot
+		})
+		e.keep()
+	}
+	answers(false)
+	if view, err := e.Svc.ReadySlots(context.Background(), e.Admin); err != nil || view.Ready != 0 || e.meter.ready != 0 {
+		t.Errorf("%+v %v %+v", view, err, e.meter)
+	}
+	if sb := e.mustCreate(); sb.ID == id {
+		t.Error("a vaga sem resposta foi oferecida")
+	}
+	e.now = e.now.Add(10 * time.Minute)
+	if answers(true); e.meter.ready != 1 {
+		t.Error("ela voltou")
+	}
+	if sb := e.mustCreate(); sb.ID != id {
+		t.Error("a que voltou é usada")
+	}
+
+	id = e.ready()
+	e.db.Fail("PauseReadySlot")
+	e.cluster.Change(func(live map[string]provider.Slot) {
+		live[id] = provider.Slot{ID: id, Node: "no-1", Whole: true, Unused: true}
+	})
+	if e.Svc.KeepReadySlots(context.Background()) == nil {
+		t.Error("a falha precisa aparecer")
+	}
+	e.db.Fail()
+	e.keep()
+	e.now = e.now.Add(14 * time.Minute)
+	e.keep()
+	if len(e.slots()) != 1 {
+		t.Fatal("a espera conta de quando ela parou de responder")
+	}
+	e.now = e.now.Add(time.Minute)
+	e.keep()
+	e.gone("não voltou", id)
+}
+
+// O autoscaler tira o nó ocioso depois de uns minutos. Se a vaga voltasse logo, ele criaria
+// outro, sem parar.
+func TestVagaQueOAutoscalerTiraEsperaCadaVezMais(t *testing.T) {
+	e := setupReadySlots(t, 1)
+	for i, wait := range []time.Duration{1, 2, 4, 8, 16} {
+		id := e.ready()
+		e.now = e.now.Add(12 * time.Minute)
+		e.keep()
+		e.cluster.Change(func(live map[string]provider.Slot) { delete(live, id) })
+		e.keep()
+		e.now = e.now.Add(wait*time.Minute - time.Second)
+		e.keep()
+		if len(e.slots()) != 0 {
+			t.Fatalf("depois de %d perdas, voltou cedo demais", i+1)
+		}
+		e.now = e.now.Add(time.Second)
+	}
+}
+
+// A rotina passa enquanto a sandbox nasce ou é retomada: os discos precisam continuar presos.
+func TestConferenciaNoMeioDaCriacao(t *testing.T) {
+	ctx := context.Background()
+	for _, state := range []cp.SandboxState{cp.StateProvisioning, cp.StateResuming} {
+		e := setupReadySlots(t, 1)
+		id := e.ready()
+		seen := false
+		e.Prov.Hook = func(call string) {
+			if call != "create "+id {
+				return
+			}
+			seen = true
+			if sb, _ := e.Store.GetSandbox(ctx, id); sb.State != state {
+				t.Errorf("a sandbox está em %s", sb.State)
+			}
+			e.keep()
+			if !slices.Contains(e.cluster.Left(id), "vaga") {
+				t.Errorf("%s: a rotina soltou os discos antes da hora", state)
+			}
+		}
+		if state == cp.StateProvisioning {
+			e.mustCreate()
+		} else {
+			e.taken(id, "linux-claude", cp.StateFailed, "")
+			e.resume(id)
+		}
+		if !seen {
+			t.Fatalf("%s: a criação não aconteceu", state)
+		}
+	}
+}
+
+// slowSave é o banco que anota até quando a gravação de uma sandbox pode demorar.
+type slowSave struct {
+	cp.Store
+	until time.Time
+}
+
+func (s *slowSave) CreateSandbox(ctx context.Context, sb cp.Sandbox, quota cp.Quota) error {
+	s.until, _ = ctx.Deadline()
+	return s.Store.CreateSandbox(ctx, sb, quota)
+}
+
+// Enquanto a sandbox ainda pode ser gravada, a vaga tomada não é desfeita.
+func TestVagaTomadaEsperaAGravacao(t *testing.T) {
+	ctx := context.Background()
+	e := setupReadySlots(t, 1)
+	slow := &slowSave{Store: e.db}
+	cfg := cptest.Config()
+	cfg.MaxPerUser = e.max
+	e.Build(cfg, slow, e.cluster, nil, nil)
+	e.Svc.UseClock(func() time.Time { return e.now })
+	e.Svc.UseReadySlots(e.cluster, 1, e.slotMB, e.meter)
+	e.ready()
+	start := time.Now()
+	e.mustCreate()
+	if slow.until.IsZero() {
+		t.Fatal("a gravação não tem prazo")
+	}
 	id := e.ready()
 	if _, err := e.Store.TakeReadySlot(ctx, "", e.now); err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(
-		e.Store.CreateBlueprint(ctx, cp.Blueprint{ID: "disco", Name: "Disco", SessionInit: "claude", Source: cp.BlueprintSnapshot, DiskGB: 50}),
-		e.Store.CreateSandbox(ctx, cp.Sandbox{ID: id, OwnerID: e.Ana.ID, Blueprint: "disco", State: cp.StateFailed}, cp.Quota{}),
-	); err != nil {
+	e.now = e.now.Add(slow.until.Sub(start) + time.Minute)
+	e.keep()
+	if !slices.Contains(e.cluster.Left(id), "vaga") {
+		t.Error("a vaga foi desfeita com a sandbox ainda podendo ser gravada")
+	}
+}
+
+// Com vaga e cópia do repositório, vale a vaga: o disco da cópia teria de ser conectado.
+func TestVagaProntaAntesDaCopiaDoRepositorio(t *testing.T) {
+	e := setupReadySlots(t, 1)
+	e.Prov.Instant = true
+	base := cp.RepoBase{Volume: "ra-base-1", OwnerID: e.Ana.ID, Repo: cp.RepoKey(autoRepo), BlueprintID: "linux-claude", CreatedAt: e.now, UsedAt: e.now}
+	if err := e.Store.SaveRepoBase(context.Background(), base); err != nil {
 		t.Fatal(err)
 	}
-	resume := func() cp.Sandbox {
-		if _, err := e.Svc.Resume(ctx, e.Ana, id); err != nil {
+	e.ready()
+	for _, want := range []struct{ node, template, disk string }{{"no-1", "", cptest.SlotDisk}, {"", "ra-base-1", "0 GB"}} {
+		sb, err := e.create(cp.CreateSandboxRequest{RepoURL: autoRepo})
+		if err != nil {
 			t.Fatal(err)
 		}
-		e.Svc.Wait()
-		sb, _ := e.Store.GetSandbox(ctx, id)
-		return sb
+		spec := e.lastSpec()
+		if spec.SlotNode != want.node || spec.TemplateVolume != want.template || (spec.Env["AGENTD_REPO_BASE"] != "") != (want.template != "") {
+			t.Errorf("%+v", spec)
+		}
+		if disk := e.cluster.Disks[cp.WorkspaceVolume(sb.ID)]; disk != want.disk {
+			t.Errorf("o disco é %q, esperado %q", disk, want.disk)
+		}
 	}
-	e.Prov.Fail["drop"] = errors.New("cluster fora")
-	if sb := resume(); sb.State != cp.StateFailed || len(e.Prov.Specs) != 0 {
-		t.Fatalf("com os discos presos à vaga, nada é criado: %+v", sb)
-	}
-	delete(e.Prov.Fail, "drop")
-	if sb := resume(); sb.State != cp.StateRunning || e.lastSpec().SlotNode != "" || e.lastSpec().DiskGB != 50 {
-		t.Fatalf("%+v %+v", sb, e.lastSpec())
+}
+
+// Quedas com a sandbox já no cluster: o disco da vaga é dela, e nunca é desfeito.
+func TestQuedaComASandboxJaCriada(t *testing.T) {
+	ctx := context.Background()
+	for step, holding := range map[string]bool{"antes de soltar o disco": true, "antes de apagar a linha": false} {
+		for _, up := range []bool{true, false} {
+			e := setupReadySlots(t, 1)
+			id := e.ready()
+			e.taken(id, "linux-claude", cp.StateProvisioning, "")
+			e.cluster.Change(func(live map[string]provider.Slot) {
+				if live[id] = (provider.Slot{ID: id, Node: "no-1"}); !holding {
+					delete(live, id)
+				}
+			})
+			e.Prov.Named[id], e.Prov.Up["ref-"+id] = "ref-"+id, up
+			e.restart(1)
+			if err := e.Svc.Reconcile(ctx); err != nil {
+				t.Fatal(err)
+			}
+			e.keep()
+			if left := e.cluster.Left(id); slices.Contains(left, "vaga") || len(left) != 2 || e.cluster.Disks[cp.WorkspaceVolume(id)] != cptest.SlotDisk {
+				t.Errorf("%s: %v", step, left)
+			}
+			if slices.ContainsFunc(e.slots(), func(s cp.ReadySlot) bool { return s.ID == id }) {
+				t.Errorf("%s: a vaga acabou", step)
+			}
+			sb, _ := e.Store.GetSandbox(ctx, id)
+			if !up {
+				sb = e.resume(id)
+			}
+			if sb.State != cp.StateRunning || len(e.Prov.Specs) != 0 {
+				t.Errorf("%s: a sandbox que existe só é ligada: %+v", step, sb)
+			}
+		}
 	}
 }
 
@@ -480,7 +810,7 @@ func TestRecuoDasVagasProntas(t *testing.T) {
 	// Uma que durou zera a conta.
 	e.now = e.now.Add(time.Hour)
 	id := e.ready()
-	e.now = e.now.Add(10 * time.Minute)
+	e.now = e.now.Add(time.Hour)
 	e.keep()
 	e.cluster.Change(func(live map[string]provider.Slot) { delete(live, id) })
 	e.keep()
@@ -515,7 +845,7 @@ func TestVagasQueOBancoNaoConhece(t *testing.T) {
 
 	// Sem o lugar, uma sandbox a tomou: os discos podem ser dela.
 	e.cluster.Change(func(live map[string]provider.Slot) { live["sbx-x"] = provider.Slot{ID: "sbx-x", Node: "no-1"} })
-	e.cluster.Disks["ra-ws-sbx-x"] = true
+	e.cluster.Disks["ra-ws-sbx-x"] = cptest.SlotDisk
 	e.keep()
 	if left := e.cluster.Left("sbx-x"); !slices.Equal(left, []string{"ra-ws-sbx-x"}) {
 		t.Errorf("só os pods saem: %v", left)
@@ -525,7 +855,7 @@ func TestVagasQueOBancoNaoConhece(t *testing.T) {
 	e.cluster.Change(func(live map[string]provider.Slot) {
 		live["sbx-y"] = provider.Slot{ID: "sbx-y", Node: "no-1", Whole: true, Ready: true, Unused: true}
 	})
-	e.cluster.Disks["ra-ws-sbx-y"], e.Prov.Named["sbx-y"] = true, "ref-sbx-y"
+	e.cluster.Disks["ra-ws-sbx-y"], e.Prov.Named["sbx-y"] = cptest.SlotDisk, "ref-sbx-y"
 	e.keep()
 	if left := e.cluster.Left("sbx-y"); !slices.Equal(left, []string{"ra-ws-sbx-y"}) {
 		t.Errorf("os discos ficam: %v", left)
@@ -587,7 +917,7 @@ func TestQuemVeAsVagasProntas(t *testing.T) {
 	if view, err := e.Svc.ReadySlots(ctx, e.Admin); err != nil || view != (cp.ReadySlotsView{}) {
 		t.Errorf("desligado: %+v %v", view, err)
 	}
-	e.Svc.UseReadySlots(nil, 0, nil)
+	e.Svc.UseReadySlots(nil, 0, 0, nil)
 	e.keep()
 	// Sem quem as guarde, a rotina continua dando sinal de vida.
 	m := &recorder{}

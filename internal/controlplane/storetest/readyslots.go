@@ -34,6 +34,12 @@ func testReadySlots(t *testing.T, s cp.Store) {
 	check("pronta", s.FinishReadySlot(ctx, "sbx-a", "no-2", at), nil)
 	check("só uma vez", s.FinishReadySlot(ctx, "sbx-a", "no-9", at), cp.ErrNotFound)
 
+	check("parou de responder", s.PauseReadySlot(ctx, "sbx-a", at), nil)
+	check("já não estava pronta", s.PauseReadySlot(ctx, "sbx-a", at), cp.ErrNotFound)
+	_, err = s.TakeReadySlot(ctx, "no-2", at)
+	check("a que não responde não é tomada", err, cp.ErrNotFound)
+	check("voltou", s.FinishReadySlot(ctx, "sbx-a", "no-2", at), nil)
+
 	_, err = s.TakeReadySlot(ctx, "no-3", at)
 	check("nenhuma no nó", err, cp.ErrNotFound)
 	onNode, err := s.TakeReadySlot(ctx, "no-1", at)

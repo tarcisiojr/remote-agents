@@ -38,6 +38,10 @@ type fakeKube struct {
 	resized any // último strategic merge: os recursos
 	// leaving mantém os pods em encerramento.
 	leaving bool
+	// graceful faz o pod de uma sandbox apagada só sair com gracePeriodSeconds 0.
+	graceful bool
+	// failOnce é failCall para uma chamada só.
+	failOnce string
 	// events são os do namespace; cada um diz de que pod é, em involvedObject.uid.
 	events []map[string]any
 	// node é onde as sandboxes caem, e slotNode, onde estão os pods das vagas prontas; vazio,
@@ -58,6 +62,11 @@ func (f *fakeKube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.calls = append(f.calls, call)
 	f.auth = r.Header.Get("Authorization")
 	if f.failCall != "" && strings.HasPrefix(call, f.failCall) {
+		f.reply(w, http.StatusForbidden, map[string]string{"message": "falha simulada"})
+		return
+	}
+	if f.failOnce != "" && strings.HasPrefix(call, f.failOnce) {
+		f.failOnce = ""
 		f.reply(w, http.StatusForbidden, map[string]string{"message": "falha simulada"})
 		return
 	}
@@ -124,6 +133,9 @@ func (f *fakeKube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			obj["spec"].(map[string]any)["replicas"] = body["spec"].(map[string]any)["replicas"]
 		}
 	case http.MethodDelete:
+		if f.graceful && strings.HasPrefix(path, "pods/ra-sbx-") && body["gracePeriodSeconds"] != 0.0 {
+			break
+		}
 		delete(f.objects, path)
 	}
 	f.sync()
@@ -178,6 +190,10 @@ func (f *fakeKube) sync() {
 				obj["status"] = map[string]any{"phase": "Running", "containerStatuses": []any{map[string]any{"ready": f.waiting == ""}}}
 			}
 		} else if isPod && f.objects["statefulsets/"+strings.TrimSuffix(name, "-0")] == nil {
+			if f.graceful {
+				obj["metadata"] = map[string]any{"deletionTimestamp": "2026-01-02T03:04:05Z"}
+				continue
+			}
 			delete(f.objects, path)
 		}
 		if set, ok := strings.CutPrefix(path, "statefulsets/"); ok {

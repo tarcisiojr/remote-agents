@@ -396,7 +396,7 @@ func (s *Service) CreateSandbox(ctx context.Context, user User, req CreateSandbo
 		}
 		own = &choice
 	}
-	id, slotted := s.sandboxID(ctx, user.ID, bp) // daqui a save, nada pode falhar: a vaga ficaria tomada
+	id, slotted := s.sandboxID(ctx, user.ID, bp, policy.Resources(bp, req.Size)) // daqui a save, nada pode falhar: a vaga ficaria tomada
 	sb := Sandbox{ID: id, OwnerID: user.ID, TeamID: req.TeamID, ConnectionID: conn.ID, OriginTeam: bp.Origin(), AccountTeam: bp.AccountTeam, Title: title, TitleByUser: title != "" && !req.Auto, Blueprint: bp.ID, RepoURL: req.RepoURL, Branch: req.Branch, SaveWIP: req.SaveWIP && req.RepoURL != "", Pool: req.Pool, Size: req.Size, Docker: &bp.Docker, Browser: bp.Browser, ImageDigest: bp.Proof.Digest, OwnVariables: own, State: StateProvisioning}
 	sb.ReadWith(conn.TeamID)
 	if sb.Reviewer() {

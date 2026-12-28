@@ -15,9 +15,10 @@ import (
 type Slots struct {
 	*Provider
 	mu sync.Mutex
-	// Live são as vagas no cluster, e Disks, os volumes que elas criaram.
+	// Live são as vagas no cluster, e Disks, os volumes que existem e quem os criou: SlotDisk
+	// ou o tamanho que a sandbox pediu.
 	Live  map[string]provider.Slot
-	Disks map[string]bool
+	Disks map[string]string
 	// Login é o nó em que o login das pessoas está preso.
 	Login string
 	// Config é o que resume a configuração, além da imagem.
@@ -26,9 +27,12 @@ type Slots struct {
 	Missed bool
 }
 
+// SlotDisk é o disco que nasceu com uma vaga.
+const SlotDisk = "vaga"
+
 // NewSlots é o provider sem nenhuma vaga.
 func NewSlots(inner *Provider) *Slots {
-	return &Slots{Provider: inner, Live: map[string]provider.Slot{}, Disks: map[string]bool{}}
+	return &Slots{Provider: inner, Live: map[string]provider.Slot{}, Disks: map[string]string{}}
 }
 
 // PrepareSlot cria a vaga e os discos dela, ainda sem nó.
@@ -36,20 +40,20 @@ func (f *Slots) PrepareSlot(_ context.Context, spec provider.SlotSpec) error {
 	err := f.Record("prepare " + spec.ID)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.Disks[spec.WorkspaceVolume] = true // o que falha no meio deixa um disco
+	f.Disks[spec.WorkspaceVolume] = SlotDisk // o que falha no meio deixa um disco
 	if err != nil {
 		return err
 	}
-	f.Disks[spec.HomeVolume] = true
+	f.Disks[spec.HomeVolume] = SlotDisk
 	f.Live[spec.ID] = provider.Slot{ID: spec.ID, Whole: true, Unused: true}
 	return nil
 }
 
-// SlotConfig resume a imagem, os agentes e Config.
+// SlotConfig resume a imagem, a memória, os agentes e Config.
 func (f *Slots) SlotConfig(spec provider.SlotSpec) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return fmt.Sprintf("%s %v %s", spec.Image, spec.Agents, f.Config)
+	return fmt.Sprintf("%s %d %v %s", spec.Image, spec.MemoryMB, spec.Agents, f.Config)
 }
 
 // Slots lista Live.
@@ -83,25 +87,49 @@ func (f *Slots) LoginNode(context.Context, string) (string, error) {
 	return f.Login, nil
 }
 
-// Create imita o cluster: com a vaga, o lugar dela sai antes; sem caber, tudo é desfeito.
+// Create imita o cluster: com a vaga, o lugar dela sai antes; a que não serve é desfeita com os
+// discos. Sem ela, usa os discos que achar e cria os que faltam. Duas falhas são só daqui:
+// "undo-set", em que a sandbox fica criada, e "undo", em que ela sai e os discos não.
 func (f *Slots) Create(ctx context.Context, s provider.Spec) (string, error) {
-	f.mu.Lock()
-	missed := f.Missed && s.SlotNode != ""
 	if s.SlotNode != "" {
-		slot := f.Live[s.SandboxID]
-		slot.Whole, slot.Ready, slot.Unused = false, false, false
-		f.Live[s.SandboxID] = slot
+		f.Change(func(live map[string]provider.Slot) {
+			if slot, ok := live[s.SandboxID]; ok {
+				slot.Whole, slot.Ready, slot.Unused = false, false, false
+				live[s.SandboxID] = slot
+			}
+		})
+		if f.Missed || !s.FitsSlot() {
+			return f.undo(s)
+		}
 	}
-	if missed {
-		delete(f.Live, s.SandboxID)
-		delete(f.Disks, s.WorkspaceVolume)
-		delete(f.Disks, s.HomeVolume)
+	ref, err := f.Provider.Create(ctx, s)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, name := range []string{s.WorkspaceVolume, s.HomeVolume} {
+		if err == nil && f.Disks[name] == "" {
+			f.Disks[name] = fmt.Sprintf("%d GB", s.DiskGB)
+		}
 	}
-	f.mu.Unlock()
-	if missed {
-		return "", provider.ErrSlotMissed
+	return ref, err
+}
+
+func (f *Slots) undo(s provider.Spec) (string, error) {
+	if err := f.Record("undo-set " + s.SandboxID); err != nil {
+		ref := "ref-" + s.SandboxID
+		f.Provider.mu.Lock()
+		defer f.Provider.mu.Unlock()
+		f.Named[s.SandboxID] = ref
+		return ref, err
 	}
-	return f.Provider.Create(ctx, s)
+	if err := f.Record("undo " + s.SandboxID); err != nil {
+		return "", err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.Live, s.SandboxID)
+	delete(f.Disks, s.WorkspaceVolume)
+	delete(f.Disks, s.HomeVolume)
+	return "", provider.ErrSlotMissed
 }
 
 // DeleteVolume apaga também o disco de uma vaga.

@@ -47,6 +47,7 @@ func TestVagaProntaNaoAlcancaNada(t *testing.T) {
 		for _, want := range []string{
 			`"runtimeClassName":"kata"`, `"runAsNonRoot":true`, `"drop":["ALL"]`, `"automountServiceAccountToken":false`, `"dnsPolicy":"None"`,
 			`"command":["sleep","infinity"]`, `"remote-agents.slot":"sbx-1"`,
+			`"annotations":{"cluster-autoscaler.kubernetes.io/safe-to-evict":"true"}`,
 		} {
 			if !strings.Contains(pod, want) {
 				t.Errorf("%s: faltou %s em %s", name, want, pod)
@@ -118,7 +119,33 @@ func TestSituacaoDaVagaPronta(t *testing.T) {
 	fake.set(func() { fake.slotNode, fake.waiting = "no-1", "ContainerCreating" })
 	only("conectando os discos", Slot{ID: "sbx-1", Node: "no-1", Whole: true, Unused: true})
 	fake.set(func() { fake.waiting = "" })
-	only("pronta", Slot{ID: "sbx-1", Node: "no-1", Whole: true, Unused: true, Ready: true})
+	ready := Slot{ID: "sbx-1", Node: "no-1", Whole: true, Unused: true, Ready: true}
+	only("pronta", ready)
+
+	// Num nó que caiu, só a condição do pod muda.
+	condition := func(status string) {
+		fake.mu.Lock() // sem sync, que refaria o status
+		defer fake.mu.Unlock()
+		fake.objects["pods/ra-slot-disk-sbx-1"]["status"].(map[string]any)["conditions"] = []any{map[string]any{"type": "Ready", "status": status}}
+	}
+	condition("False")
+	only("nó fora", Slot{ID: "sbx-1", Node: "no-1", Whole: true, Unused: true})
+	condition("True")
+	only("nó de volta", ready)
+
+	home := fake.objects["persistentvolumeclaims/ra-cfg-sbx-1"]
+	lost := Slot{ID: "sbx-1", Node: "no-1", Unused: true, Problem: "o disco ra-cfg-sbx-1 foi apagado"}
+	fake.set(func() { home["metadata"].(map[string]any)["deletionTimestamp"] = "2026-01-02T03:04:05Z" })
+	only("um disco saindo", lost)
+	fake.set(func() { delete(fake.objects, "persistentvolumeclaims/ra-cfg-sbx-1") })
+	only("um disco apagado", lost)
+	delete(home["metadata"].(map[string]any), "deletionTimestamp")
+	fake.set(func() { fake.objects["persistentvolumeclaims/ra-cfg-sbx-1"] = home })
+	fake.failCall = "GET persistentvolumeclaims"
+	if _, err := k.Slots(ctx); err == nil {
+		t.Error("sem ler os discos não se sabe das vagas")
+	}
+	fake.failCall = ""
 
 	fake.set(func() {
 		fake.objects["pods/ra-slot-place-sbx-1"]["metadata"].(map[string]any)["deletionTimestamp"] = "2026-01-02T03:04:05Z"
@@ -256,23 +283,94 @@ func TestFalhaAoSoltarAVagaNaoImpedeASandbox(t *testing.T) {
 	}
 }
 
-func TestFalhaAoCriarNaVagaPronta(t *testing.T) {
-	for call, want := range map[string]string{
-		"POST persistentvolumeclaims": "falha simulada", "POST statefulsets": "falha simulada", "GET pods/ra-sbx-1-0": "falha simulada",
+// Nenhum passo da vaga vira erro para quem cria: ela é desfeita, e o caminho comum segue com
+// outros discos.
+func TestFalhaNaVagaProntaSegueOCaminhoComum(t *testing.T) {
+	disk := "persistentvolumeclaims/ra-ws-sbx-1"
+	for name, change := range map[string]func(*fakeKube, *Spec){
+		"o disco está saindo": func(f *fakeKube, _ *Spec) {
+			f.objects[disk]["metadata"].(map[string]any)["deletionTimestamp"] = "2026-01-02T03:04:05Z"
+		},
+		"o disco sumiu":              func(f *fakeKube, _ *Spec) { delete(f.objects, disk) },
+		"ler o disco":                func(f *fakeKube, _ *Spec) { f.failOnce = "GET " + disk },
+		"criar a sandbox":            func(f *fakeKube, _ *Spec) { f.failOnce = "POST statefulsets" },
+		"ver onde ela caiu":          func(f *fakeKube, _ *Spec) { f.failOnce = "GET pods/ra-sbx-1-0" },
+		"o pod demora a encerrar":    func(f *fakeKube, _ *Spec) { f.node, f.graceful = "no-2", true },
+		"o blueprint pede outro":     func(_ *fakeKube, s *Spec) { s.DiskGB = 50 },
+		"o blueprint tem um próprio": func(_ *fakeKube, s *Spec) { s.TemplateVolume = "ra-tpl-1" },
 	} {
 		k, fake := prepared(t)
-		fake.failCall = call
-		if _, err := k.Create(context.Background(), onSlot("no-1")); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v", call, err)
+		fake.objects[disk]["metadata"].(map[string]any)["uid"] = "da-vaga"
+		spec := onSlot("no-1")
+		change(fake, &spec)
+		if ref, err := k.Create(context.Background(), spec); !errors.Is(err, ErrSlotMissed) || ref != "" {
+			t.Errorf("%s: %q %v", name, ref, err)
+			continue
+		}
+		for path := range fake.objects {
+			if strings.Contains(path, "sbx-1") {
+				t.Errorf("%s: sobrou %s", name, path)
+			}
+		}
+		spec.SlotNode, spec.TemplateVolume = "", "" // copiar tem os próprios testes
+		if _, err := k.Create(context.Background(), spec); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if raw := fake.raw(disk); strings.Contains(raw, "da-vaga") || spec.DiskGB > 0 != strings.Contains(raw, `"storage":"51200Mi"`) {
+			t.Errorf("%s: o disco deveria ser outro: %s", name, raw)
 		}
 	}
-	for _, call := range []string{"DELETE statefulsets", "DELETE pods/ra-slot-disk", "DELETE persistentvolumeclaims"} {
+}
+
+// Desfazer também pode falhar. A referência diz de onde retomar, e retomar dá certo.
+func TestFalhaAoDesfazerAVagaPronta(t *testing.T) {
+	ctx := context.Background()
+	for call, want := range map[string]string{
+		"DELETE statefulsets": "ra-sbx-1", "DELETE secrets": "", "DELETE pods/ra-sbx-1-0": "", "DELETE pods/ra-slot-disk": "", "DELETE persistentvolumeclaims": "",
+	} {
 		k, fake := prepared(t)
 		fake.node, fake.failCall = "no-2", call
-		if _, err := k.Create(context.Background(), onSlot("no-1")); err == nil || errors.Is(err, ErrSlotMissed) {
-			t.Errorf("%s: sem desfazer, os discos continuariam no outro nó: %v", call, err)
+		ref, err := k.Create(ctx, onSlot("no-1"))
+		if err == nil || errors.Is(err, ErrSlotMissed) || ref != want {
+			t.Errorf("%s: %q %v", call, ref, err)
+		}
+		fake.failCall = ""
+		if ref != "" {
+			err = k.Start(ctx, ref, Size{})
+		} else if _, err = k.Create(ctx, onSlot("no-1")); errors.Is(err, ErrSlotMissed) {
+			_, err = k.Create(ctx, kubeSpec)
+		}
+		if err != nil {
+			t.Errorf("%s: retomar: %v", call, err)
 		}
 	}
+	// Uma queda antes de guardar a referência: a sandbox que existe só é ligada.
+	k, fake := prepared(t)
+	if _, err := k.Create(ctx, onSlot("no-1")); err != nil {
+		t.Fatal(err)
+	}
+	fake.calls = nil
+	if ref, err := k.Create(ctx, onSlot("no-1")); err != nil || ref != "ra-sbx-1" {
+		t.Errorf("%q %v", ref, err)
+	}
+	if slices.ContainsFunc(fake.calls, func(c string) bool { return strings.HasPrefix(c, "DELETE") }) {
+		t.Errorf("nada da sandbox sai: %v", fake.calls)
+	}
+	fake.failCall = "GET statefulsets"
+	if _, err := k.Create(ctx, onSlot("no-1")); err == nil {
+		t.Error("sem saber se ela existe, nada é tocado")
+	}
+	// Com o prazo da operação vencido, não há tempo de desfazer.
+	k, fake = prepared(t)
+	fake.noRoom = true
+	short, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
+	defer cancel()
+	if ref, err := k.Create(short, onSlot("no-1")); ref != "ra-sbx-1" || !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("%q %v", ref, err)
+	}
+}
+
+func TestVagaQueNaoFoiCriada(t *testing.T) {
 	k, fake := setupSlots(t)
 	for _, call := range []string{"POST persistentvolumeclaims", "POST pods"} {
 		fake.failCall = call

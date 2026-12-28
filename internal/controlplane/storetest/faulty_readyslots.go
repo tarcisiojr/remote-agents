@@ -23,6 +23,10 @@ func (f *Faulty) FinishReadySlot(ctx context.Context, id, node string, at time.T
 	return run(f, "FinishReadySlot", func() error { return f.Store.FinishReadySlot(ctx, id, node, at) })
 }
 
+func (f *Faulty) PauseReadySlot(ctx context.Context, id string, at time.Time) error {
+	return run(f, "PauseReadySlot", func() error { return f.Store.PauseReadySlot(ctx, id, at) })
+}
+
 func (f *Faulty) TakeReadySlot(ctx context.Context, node string, at time.Time) (cp.ReadySlot, error) {
 	return query(f, "TakeReadySlot", func() (cp.ReadySlot, error) { return f.Store.TakeReadySlot(ctx, node, at) })
 }

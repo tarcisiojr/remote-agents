@@ -33,9 +33,14 @@ const (
 	slotVacated = 5 * time.Second
 	// slotPlaced é quanto a sandbox espera por um nó antes de desistir da vaga.
 	slotPlaced = 25 * time.Second
-	// slotUndone limita desfazer a vaga em que ela não coube.
+	// slotUndone limita desfazer a vaga que não serviu. O pod da sandbox sai sem prazo para
+	// encerrar, então o que se espera são só os discos.
 	slotUndone = 20 * time.Second
 )
+
+// slotEvictable deixa o autoscaler do cluster tirar o nó em que só há vagas. Sem isto, um pod
+// sem controlador o prenderia ligado.
+const slotEvictable = "cluster-autoscaler.kubernetes.io/safe-to-evict"
 
 func slotPod(id, part string) string { return "ra-slot-" + part + "-" + id }
 
@@ -89,8 +94,11 @@ func (k *Kubernetes) slotPods(spec SlotSpec) []object {
 		part.spec["terminationGracePeriodSeconds"] = 1
 		pods = append(pods, object{
 			"apiVersion": "v1", "kind": "Pod",
-			"metadata": object{"name": slotPod(spec.ID, part.name), "labels": map[string]string{slotLabel: spec.ID, slotPartLabel: part.name}},
-			"spec":     part.spec,
+			"metadata": object{
+				"name": slotPod(spec.ID, part.name), "labels": map[string]string{slotLabel: spec.ID, slotPartLabel: part.name},
+				"annotations": map[string]string{slotEvictable: "true"},
+			},
+			"spec": part.spec,
 		})
 	}
 	return pods
@@ -129,10 +137,16 @@ type slotPodStatus struct {
 		Labels            map[string]string
 		DeletionTimestamp string
 	}
+	Spec struct {
+		NodeName string
+		Volumes  []struct {
+			PersistentVolumeClaim struct{ ClaimName string }
+		}
+	}
 	podStatus
 }
 
-// Slots junta os dois pods de cada vaga.
+// Slots junta os dois pods de cada vaga e confere os discos dela.
 func (k *Kubernetes) Slots(ctx context.Context) ([]Slot, error) {
 	var list struct{ Items []slotPodStatus }
 	if err := k.do(ctx, http.MethodGet, k.core("pods", "")+"?labelSelector="+url.QueryEscape(slotLabel), nil, &list); err != nil {
@@ -155,6 +169,15 @@ func (k *Kubernetes) Slots(ctx context.Context) ([]Slot, error) {
 		disk, hasDisk := pods[slotDisk]
 		slot := Slot{ID: id, Node: disk.Spec.NodeName, Unused: hasPlace, Problem: cmp.Or(place.problem(), disk.problem())}
 		slot.Whole = hasPlace && hasDisk && (place.Spec.NodeName == slot.Node || slot.Node == "")
+		if slot.Whole {
+			lost, err := k.slotDiskLost(ctx, disk)
+			if err != nil {
+				return nil, err
+			}
+			if lost != "" {
+				slot.Whole, slot.Problem = false, lost
+			}
+		}
 		slot.Ready = slot.Whole && slot.Node != "" && place.ready() && disk.ready()
 		out = append(out, slot)
 	}
@@ -162,7 +185,33 @@ func (k *Kubernetes) Slots(ctx context.Context) ([]Slot, error) {
 	return out, nil
 }
 
+// slotDiskLost diz que disco da vaga sumiu ou está saindo; vazio, nenhum. O pod que o segura
+// adia a saída, e quem o recebesse o perderia ao soltá-lo.
+func (k *Kubernetes) slotDiskLost(ctx context.Context, disk slotPodStatus) (string, error) {
+	for _, v := range disk.Spec.Volumes {
+		name := v.PersistentVolumeClaim.ClaimName
+		if name == "" {
+			continue
+		}
+		_, _, err := k.claim(ctx, name)
+		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrRemoving) {
+			return "o disco " + name + " foi apagado", nil
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+	return "", nil
+}
+
+// ready olha também a condição do pod: num nó que caiu, o cluster muda só ela, e os containers
+// continuam como o nó os deixou.
 func (p podStatus) ready() bool {
+	for _, c := range p.Status.Conditions {
+		if c.Type == "Ready" && c.Status != "True" {
+			return false
+		}
+	}
 	ready := len(p.Status.ContainerStatuses) > 0
 	for _, c := range p.Status.ContainerStatuses {
 		ready = ready && c.Ready
@@ -221,31 +270,51 @@ func (k *Kubernetes) LoginNode(ctx context.Context, ownerID string) (string, err
 
 // createOnSlot sobe a sandbox na vaga tomada. O disco só é solto com ela já no nó: em nenhum
 // instante ele fica sem uso, e o cluster não o desconecta.
+//
+// A vaga que falha em qualquer passo é desfeita com os discos, e o erro é ErrSlotMissed: quem a
+// tomou segue pelo caminho comum, e uma falha que não é dela se repete lá.
 func (k *Kubernetes) createOnSlot(ctx context.Context, spec Spec, aliases []object) (string, error) {
-	if err := k.vacate(ctx, spec.SandboxID); err != nil {
-		slog.WarnContext(ctx, "o lugar da vaga pronta não ficou livre", "sandbox", spec.SandboxID, "erro", err)
+	// Nada abaixo pode tocar nos discos de uma sandbox que já existe.
+	ref, err := k.Find(ctx, spec.SandboxID)
+	if err == nil { // uma queda não deixou guardar a referência
+		return ref, k.Start(ctx, ref, spec.size())
 	}
-	if err := k.ensureClaim(ctx, spec.WorkspaceVolume, k.cfg.WorkspaceSize, sandboxLabels(spec)); err != nil {
+	if !errors.Is(err, ErrNotFound) {
 		return "", err
 	}
-	ref, err := k.launch(ctx, spec, aliases)
-	if err != nil {
-		return "", err
-	}
-	landed, err := k.landed(ctx, ref, spec.SlotNode)
-	if err != nil {
-		return ref, err
+	landed := false
+	if spec.FitsSlot() {
+		ref, landed, err = k.launchOnSlot(ctx, spec, aliases)
 	}
 	if !landed {
-		if err := k.undoMissed(ctx, ref, spec); err != nil {
-			return "", fmt.Errorf("desfazendo a vaga pronta em que a sandbox não coube: %w", err)
+		if ctx.Err() != nil {
+			return ref, cmp.Or(err, ctx.Err())
 		}
-		return "", ErrSlotMissed
+		slog.WarnContext(ctx, "a vaga pronta não serviu à sandbox; desfazendo", "sandbox", spec.SandboxID, "erro", err)
+		return k.undoMissed(ctx, containerName(spec.SandboxID), spec)
 	}
 	if err := k.dropSlotPod(ctx, spec.SandboxID, slotDisk, nil); err != nil {
 		slog.WarnContext(ctx, "o disco da vaga pronta não foi solto", "sandbox", spec.SandboxID, "erro", err)
 	}
 	return ref, k.waitReady(ctx, ref)
+}
+
+// launchOnSlot troca o lugar pela sandbox e diz se ela caiu no nó da vaga. A referência vem vazia
+// se ela não chegou a ser criada.
+func (k *Kubernetes) launchOnSlot(ctx context.Context, spec Spec, aliases []object) (ref string, landed bool, err error) {
+	if err := k.vacate(ctx, spec.SandboxID); err != nil {
+		slog.WarnContext(ctx, "o lugar da vaga pronta não ficou livre", "sandbox", spec.SandboxID, "erro", err)
+	}
+	for _, volume := range []string{spec.WorkspaceVolume, spec.HomeVolume} {
+		if _, _, err := k.claim(ctx, volume); err != nil {
+			return "", false, err
+		}
+	}
+	if ref, err = k.launch(ctx, spec, aliases); err != nil {
+		return "", false, err
+	}
+	landed, err = k.landed(ctx, ref, spec.SlotNode)
+	return ref, landed, err
 }
 
 // vacate solta o lugar. Que ele demore a sair não impede nada: a sandbox tenta assim mesmo.
@@ -278,21 +347,41 @@ func (k *Kubernetes) landed(parent context.Context, ref, node string) (bool, err
 	return at == node, err
 }
 
-// undoMissed apaga a sandbox que não coube na vaga e os discos, que continuam presos ao outro
+// undoMissed apaga a sandbox que não ficou na vaga e os discos, que podem estar presos a outro
 // nó. Ela nunca chegou a usá-los: outros, novos, custam menos que esperar que se soltem.
-func (k *Kubernetes) undoMissed(ctx context.Context, ref string, spec Spec) error {
+//
+// O erro é ErrSlotMissed com tudo desfeito. Noutro, a referência diz de onde retomar: a sandbox,
+// se ela ficou, ou nenhuma, e retomar a cria de novo.
+func (k *Kubernetes) undoMissed(ctx context.Context, ref string, spec Spec) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, k.slotUndone)
 	defer cancel()
-	if err := k.Delete(ctx, ref); err != nil {
-		return err
+	failed := func(err error) error {
+		return fmt.Errorf("desfazendo a vaga pronta que não serviu: %w", err)
 	}
-	if err := k.DropSlot(ctx, spec.SandboxID); err != nil {
-		return err
-	}
-	for _, volume := range []string{spec.WorkspaceVolume, spec.HomeVolume} {
-		if err := k.dropClaim(ctx, volume); err != nil {
+	gone := func(path string, options any) error {
+		if err := k.do(ctx, http.MethodDelete, path, options, nil); !errors.Is(err, ErrNotFound) {
 			return err
 		}
+		return nil
 	}
-	return nil
+	if err := gone(k.statefulSet(ref), object{"propagationPolicy": "Background"}); err != nil {
+		return ref, failed(err)
+	}
+	// O pod tem 30 segundos para encerrar, mas não há nada a salvar nele.
+	err := cmp.Or(gone(k.core("secrets", ref), nil), gone(k.core("pods", ref+"-0"), object{"gracePeriodSeconds": 0}))
+	if err == nil {
+		err = k.waitGone(ctx, ref+"-0")
+	}
+	if err == nil {
+		err = k.DropSlot(ctx, spec.SandboxID)
+	}
+	for _, volume := range []string{spec.WorkspaceVolume, spec.HomeVolume} {
+		if err == nil {
+			err = k.dropClaim(ctx, volume)
+		}
+	}
+	if err != nil {
+		return "", failed(err)
+	}
+	return "", ErrSlotMissed
 }

@@ -221,7 +221,7 @@ func run(log *slog.Logger) error {
 	}
 	runner, _ := prov.(provider.WebEditorRunner)
 	slots, _ := prov.(provider.SlotRunner)
-	wantSlots, err := readySlots(slots != nil)
+	wantSlots, slotMemoryMB, err := readySlots(slots != nil)
 	if err != nil {
 		return err
 	}
@@ -313,7 +313,7 @@ func run(log *slog.Logger) error {
 		Platform: svc, Runner: runner, Relay: editorRelay{relay, relayAccess}, Keys: cfg.AgentKeys, Login: sessions.Check, Log: log, Now: time.Now, After: time.After,
 	})
 	svc.UseWebEditors(webEditors)
-	svc.UseReadySlots(slots, wantSlots, measures)
+	svc.UseReadySlots(slots, wantSlots, slotMemoryMB, measures)
 	sweepWebEditors(ctx, webEditors, log)
 	// O uso primeiro: ele precisa ver as sandboxes como a queda as deixou.
 	if err := errors.Join(svc.StartUsage(ctx), blueprints.Reconcile(ctx), svc.Reconcile(ctx), shares.Reconcile(ctx)); err != nil {
@@ -696,15 +696,23 @@ func computeProvider() (provider.Provider, error) {
 	}
 }
 
-// readySlots lê quantas vagas prontas manter. Só o Kubernetes as tem.
-func readySlots(offered bool) (int, error) {
-	raw := os.Getenv("CP_KUBE_READY_SLOTS")
-	if raw == "" || !offered {
-		return 0, nil
+// readySlots lê quantas vagas prontas manter e a memória de cada uma. Só o Kubernetes as tem.
+func readySlots(offered bool) (want, memoryMB int, err error) {
+	if !offered {
+		return 0, 0, nil
 	}
-	n, err := strconv.Atoi(raw)
-	if err != nil || n < 0 || n > cp.MaxReadySlots {
-		return 0, fmt.Errorf("CP_KUBE_READY_SLOTS precisa ser um número de 0 a %d", cp.MaxReadySlots)
+	if want, err = intBetween("CP_KUBE_READY_SLOTS", 0, 0, cp.MaxReadySlots); err != nil {
+		return 0, 0, err
+	}
+	memoryMB, err = intBetween("CP_KUBE_READY_SLOT_MEMORY_MB", cp.DefaultSlotMemoryMB, cp.MinSlotMemoryMB, cp.MaxSlotMemoryMB)
+	return want, memoryMB, err
+}
+
+// intBetween lê um número de low a high; vazio, vale fallback.
+func intBetween(name string, fallback, low, high int) (int, error) {
+	n, err := strconv.Atoi(env(name, strconv.Itoa(fallback)))
+	if err != nil || n < low || n > high {
+		return 0, fmt.Errorf("%s precisa ser um número de %d a %d", name, low, high)
 	}
 	return n, nil
 }

@@ -295,8 +295,10 @@ type ReadySlotStore interface {
 	ReadySlots(ctx context.Context) ([]ReadySlot, error)
 	ReadySlot(ctx context.Context, id string) (ReadySlot, error)
 	AddReadySlot(ctx context.Context, slot ReadySlot) error
-	// FinishReadySlot diz que a que se preparava ficou pronta em node.
+	// FinishReadySlot diz que a que se preparava, ou parou de responder, está pronta em node.
 	FinishReadySlot(ctx context.Context, id, node string, at time.Time) error
+	// PauseReadySlot deixa de oferecer a pronta que parou de responder. ErrNotFound se foi tomada.
+	PauseReadySlot(ctx context.Context, id string, at time.Time) error
 	// TakeReadySlot toma a pronta mais antiga, só de node se ele não é vazio. ErrNotFound se
 	// não há.
 	TakeReadySlot(ctx context.Context, node string, at time.Time) (ReadySlot, error)

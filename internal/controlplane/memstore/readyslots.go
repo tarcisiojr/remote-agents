@@ -46,9 +46,13 @@ func (s *Store) AddReadySlot(_ context.Context, slot cp.ReadySlot) error {
 }
 
 func (s *Store) FinishReadySlot(_ context.Context, id, node string, at time.Time) error {
-	return s.changeSlot(id, cp.SlotPreparing, false, func(slot *cp.ReadySlot) {
+	return s.changeSlot(id, false, func(slot *cp.ReadySlot) {
 		slot.State, slot.Node, slot.ReadyAt = cp.SlotReady, node, &at
-	})
+	}, cp.SlotPreparing, cp.SlotAway)
+}
+
+func (s *Store) PauseReadySlot(_ context.Context, id string, at time.Time) error {
+	return s.changeSlot(id, false, func(slot *cp.ReadySlot) { slot.State, slot.ReadyAt = cp.SlotAway, &at }, cp.SlotReady)
 }
 
 func (s *Store) TakeReadySlot(_ context.Context, node string, at time.Time) (cp.ReadySlot, error) {
@@ -65,19 +69,19 @@ func (s *Store) TakeReadySlot(_ context.Context, node string, at time.Time) (cp.
 }
 
 func (s *Store) ReturnReadySlot(_ context.Context, id string) error {
-	return s.changeSlot(id, cp.SlotTaken, true, func(slot *cp.ReadySlot) { slot.State, slot.TakenAt = cp.SlotReady, nil })
+	return s.changeSlot(id, true, func(slot *cp.ReadySlot) { slot.State, slot.TakenAt = cp.SlotReady, nil }, cp.SlotTaken)
 }
 
 func (s *Store) DropReadySlot(_ context.Context, id string, from cp.ReadySlotState) error {
-	return s.changeSlot(id, from, true, func(slot *cp.ReadySlot) { slot.State = cp.SlotDropping })
+	return s.changeSlot(id, true, func(slot *cp.ReadySlot) { slot.State = cp.SlotDropping }, from)
 }
 
-// changeSlot muda a vaga que está em from; com free, só se nenhuma sandbox tem o id dela.
-func (s *Store) changeSlot(id string, from cp.ReadySlotState, free bool, change func(*cp.ReadySlot)) error {
+// changeSlot muda a vaga que está em um dos estados from; com free, só se nenhuma sandbox tem o id dela.
+func (s *Store) changeSlot(id string, free bool, change func(*cp.ReadySlot), from ...cp.ReadySlotState) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	i := s.slotIndex(id)
-	if _, used := s.sandboxes[id]; i < 0 || s.readySlots[i].State != from || free && used {
+	if _, used := s.sandboxes[id]; i < 0 || !slices.Contains(from, s.readySlots[i].State) || free && used {
 		return cp.ErrNotFound
 	}
 	change(&s.readySlots[i])

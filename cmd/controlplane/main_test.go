@@ -173,11 +173,18 @@ func TestPrazoParaIniciarCabeNaOperacao(t *testing.T) {
 func TestQuantidadeDeVagasProntas(t *testing.T) {
 	for value, want := range map[string]int{"": 0, "0": 0, "2": 2, "10": 10, "11": -1, "-1": -1, "x": -1} {
 		t.Setenv("CP_KUBE_READY_SLOTS", value)
-		if got, err := readySlots(true); (err != nil) != (want < 0) || err == nil && got != want {
+		if got, _, err := readySlots(true); (err != nil) != (want < 0) || err == nil && got != want {
 			t.Errorf("%q: %d %v", value, got, err)
 		}
-		if got, err := readySlots(false); got != 0 || err != nil {
+		if got, _, err := readySlots(false); got != 0 || err != nil {
 			t.Errorf("%q sem Kubernetes: %d %v", value, got, err)
+		}
+	}
+	t.Setenv("CP_KUBE_READY_SLOTS", "1")
+	for value, want := range map[string]int{"": 2048, "512": 512, "4096": 4096, "262144": 262144, "511": -1, "262145": -1, "4Gi": -1} {
+		t.Setenv("CP_KUBE_READY_SLOT_MEMORY_MB", value)
+		if _, got, err := readySlots(true); (err != nil) != (want < 0) || err == nil && got != want {
+			t.Errorf("memória %q: %d %v", value, got, err)
 		}
 	}
 }

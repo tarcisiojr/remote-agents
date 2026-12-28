@@ -93,6 +93,13 @@ tolerations:
 {{- $slots -}}
 {{- end }}
 
+{{/* A memória de cada vaga pronta. */}}
+{{- define "ra.readySlotMemoryMB" -}}
+{{- $mb := .Values.sandboxes.readySlotMemoryMB | toString -}}
+{{- if or (not (regexMatch "^[0-9]{3,6}$" $mb)) (lt (int $mb) 512) (gt (int $mb) 262144) }}{{ fail (printf "sandboxes.readySlotMemoryMB precisa ser um número inteiro de 512 a 262144, veio %q" $mb) }}{{ end -}}
+{{- $mb -}}
+{{- end }}
+
 {{/* PriorityClass é do cluster inteiro: o namespace separa as instalações. */}}
 {{- define "ra.slotPriorityClass" -}}
 {{ .Values.sandboxes.namespace }}-ready-slot

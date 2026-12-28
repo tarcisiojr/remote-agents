@@ -125,6 +125,7 @@ spec:
             - { name: CP_KUBE_START_TIMEOUT, value: {{ .Values.sandboxes.startTimeout | quote }} }
             - { name: CP_KUBE_READY_SLOTS, value: {{ include "ra.readySlots" . | quote }} }
             {{- if ne (include "ra.readySlots" .) "0" }}
+            - { name: CP_KUBE_READY_SLOT_MEMORY_MB, value: {{ include "ra.readySlotMemoryMB" . | quote }} }
             - { name: CP_KUBE_SLOT_PRIORITY_CLASS, value: {{ include "ra.slotPriorityClass" . | quote }} }
             {{- end }}
             {{- if .Values.sandboxes.docker.enabled }}

@@ -612,7 +612,7 @@ type podStatus struct {
 	Spec     struct{ NodeName string }
 	Status   struct {
 		Phase             string
-		Conditions        []struct{ Type, Reason, Message string }
+		Conditions        []struct{ Type, Status, Reason, Message string }
 		ContainerStatuses []struct {
 			Ready bool
 			State struct {

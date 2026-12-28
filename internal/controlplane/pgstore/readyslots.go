@@ -30,7 +30,11 @@ func (s *Store) AddReadySlot(ctx context.Context, slot cp.ReadySlot) error {
 }
 
 func (s *Store) FinishReadySlot(ctx context.Context, id, node string, at time.Time) error {
-	return s.changeOne(ctx, "UPDATE ready_slots SET state = 'ready', node = $2, ready_at = $3 WHERE id = $1 AND state = 'preparing'", id, node, at)
+	return s.changeOne(ctx, "UPDATE ready_slots SET state = 'ready', node = $2, ready_at = $3 WHERE id = $1 AND state IN ('preparing', 'away')", id, node, at)
+}
+
+func (s *Store) PauseReadySlot(ctx context.Context, id string, at time.Time) error {
+	return s.changeOne(ctx, "UPDATE ready_slots SET state = 'away', ready_at = $2 WHERE id = $1 AND state = 'ready'", id, at)
 }
 
 func (s *Store) TakeReadySlot(ctx context.Context, node string, at time.Time) (cp.ReadySlot, error) {

@@ -3,7 +3,6 @@ package controlplane
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -24,6 +23,7 @@ type ReadySlotState string
 const (
 	SlotPreparing ReadySlotState = "preparing"
 	SlotReady     ReadySlotState = "ready"
+	SlotAway      ReadySlotState = "away"     // estava pronta, e o nó dela parou de responder
 	SlotTaken     ReadySlotState = "taken"    // a sandbox com o id dela existe ou está para existir
 	SlotDropping  ReadySlotState = "dropping" // os discos estão sendo apagados
 )
@@ -37,12 +37,20 @@ type ReadySlot struct {
 	// Config resume com que imagens, recursos e discos ela nasceu.
 	Config    string
 	CreatedAt time.Time
-	ReadyAt   *time.Time
-	TakenAt   *time.Time
+	// ReadyAt é desde quando ela está pronta ou, em SlotAway, sem responder.
+	ReadyAt *time.Time
+	TakenAt *time.Time
 }
 
 // MaxReadySlots é o máximo de vagas prontas de uma instalação.
 const MaxReadySlots = 10
+
+// A memória que uma vaga guarda. O padrão é o de uma sandbox padrão.
+const (
+	DefaultSlotMemoryMB = defaultMemoryMB
+	MinSlotMemoryMB     = minSizeMemoryMB
+	MaxSlotMemoryMB     = maxSizeMemoryMB
+)
 
 const (
 	// slotClaim é o prazo entre tomar a vaga e gravar a sandbox.
@@ -54,7 +62,9 @@ const (
 	// espera: ninguém está esperando, e conectar os discos já passou de quatro minutos.
 	slotPreparing = 15 * time.Minute
 	// slotSettled é por quanto tempo uma vaga precisa durar para as falhas de antes não contarem.
-	slotSettled = 10 * time.Minute
+	// É bem mais do que um autoscaler espera para tirar um nó ocioso, 10 minutos na maioria:
+	// senão ele o tiraria e a vaga o pediria de volta, sem parar.
+	slotSettled = time.Hour
 	// slotRetryMin e slotRetryMax são a espera para tentar de novo, que dobra a cada falha: cada
 	// tentativa cria discos.
 	slotRetryMin = time.Minute
@@ -82,8 +92,10 @@ type SlotMeter interface {
 type readySlots struct {
 	runner provider.SlotRunner // nil se o provider não as oferece
 	want   int
-	meter  SlotMeter
-	kick   chan struct{}
+	// memoryMB é quanto cada uma guarda, e a maior sandbox que cabe nela.
+	memoryMB int
+	meter    SlotMeter
+	kick     chan struct{}
 	// checked diz que as vagas do banco já foram comparadas com o cluster. Antes disso,
 	// nenhuma é usada: o banco pode ter voltado de um backup.
 	checked atomic.Bool
@@ -95,10 +107,11 @@ type readySlots struct {
 	retry time.Time
 }
 
-// UseReadySlots liga as vagas prontas. want é quantas manter; com zero, as que houver são
-// desfeitas. Chame antes de atender.
-func (s *Service) UseReadySlots(runner provider.SlotRunner, want int, meter SlotMeter) {
-	s.slots.runner, s.slots.want, s.slots.meter, s.slots.kick = runner, want, meter, make(chan struct{}, 1)
+// UseReadySlots liga as vagas prontas. want é quantas manter, e memoryMB, o tamanho delas; com
+// zero vagas, as que houver são desfeitas. Chame antes de atender.
+func (s *Service) UseReadySlots(runner provider.SlotRunner, want, memoryMB int, meter SlotMeter) {
+	k := &s.slots
+	k.runner, k.want, k.memoryMB, k.meter, k.kick = runner, want, memoryMB, meter, make(chan struct{}, 1)
 }
 
 // ReadySlotsView é o que quem administra vê das vagas prontas.
@@ -133,15 +146,13 @@ func countReady(list []ReadySlot) int {
 // sandboxVolumes são os discos que nascem e são apagados com uma sandbox.
 func sandboxVolumes(id string) []string { return []string{WorkspaceVolume(id), HomeVolume(id)} }
 
-// fitsSlot diz se a sandbox do blueprint usaria os discos de uma vaga como eles são: vazios e
-// do tamanho padrão.
-func fitsSlot(bp Blueprint) bool { return bp.DiskGB == 0 && !bp.Docker && bp.TemplateVolume == "" }
-
 // sandboxID é o id de uma sandbox nova: o de uma vaga pronta, que passa a ser dela, ou um
-// sorteado. Uma falha aqui só faz a criação seguir o caminho comum.
-func (s *Service) sandboxID(ctx context.Context, ownerID string, bp Blueprint) (id string, slotted bool) {
+// sorteado. res é o que ela vai receber: a que pede mais que a vaga não caberia no lugar dela
+// com o nó cheio. Uma falha aqui só faz a criação seguir o caminho comum.
+func (s *Service) sandboxID(ctx context.Context, ownerID string, bp Blueprint, res Resources) (id string, slotted bool) {
 	k := &s.slots
-	if k.runner == nil || k.want == 0 || !k.checked.Load() || !fitsSlot(bp) {
+	fits := provider.Spec{DiskGB: res.DiskGB, Docker: res.Docker, TemplateVolume: bp.TemplateVolume}.FitsSlot() && res.MemoryMB <= k.memoryMB
+	if k.runner == nil || k.want == 0 || !k.checked.Load() || !fits {
 		return ids.New("sbx-"), false
 	}
 	node, err := k.runner.LoginNode(ctx, ownerID)
@@ -174,47 +185,52 @@ func (s *Service) returnSlot(ctx context.Context, id string, refusal error) {
 }
 
 // slotOf é a vaga que a sandbox tomou, também numa criação que uma queda interrompeu; sem ela,
-// o valor zero.
-func (s *Service) slotOf(ctx context.Context, sandboxID string) (ReadySlot, error) {
+// o valor zero. Com o banco em falha, quem diz é o cluster, e na dúvida a criação segue sem ela.
+func (s *Service) slotOf(ctx context.Context, sandboxID string) ReadySlot {
 	if s.slots.runner == nil {
-		return ReadySlot{}, nil
+		return ReadySlot{}
 	}
 	slot, err := s.store.ReadySlot(ctx, sandboxID)
-	if errors.Is(err, ErrNotFound) {
-		return ReadySlot{}, nil
+	if err == nil || errors.Is(err, ErrNotFound) {
+		return slot
 	}
-	return slot, err
+	s.log.WarnContext(ctx, "a vaga pronta da sandbox não foi lida do banco; procurando no cluster", "sandbox", sandboxID, "erro", err)
+	live, err := s.slots.runner.Slots(ctx)
+	if err != nil {
+		s.log.WarnContext(ctx, "a vaga pronta da sandbox não foi achada; criando sem ela", "sandbox", sandboxID, "erro", err)
+	}
+	for _, l := range live {
+		if l.ID == sandboxID {
+			return ReadySlot{ID: l.ID, Node: l.Node}
+		}
+	}
+	return ReadySlot{}
 }
 
-// born pede a sandbox ao provider, na vaga pronta dela, se houver uma. A vaga acaba aqui, dê
-// certo ou não: daqui em diante os discos são da sandbox.
-func (s *Service) born(ctx context.Context, spec provider.Spec) (string, error) {
-	slot, err := s.slotOf(ctx, spec.SandboxID)
-	if err != nil {
-		return "", fmt.Errorf("procurando a vaga pronta da sandbox: %w", err)
-	}
+// born pede a sandbox ao provider, na vaga pronta dela, se houver uma. A vaga acaba aqui, menos
+// se nada foi criado: ela diz à próxima tentativa que os discos ainda são os da vaga.
+func (s *Service) born(ctx context.Context, spec provider.Spec) (ref string, err error) {
 	start, how := time.Now(), SlotNone
-	if slot.ID != "" && (spec.DiskGB > 0 || spec.Docker || spec.TemplateVolume != "") {
-		// O blueprint mudou entre uma queda e a pessoa retomar: os discos da vaga não servem mais.
-		if err := s.releaseSlot(ctx, slot.ID); err != nil {
-			return "", fmt.Errorf("soltando a vaga pronta da sandbox: %w", err)
-		}
-		slot = ReadySlot{}
-	}
-	if slot.ID != "" {
+	// O blueprint pode ter mudado entre uma queda e a pessoa retomar. Se os discos não servem
+	// mais, é o provider que os troca.
+	if slot := s.slotOf(ctx, spec.SandboxID); slot.Node != "" {
 		how, spec.SlotNode = SlotUsed, slot.Node
 		defer func() {
 			ctx, cancel := ending(ctx)
 			defer cancel()
-			if err := s.releaseSlot(ctx, slot.ID); err != nil {
+			release := s.releaseSlot
+			if err != nil && ref == "" && how == SlotUsed {
+				release = s.slots.runner.DropSlot
+			}
+			if err := release(ctx, slot.ID); err != nil {
 				s.log.WarnContext(ctx, "a vaga pronta não foi solta; a próxima conferência a solta", "sandbox", slot.ID, "erro", err)
 			}
 			s.wakeSlots()
 		}()
 	}
-	ref, err := s.prov.Create(ctx, spec)
+	ref, err = s.prov.Create(ctx, spec)
 	if errors.Is(err, provider.ErrSlotMissed) {
-		s.log.InfoContext(ctx, "a sandbox não coube no nó da vaga pronta; criando pelo caminho comum", "sandbox", spec.SandboxID)
+		s.log.InfoContext(ctx, "a vaga pronta não serviu à sandbox; criando pelo caminho comum", "sandbox", spec.SandboxID)
 		how, spec.SlotNode = SlotMissed, ""
 		ref, err = s.prov.Create(ctx, spec)
 	}
@@ -304,7 +320,8 @@ func (s *Service) KeepReadySlots(ctx context.Context) error {
 	kept, ready, preparing := 0, 0, false
 	for _, slot := range list {
 		if slot.State == SlotTaken {
-			errs = append(errs, s.settleTaken(ctx, slot))
+			_, holding := found[slot.ID]
+			errs = append(errs, s.settleTaken(ctx, slot, holding))
 			continue
 		}
 		stays, err := s.keepSlot(ctx, &slot, found[slot.ID], kept < k.want && (config == "" || slot.Config == config))
@@ -347,10 +364,22 @@ func (s *Service) keepSlot(ctx context.Context, slot *ReadySlot, live provider.S
 	switch {
 	case slot.State == SlotDropping || !wanted:
 		return false, s.undoSlot(ctx, *slot)
-	case !live.Whole || slot.State == SlotReady && live.Node != slot.Node:
-		// O lugar foi cedido a uma sandbox, ou alguém apagou um dos pods.
+	case !live.Whole || slot.State != SlotPreparing && live.Node != slot.Node:
+		// O lugar foi cedido a uma sandbox, o autoscaler tirou o nó, ou alguém apagou um dos
+		// pods ou dos discos.
 		s.slotFailed(ctx, *slot, "a vaga pronta perdeu o lugar ou os discos", live.Problem)
 		return false, s.undoSlot(ctx, *slot)
+	case slot.State == SlotReady && !live.Ready:
+		// O nó pode voltar em segundos. Se não voltar, o cluster tira os pods dele.
+		s.log.WarnContext(ctx, "a vaga pronta parou de responder", "vaga", slot.ID, "nó", slot.Node)
+		err := s.store.PauseReadySlot(ctx, slot.ID, now)
+		if errors.Is(err, ErrNotFound) {
+			return false, nil // foi tomada agora
+		}
+		if err == nil {
+			slot.State = SlotAway
+		}
+		return true, err
 	case slot.State == SlotReady:
 		if slot.ReadyAt != nil && now.Sub(*slot.ReadyAt) >= slotSettled {
 			s.slots.fails = 0
@@ -362,11 +391,19 @@ func (s *Service) keepSlot(ctx context.Context, slot *ReadySlot, live provider.S
 		}
 		slot.State = SlotReady
 		return true, nil
-	case now.Sub(slot.CreatedAt) >= slotPreparing:
+	case now.Sub(slot.since()) >= slotPreparing:
 		s.slotFailed(ctx, *slot, "a vaga não ficou pronta a tempo", live.Problem)
 		return false, s.undoSlot(ctx, *slot)
 	}
 	return true, nil
+}
+
+// since é desde quando se espera que ela fique pronta.
+func (slot ReadySlot) since() time.Time {
+	if slot.State == SlotAway && slot.ReadyAt != nil {
+		return *slot.ReadyAt
+	}
+	return slot.CreatedAt
 }
 
 // slotFailed adia a próxima tentativa.
@@ -381,8 +418,9 @@ func (s *Service) slotFailed(ctx context.Context, slot ReadySlot, message, probl
 	s.log.WarnContext(ctx, message, "vaga", slot.ID, "motivo", problem, "nova tentativa em", wait)
 }
 
-// settleTaken termina o que uma queda interrompeu depois de a vaga ser tomada.
-func (s *Service) settleTaken(ctx context.Context, slot ReadySlot) error {
+// settleTaken termina o que uma queda interrompeu depois de a vaga ser tomada. holding diz que
+// os pods dela ainda existem.
+func (s *Service) settleTaken(ctx context.Context, slot ReadySlot, holding bool) error {
 	sb, err := s.store.GetSandbox(ctx, slot.ID)
 	switch {
 	case errors.Is(err, ErrNotFound):
@@ -394,6 +432,14 @@ func (s *Service) settleTaken(ctx context.Context, slot ReadySlot) error {
 		return err
 	case sb.State == StateProvisioning || sb.State == StateResuming:
 		return nil // born a solta
+	case sb.State == StateFailed && sb.ProviderRef == "":
+		// Nada foi criado. Ao retomar, o blueprint pode pedir outros discos, e é pela vaga que
+		// born sabe que estes nunca foram usados. Aqui eles não são apagados: a pessoa pode
+		// retomar agora.
+		if !holding {
+			return nil
+		}
+		return s.slots.runner.DropSlot(ctx, slot.ID)
 	}
 	return s.releaseSlot(ctx, slot.ID)
 }
@@ -451,7 +497,7 @@ func (s *Service) addSlot(ctx context.Context, spec provider.SlotSpec, config st
 	return errors.Join(err, s.undoSlot(ctx, slot))
 }
 
-// slotSpec é a vaga de uma sandbox padrão, com os agentes que a organização deixa usar.
+// slotSpec é a vaga de uma sandbox de memoryMB, com os agentes que a organização deixa usar.
 func (s *Service) slotSpec(ctx context.Context) (provider.SlotSpec, error) {
 	agents, err := s.Agents(ctx)
 	if err != nil {
@@ -466,6 +512,6 @@ func (s *Service) slotSpec(ctx context.Context) (provider.SlotSpec, error) {
 		return provider.SlotSpec{}, err
 	}
 	slices.SortFunc(images, func(a, b provider.AgentImage) int { return strings.Compare(a.ID, b.ID) })
-	memoryMB, cpus := resources(Blueprint{})
-	return provider.SlotSpec{Image: s.cfg.SandboxImage, MemoryMB: memoryMB, CPUs: cpus, Agents: images}, nil
+	_, cpus := resources(Blueprint{}) // o que se reserva de processador é o mesmo para todas
+	return provider.SlotSpec{Image: s.cfg.SandboxImage, MemoryMB: s.slots.memoryMB, CPUs: cpus, Agents: images}, nil
 }
