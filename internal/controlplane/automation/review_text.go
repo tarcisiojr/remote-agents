@@ -171,12 +171,16 @@ type ReviewChange struct {
 	Diff  string `json:"diff,omitempty"`
 	Part  int    `json:"part,omitempty"`
 	Parts int    `json:"parts,omitempty"`
+	// Hidden é o que o diff do arquivo pedido tem e não se vê.
+	Hidden *HiddenReport `json:"hiddenCharacters,omitempty"`
 }
 
 // ReviewFile é um arquivo da mudança.
 type ReviewFile struct {
 	Path  string `json:"path"`
 	Added int    `json:"addedLines"`
+	// HiddenLines são as linhas acrescentadas com algo que não se vê; quais, vem com path.
+	HiddenLines int `json:"linesWithHiddenCharacters,omitempty"`
 	// Omitted diz que o servidor não mostrou o diff.
 	Omitted bool `json:"omitted,omitempty"`
 }
@@ -217,18 +221,27 @@ func (a *Service) ReadChange(ctx context.Context, sandboxID, path string, part i
 		})
 	}
 	c := r.Change
-	out := ReviewChange{Notice: untrusted, Title: c.Title, Author: c.Author, SourceBranch: c.SourceBranch, TargetBranch: c.TargetBranch, Commit: c.Head}
+	out := ReviewChange{
+		Notice: untrusted, Title: cp.StripHiddenLine(c.Title), Author: cp.StripHiddenLine(c.Author),
+		SourceBranch: cp.StripHiddenLine(c.SourceBranch), TargetBranch: cp.StripHiddenLine(c.TargetBranch), Commit: c.Head,
+	}
+	paths := shownPaths(r.Files)
 	if path == "" {
-		out.Description = shortText(c.Description, maxDescription)
-		for _, f := range r.Files {
-			out.Files = append(out.Files, ReviewFile{Path: f.Path, Added: len(scm.AddedLines(f.Patch)), Omitted: f.Omitted})
+		out.Description = shortText(cp.StripHidden(c.Description), maxDescription)
+		for i, f := range r.Files {
+			added := scm.AddedLines(f.Patch)
+			out.Files = append(out.Files, ReviewFile{Path: paths[i], Added: len(added), HiddenLines: len(hiddenLines(added)), Omitted: f.Omitted})
 		}
 		for _, p := range r.Comments {
-			out.Previous = append(out.Previous, ReviewComment{Number: p.Number, Path: p.Path, Line: p.Line, Severity: p.Severity, Text: p.Text})
+			shown := cp.ShowHidden(p.Path)
+			if i := slices.IndexFunc(r.Files, func(f scm.FileDiff) bool { return f.Path == p.Path }); i >= 0 {
+				shown = paths[i]
+			}
+			out.Previous = append(out.Previous, ReviewComment{Number: p.Number, Path: shown, Line: p.Line, Severity: p.Severity, Text: cp.StripHidden(p.Text)})
 		}
 		return out, nil
 	}
-	i := slices.IndexFunc(r.Files, func(f scm.FileDiff) bool { return f.Path == path })
+	i := slices.Index(paths, path)
 	if i < 0 {
 		return ReviewChange{}, fmt.Errorf("%w: %q não está na mudança; chame read_change sem path para ver os arquivos", cp.ErrInvalidInput, path)
 	}
@@ -238,6 +251,7 @@ func (a *Service) ReadChange(ctx context.Context, sandboxID, path string, part i
 		return ReviewChange{}, fmt.Errorf("%w: o diff deste arquivo tem %d partes", cp.ErrInvalidInput, len(parts))
 	}
 	out.Diff = parts[out.Part-1]
+	out.Hidden = hiddenReport(hiddenLines(scm.AddedLines(r.Files[i].Patch)))
 	return out, nil
 }
 

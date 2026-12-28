@@ -83,6 +83,7 @@ func checkResult(j reviewJob, result cp.ReviewResult) (cp.ReviewResult, error) {
 	for _, c := range j.Comments {
 		previous[c.Number] = true
 	}
+	paths := shownPaths(j.Files)
 	for i := range result.Findings {
 		f := &result.Findings[i]
 		where := fmt.Sprintf("comments[%d]", i)
@@ -92,8 +93,12 @@ func checkResult(j reviewJob, result cp.ReviewResult) (cp.ReviewResult, error) {
 		if !slices.Contains(cp.FindingSeverities, f.Severity) {
 			return result, fmt.Errorf("%w: %s.severity deve ser %s", cp.ErrInvalidInput, where, strings.Join(cp.FindingSeverities, ", "))
 		}
-		if _, ok := addedLine(j.Files, f.Path, f.Line); !ok {
-			return result, fmt.Errorf("%w: %s aponta para %s:%d, que não é uma linha acrescentada pela mudança; use uma das linhas marcadas com + em read_change", cp.ErrInvalidInput, where, f.Path, f.Line)
+		shown, at := f.Path, slices.Index(paths, f.Path)
+		if at >= 0 {
+			f.Path = j.Files[at].Path // o do servidor: o agente leu o de shownPaths
+		}
+		if _, ok := addedLine(j.Files, f.Path, f.Line); at < 0 || !ok {
+			return result, fmt.Errorf("%w: %s aponta para %s:%d, que não é uma linha acrescentada pela mudança; use uma das linhas marcadas com + em read_change", cp.ErrInvalidInput, where, shown, f.Line)
 		}
 		if f.Previous != 0 {
 			if !previous[f.Previous] {

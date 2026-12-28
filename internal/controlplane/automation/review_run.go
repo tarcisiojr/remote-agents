@@ -193,7 +193,7 @@ func (a *Service) prepareReview(ctx context.Context, j *reviewJob, known *review
 	if err != nil {
 		return err
 	}
-	change.Title, change.Description = cleanText(change.Title), cleanText(change.Description)
+	change.Title, change.Description = cp.StripHiddenLine(change.Title), cp.StripHidden(change.Description)
 	j.Head, j.Title, j.URL = change.Head, change.Title, change.URL
 	if err := a.checkWanted(ctx, *j, change); err != nil {
 		return err

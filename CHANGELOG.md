@@ -4,6 +4,10 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+### Segurança
+
+- **Os textos de fora chegam ao agente também sem os demais caracteres que não aparecem para quem os revisa**, em issues, comentários, eventos, logs do CI e no título e na descrição de MRs e PRs; no diff, que não muda, o [revisor de código](docs/operations/revisor-de-codigo.md#o-que-o-revisor-alcança) recebe um aviso com as linhas novas que os têm.
+
 ## [0.19.0] - 2026-12-28
 
 No Kubernetes, uma sandbox que demora a iniciar diz o que falta e não é mais dada como falha enquanto o cluster anda. Não há migração do banco.
