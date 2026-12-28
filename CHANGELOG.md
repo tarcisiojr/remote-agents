@@ -4,6 +4,8 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+## [0.16.0] - 2026-12-27
+
 Vagas prontas para criar sandboxes mais rápido no Kubernetes. **Há uma migração do banco** (0092), que só cria uma tabela.
 
 ### Adicionado
@@ -537,7 +539,8 @@ A primeira versão. A plataforma funciona no ambiente local e no Kubernetes, mas
 
 - Uma sandbox com mais de 30 dias deixava de conectar para sempre, no Docker e no Kubernetes. Agora ela continua conectada, e as que já tinham parado voltam ao retomar.
 
-[Não lançado]: https://github.com/tarcisiojr/remote-agents/compare/v0.15.0...main
+[Não lançado]: https://github.com/tarcisiojr/remote-agents/compare/v0.16.0...main
+[0.16.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.13.2...v0.14.0
 [0.13.2]: https://github.com/tarcisiojr/remote-agents/compare/v0.13.1...v0.13.2
