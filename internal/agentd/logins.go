@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"remote-agents/internal/adapter"
+	"remote-agents/internal/agentlogin"
 	"remote-agents/internal/protocol"
 )
 
@@ -18,28 +19,58 @@ var (
 	ErrOtherLogin = errors.New("o login guardado é de outra conta")
 	// ErrLoginNotOwned: o que está no lugar do login é de outro usuário, e quem roda não o apaga.
 	ErrLoginNotOwned = errors.New("o login guardado é de outro usuário do sistema")
+	// ErrLoginRefused recusa ligar a sandbox: um login não é de uma conta aceita.
+	ErrLoginRefused = errors.New("há um login de uma conta que a pessoa ainda não aceitou")
 )
 
 // RunLogins escreve em out, em JSON, de que conta é o login de cada agente guardado em dir.
 // Quem o chama é a plataforma, num container à parte e com a pasta só para leitura: qualquer
 // sandbox da pessoa pode ter escrito nela.
 func RunLogins(dir string, out io.Writer) error {
-	root, err := os.OpenRoot(dir)
+	logins, err := savedLogins(dir)
 	if err != nil {
 		return err
+	}
+	return json.NewEncoder(out).Encode(logins)
+}
+
+// CheckLogins é RunLogins que também decide: com um login fora das contas de known, devolve
+// ErrLoginRefused, já com a lista escrita. Os erros não dizem as contas: vão para o log do pod.
+func CheckLogins(dir, known string, out io.Writer) error {
+	trusts, err := agentlogin.Decode(known)
+	if err != nil {
+		return err
+	}
+	logins, err := savedLogins(dir)
+	if err != nil {
+		return err
+	}
+	if err := json.NewEncoder(out).Encode(logins); err != nil {
+		return err
+	}
+	if !trusts.Allows(logins) {
+		return ErrLoginRefused
+	}
+	return nil
+}
+
+func savedLogins(dir string) ([]protocol.SavedLogin, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
 	}
 	defer root.Close()
 	logins := []protocol.SavedLogin{}
 	for _, a := range adapter.All() {
 		login, _, err := savedLogin(root, a)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if login != nil {
 			logins = append(logins, *login)
 		}
 	}
-	return json.NewEncoder(out).Encode(logins)
+	return logins, nil
 }
 
 // EraseLogin apaga de dir o login do agente se ele ainda é de account; senão, ErrOtherLogin.

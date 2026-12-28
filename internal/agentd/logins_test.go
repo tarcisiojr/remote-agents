@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"remote-agents/internal/adapter"
+	"remote-agents/internal/agentlogin"
 	"remote-agents/internal/protocol"
 )
 
@@ -225,3 +226,60 @@ func TestApagarSoOLoginDaContaDita(t *testing.T) {
 		t.Errorf("quem não divide o login: %v", err)
 	}
 }
+
+// A conferência no pod da sandbox: o que foi lido sai sempre, e o erro nunca diz a conta.
+func TestConferirOsLoginsComAsContasAceitas(t *testing.T) {
+	const orgB = "33333333-3333-4333-8333-333333333333"
+	dir := t.TempDir()
+	path := filepath.Join(dir, "claude", ".credentials.json")
+	check := func(known string) (string, error) {
+		var out bytes.Buffer
+		err := CheckLogins(dir, known, &out)
+		if err != nil && (strings.Contains(err.Error(), orgA) || strings.Contains(err.Error(), orgB)) {
+			t.Errorf("o erro vai para o log do pod: %v", err)
+		}
+		return strings.TrimSpace(out.String()), err
+	}
+	accepts := func(account string) string {
+		return agentlogin.Trusts{"claude": {Accounts: []string{account}, Known: true}}.Encode()
+	}
+	if out, err := check(accepts(orgB)); err != nil || out != "[]" {
+		t.Errorf("sem login: %s %v", out, err)
+	}
+	if err := errors.Join(os.Mkdir(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(claudeLogin(`,"organizationUuid":"`+orgA+`"`)), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	read := `[{"agent":"claude","account":"` + orgA + `"}]`
+	for name, c := range map[string]struct {
+		known string
+		want  error
+	}{
+		"aceita": {accepts(orgA), nil}, "primeira": {`{"claude":{}}`, nil},
+		"outra": {accepts(orgB), ErrLoginRefused}, "fora da lista": {`{}`, ErrLoginRefused},
+	} {
+		if out, err := check(c.known); !errors.Is(err, c.want) || out != read {
+			t.Errorf("%s: %s %v", name, out, err)
+		}
+	}
+	for _, bad := range []string{"", "null", orgB} {
+		if out, err := check(bad); err == nil || errors.Is(err, ErrLoginRefused) || out != "" {
+			t.Errorf("sem a lista, não há veredito: %q %s %v", bad, out, err)
+		}
+	}
+	if err := errors.Join(os.Remove(path), os.Symlink("/dev/null", path)); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := check(`{"claude":{}}`); !errors.Is(err, ErrLoginRefused) || !strings.Contains(out, `"odd":true`) {
+		t.Errorf("um link, nem na primeira vez: %s %v", out, err)
+	}
+	if err := CheckLogins(filepath.Join(dir, "nada"), `{}`, &bytes.Buffer{}); err == nil || errors.Is(err, ErrLoginRefused) {
+		t.Errorf("sem a pasta: %v", err)
+	}
+	if err := CheckLogins(dir, `{}`, brokenWriter{}); err == nil || errors.Is(err, ErrLoginRefused) {
+		t.Errorf("sem conseguir dizer o que leu: %v", err)
+	}
+}
+
+type brokenWriter struct{}
+
+func (brokenWriter) Write([]byte) (int, error) { return 0, errors.New("sem espaço") }

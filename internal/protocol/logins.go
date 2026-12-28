@@ -10,6 +10,14 @@ const (
 	OtherLoginExit = 3
 	// LoginNotOwnedExit é o de quando o que há no lugar do login é de outro usuário do sistema.
 	LoginNotOwnedExit = 4
+	// CheckLoginsCommand é LoginsCommand que também decide, com as contas de KnownLoginsEnv. Roda
+	// no pod da sandbox, antes do agente, com a imagem da plataforma.
+	CheckLoginsCommand = "check-logins"
+	// KnownLoginsEnv traz as contas aceitas, em JSON (agentlogin.Trusts).
+	KnownLoginsEnv = "AGENTD_KNOWN_LOGINS"
+	// LoginRefusedExit é o de CheckLoginsCommand quando há um login que não está entre elas. A
+	// lista do que foi lido sai do mesmo jeito.
+	LoginRefusedExit = 5
 )
 
 // SavedLogin é o login de um agente no volume da pessoa. Nunca traz token nem senha.

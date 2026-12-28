@@ -102,6 +102,16 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) == 3 && os.Args[1] == protocol.CheckLoginsCommand {
+		if err := agentd.CheckLogins(os.Args[2], os.Getenv(protocol.KnownLoginsEnv), os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "agentd:", err)
+			if errors.Is(err, agentd.ErrLoginRefused) {
+				os.Exit(protocol.LoginRefusedExit)
+			}
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 5 && os.Args[1] == protocol.EraseLoginCommand {
 		if err := agentd.EraseLogin(os.Args[2], os.Args[3], os.Args[4]); err != nil {
 			fmt.Fprintln(os.Stderr, "agentd:", err)
