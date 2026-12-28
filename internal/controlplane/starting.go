@@ -142,6 +142,13 @@ func (op *startOp) end() {
 	}
 }
 
+// wasCanceled informa se alguém a cancelou, mesmo depois de ela terminar.
+func (op *startOp) wasCanceled() bool {
+	op.owner.mu.Lock()
+	defer op.owner.mu.Unlock()
+	return op.canceled
+}
+
 // watch guarda a etapa que o provider disser com o contexto devolvido. Cada operação tem a dela: o
 // que uma já terminada disser não aparece na seguinte.
 func (op *startOp) watch(ctx context.Context) context.Context {
@@ -208,8 +215,9 @@ func resumeCanceled(sb Sandbox) (Sandbox, bool) {
 // resumeCanceledNote é a da sandbox que nunca chegou a existir e cuja retomada foi cancelada.
 const resumeCanceledNote = "Retomada cancelada. O ambiente desta sandbox ainda não foi criado: retome-a para tentar de novo."
 
-// ResumeCanceled informa se alguém cancelou a retomada da sandbox, ou a suspendeu. A que a plataforma
-// não conseguiu ligar diz o motivo em LastError.
+// ResumeCanceled informa se a sandbox está parada sem que ligá-la tenha falhado: alguém cancelou a
+// retomada, ou ela foi suspensa. Só diz que foi um cancelamento a quem acabou de pedir a sandbox; para
+// uma retomada, prefira ResumeWatched.
 func (sb Sandbox) ResumeCanceled() bool {
 	return sb.State == StateSuspended && sb.LastError == "" || sb.State == StateFailed && sb.LastError == resumeCanceledNote
 }

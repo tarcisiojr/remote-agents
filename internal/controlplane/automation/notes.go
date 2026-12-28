@@ -402,23 +402,8 @@ func (a *Service) sandboxGone(ctx context.Context, task cp.Task) (bool, error) {
 
 // reopen continua a conversa da tarefa numa sessão nova da mesma sandbox.
 func (a *Service) reopen(ctx context.Context, owner cp.User, t cp.Trigger, task cp.Task, session, prompt string) error {
-	sb, err := a.store.GetSandbox(ctx, task.SandboxID)
+	sb, err := a.wake(ctx, owner, task.SandboxID)
 	if err != nil {
-		return err
-	}
-	if sb.State == cp.StateSuspended || sb.State == cp.StateFailed {
-		if cp.VolumeInDoubt(sb) {
-			return fmt.Errorf("%w: a sandbox espera uma pessoa conferir o workspace e retomá-la: %s", cp.ErrConflict, sb.LastError)
-		}
-		// Uma pessoa retoma mesmo sem verba, para salvar o que fez; a automação espera.
-		if err := a.svc.CheckTeamBudget(ctx, sb.TeamID); err != nil {
-			return err
-		}
-		if _, err := a.svc.Resume(ctx, owner, sb.ID); err != nil {
-			return err
-		}
-	}
-	if err := a.waitReady(ctx, sb.ID); err != nil {
 		return err
 	}
 	cmd, err := a.taskCommand(ctx, t, task, sb, true, prompt)
@@ -434,6 +419,41 @@ func (a *Service) reopen(ctx context.Context, owner cp.User, t cp.Trigger, task 
 		}
 	}
 	return a.store.UpdateTask(ctx, task.ID, "", session, cp.TaskRunning, "")
+}
+
+// wake espera a sandbox da tarefa ficar pronta e, se preciso, a retoma. A que está parando para
+// primeiro. Só é droppedError a apagada, ou se alguém cancelou a retomada pedida aqui.
+func (a *Service) wake(ctx context.Context, owner cp.User, id string) (cp.Sandbox, error) {
+	var canceled func() bool // nil enquanto ninguém a retomou daqui
+	for {
+		sb, err := a.store.GetSandbox(ctx, id)
+		if err != nil {
+			return sb, err
+		}
+		if sb.State == cp.StateSuspended || sb.State == cp.StateFailed {
+			if cp.VolumeInDoubt(sb) {
+				return sb, fmt.Errorf("%w: a sandbox espera uma pessoa conferir o workspace e retomá-la: %s", cp.ErrConflict, sb.LastError)
+			}
+			// Uma pessoa retoma mesmo sem verba, para salvar o que fez; a automação espera.
+			if err := a.svc.CheckTeamBudget(ctx, sb.TeamID); err != nil {
+				return sb, err
+			}
+			if _, canceled, err = a.svc.ResumeWatched(ctx, owner, sb.ID); err != nil {
+				return sb, err
+			}
+		}
+		err = a.waitReady(ctx, sb.ID)
+		stopped, ok := errors.AsType[*stoppedError](err)
+		switch {
+		case !ok:
+			return sb, err
+		case canceled != nil && canceled():
+			return sb, errResumeDropped
+		case stopped.sb.State != cp.StateSuspended || canceled != nil && stopped.sb.LastError != "":
+			return sb, err // ela falhou, ou a retomada foi recusada
+		}
+		// Foi suspensa enquanto se esperava, por ociosidade, por exemplo: quem escreveu precisa dela ligada.
+	}
 }
 
 // settle espera o agente de uma sessão recém-aberta começar a ler o teclado.

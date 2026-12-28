@@ -560,8 +560,12 @@ func (s *Service) record(ctx context.Context, id string, from, next SandboxState
 		}
 		if err = s.store.UpdateSandbox(ctx, id, from, next, ref, msg); errors.Is(err, ErrConflict) {
 			// A resposta da tentativa anterior pode ter se perdido depois de gravada.
-			if now, getErr := s.store.GetSandbox(ctx, id); getErr == nil && now.State == next && now.LastError == msg {
+			now, getErr := s.store.GetSandbox(ctx, id)
+			switch {
+			case getErr == nil && now.State == next && now.LastError == msg:
 				return nil
+			case getErr != nil && !errors.Is(getErr, ErrNotFound): // sem saber, não é um cancelamento
+				err = fmt.Errorf("conferindo o que ficou gravado: %w", getErr)
 			}
 		}
 	}
@@ -955,27 +959,42 @@ func (s *Service) suspend(ctx context.Context, user User, id, note string, c sta
 // container foi removido por fora, é refeito sobre os volumes que ficaram. O orçamento
 // do time não a impede: quem parou precisa poder salvar o que fez.
 func (s *Service) Resume(ctx context.Context, user User, id string) (Sandbox, error) {
+	sb, _, err := s.ResumeWatched(ctx, user, id)
+	return sb, err
+}
+
+// ResumeWatched é Resume para quem espera a sandbox ligar: canceled informa se alguém cancelou esta
+// retomada. A que terminou de ligar e foi suspensa depois não foi cancelada.
+func (s *Service) ResumeWatched(ctx context.Context, user User, id string) (sb Sandbox, canceled func() bool, err error) {
+	sb, op, err := s.resume(ctx, user, id)
+	if err != nil {
+		return Sandbox{}, nil, err
+	}
+	return sb, op.wasCanceled, nil
+}
+
+func (s *Service) resume(ctx context.Context, user User, id string) (Sandbox, *startOp, error) {
 	sb, err := s.Get(ctx, user, ResumeSandbox, id)
 	if err != nil {
-		return Sandbox{}, err
+		return Sandbox{}, nil, err
 	}
 	owner, err := s.store.GetUser(ctx, sb.OwnerID)
 	if err == nil {
 		err = CheckOperator(owner)
 	}
 	if err != nil {
-		return Sandbox{}, err
+		return Sandbox{}, nil, err
 	}
 	limits, err := s.Limits(ctx)
 	if err != nil {
-		return Sandbox{}, err
+		return Sandbox{}, nil, err
 	}
 	if _, err := Transition(sb.State, EventResume); err != nil {
-		return Sandbox{}, err
+		return Sandbox{}, nil, err
 	}
 	op, err := s.starts.begin(ctx, id, "") // antes de gravar, como ao criar
 	if err != nil {
-		return Sandbox{}, err
+		return Sandbox{}, nil, err
 	}
 	sb, next, err := s.enterState(ctx, user, id, stateChange{event: EventResume, can: ResumeSandbox, auditAs: "sandbox.resume", enter: func(sb Sandbox, _ SandboxState) error {
 		if err := s.store.ResumeSandbox(ctx, id, sb.State, limits.RunningPerUser); err != nil {
@@ -986,7 +1005,7 @@ func (s *Service) Resume(ctx context.Context, user User, id string) (Sandbox, er
 	}})
 	if err != nil {
 		op.end()
-		return Sandbox{}, err
+		return Sandbox{}, nil, err
 	}
 	turnOn := func(ctx context.Context) (done outcome, err error) {
 		defer func() {
@@ -1050,7 +1069,7 @@ func (s *Service) Resume(ctx context.Context, user User, id string) (Sandbox, er
 	})
 	now := sb
 	now.State = next
-	return now, nil
+	return now, op, nil
 }
 
 // Delete remove container e workspace da sandbox. A home do usuário fica. A que ainda está sendo

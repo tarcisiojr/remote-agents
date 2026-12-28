@@ -312,7 +312,7 @@ func (a *Service) settleIn(ctx context.Context, t cp.Trigger, task cp.Task, sb c
 	if err := a.assign(ctx, t, task, sb); err != nil {
 		return a.orDropped(ctx, sb.ID, err)
 	}
-	return a.waitReady(ctx, sb.ID)
+	return a.waitNew(ctx, sb.ID)
 }
 
 // assign liga a sandbox à tarefa. A partir daí ela segue a conta do gatilho
@@ -356,23 +356,20 @@ func (a *Service) discard(ctx context.Context, owner cp.User, sandboxID string) 
 	}
 }
 
-// waitReady espera a sandbox rodar e o agentd conectar ao Relay. Se alguém a apagou, ou cancelou a
-// retomada dela, o erro é droppedError.
+// waitReady espera a sandbox rodar e o agentd conectar ao Relay. Se alguém a apagou, o
+// erro é droppedError; se ela parou ou falhou, stoppedError.
 func (a *Service) waitReady(ctx context.Context, sandboxID string) error {
 	deadline := time.Now().Add(a.ReadyTimeout)
 	for time.Now().Before(deadline) {
 		sb, err := a.store.GetSandbox(ctx, sandboxID)
-		if dropped := droppedBy(sb, err); dropped != nil {
+		if dropped := goneBy(sb, err); dropped != nil {
 			return dropped
 		}
 		if err != nil {
 			return err
 		}
-		if sb.State == cp.StateFailed {
-			return fmt.Errorf("a sandbox falhou: %s", sb.LastError)
-		}
-		if sb.State == cp.StateSuspended { // a retomada foi recusada
-			return fmt.Errorf("a sandbox não ligou: %s", sb.LastError)
+		if sb.State == cp.StateFailed || sb.State == cp.StateSuspended {
+			return &stoppedError{sb}
 		}
 		if sb.State == cp.StateRunning {
 			if _, connected, _ := a.svc.Live(ctx, sandboxID); connected {

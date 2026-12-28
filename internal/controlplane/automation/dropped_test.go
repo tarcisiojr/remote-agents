@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	cp "remote-agents/internal/controlplane"
 	"remote-agents/internal/controlplane/automation"
@@ -166,6 +167,49 @@ func TestCancelarARetomadaDaTarefa(t *testing.T) {
 	a.Auto.Wait()
 	if got, _ := a.Store.FindTaskByIssue(ctx, tr.ID, 7); got.State != cp.TaskRunning || got.SandboxID != task.SandboxID {
 		t.Errorf("de novo: %+v", got)
+	}
+}
+
+// A plataforma suspende a sandbox, e o comentário chega antes de ela parar: ninguém cancelou nada, e
+// ele chega ao agente assim que ela volta.
+func TestComentarioEnquantoASandboxPara(t *testing.T) {
+	ctx := context.Background()
+	for name, listen := range map[string]automation.TriggerPatch{
+		"quem menciona": {},
+		"todos":         {Listen: new(cp.ListenAll)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := cptest.SetupAuto(t, cptest.Accounts{Username: "ana"})
+			told := &notices{}
+			a.Svc.UseNotifier(told, "")
+			tr, task := runningTask(t, a)
+			if listen.Listen != nil {
+				var err error
+				tr, err = a.Auto.UpdateTrigger(ctx, a.Ana, tr.ID, listen)
+				ok(t, err)
+			}
+			stop := make(chan struct{})
+			duringCall(a, "stop ", func() { <-stop })
+			ok(t, a.Svc.SuspendForSplit(ctx, task.SandboxID))
+			opened := len(a.Sessions.Created)
+			a.Sessions.InputErrs = 1
+			ok(t, a.Auto.HandleNote(ctx, tr, automation.NoteInput{Project: "grupo/api", IssueIID: 7, Author: "ana", Body: "continue"}))
+			time.Sleep(50 * time.Millisecond) // a entrega já espera a sandbox
+			if sb, _ := a.Store.GetSandbox(ctx, task.SandboxID); sb.State != cp.StateSuspending || len(a.Sessions.Created) != opened {
+				t.Fatalf("ainda parando: %s, sessões %v", sb.State, a.Sessions.Created)
+			}
+			close(stop)
+			a.Auto.Wait()
+			a.Svc.Wait()
+			got, _ := a.Store.FindTaskByIssue(ctx, tr.ID, 7)
+			sb, _ := a.Store.GetSandbox(ctx, task.SandboxID)
+			if got.State != cp.TaskRunning || got.SandboxID != task.SandboxID || sb.State != cp.StateRunning {
+				t.Errorf("a tarefa %+v, a sandbox %s", got, sb.State)
+			}
+			if len(a.Sessions.Created) != opened+1 || len(told.got) != 0 {
+				t.Errorf("sessões %v, avisos %v", a.Sessions.Created, told.got)
+			}
+		})
 	}
 }
 

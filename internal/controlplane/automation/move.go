@@ -172,7 +172,7 @@ func (a *Service) continueMoved(ctx context.Context, owner cp.User, old, target 
 		}
 		return
 	}
-	if err := a.waitReady(ctx, target.ID); err != nil {
+	if err := a.waitNew(ctx, target.ID); err != nil {
 		if off, ok := errors.AsType[*notBackError](moveErr); ok && isDropped(err) { // ninguém a suspendeu: ela não religou
 			err = off
 		}

@@ -26,15 +26,47 @@ func isDropped(err error) bool {
 	return ok
 }
 
-// droppedBy é o droppedError da sandbox lida com err; nil, ninguém a cancelou.
-func droppedBy(sb cp.Sandbox, err error) error {
+// stoppedError é a sandbox que parou, ou não ligou, enquanto se esperava por ela.
+type stoppedError struct{ sb cp.Sandbox }
+
+func (e *stoppedError) Error() string {
 	switch {
-	case errors.Is(err, cp.ErrNotFound) || err == nil && sb.State == cp.StateDeleting:
+	case e.sb.State == cp.StateFailed:
+		return "a sandbox falhou: " + e.sb.LastError
+	case e.sb.LastError == "":
+		return "a sandbox foi suspensa antes de ficar pronta"
+	}
+	return "a sandbox não ligou: " + e.sb.LastError
+}
+
+// goneBy é o droppedError da sandbox lida com err, se alguém a apagou.
+func goneBy(sb cp.Sandbox, err error) error {
+	if errors.Is(err, cp.ErrNotFound) || err == nil && sb.State == cp.StateDeleting {
 		return &droppedError{reason: "a sandbox foi apagada antes de o agente começar", gone: true}
-	case err == nil && sb.ResumeCanceled():
-		return &droppedError{reason: "a sandbox foi suspensa antes de o agente continuar"}
 	}
 	return nil
+}
+
+// errResumeDropped é a retomada que alguém cancelou.
+var errResumeDropped = &droppedError{reason: "a sandbox foi suspensa antes de o agente continuar"}
+
+// droppedBy é o droppedError da sandbox lida com err; nil, ninguém a cancelou.
+// Vale para a que a tarefa acabou de pedir: noutra, a suspensa pode ter sido a plataforma.
+func droppedBy(sb cp.Sandbox, err error) error {
+	if err == nil && sb.ResumeCanceled() {
+		return errResumeDropped
+	}
+	return goneBy(sb, err)
+}
+
+// waitNew é waitReady para a sandbox que a tarefa acabou de pedir: se ela parou sem ter falhado,
+// alguém a cancelou.
+func (a *Service) waitNew(ctx context.Context, sandboxID string) error {
+	err := a.waitReady(ctx, sandboxID)
+	if stopped, ok := errors.AsType[*stoppedError](err); ok && stopped.sb.ResumeCanceled() {
+		return errResumeDropped
+	}
+	return err
 }
 
 // orDropped é err ou, se alguém apagou a sandbox, o droppedError que o explica.

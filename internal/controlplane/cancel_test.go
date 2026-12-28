@@ -683,31 +683,46 @@ func TestTrocaQueOBancoNaoGrava(t *testing.T) {
 type lostReply struct {
 	cp.Store
 	once sync.Once
+	// blind é quanto a leitura também falha depois disso.
+	blind time.Duration
+	until time.Time
+}
+
+func (l *lostReply) GetSandbox(ctx context.Context, id string) (cp.Sandbox, error) {
+	if time.Now().Before(l.until) {
+		return cp.Sandbox{}, errors.New("a conexão caiu")
+	}
+	return l.Store.GetSandbox(ctx, id)
 }
 
 func (l *lostReply) UpdateSandbox(ctx context.Context, id string, from, to cp.SandboxState, ref, msg string) error {
 	err := l.Store.UpdateSandbox(ctx, id, from, to, ref, msg)
 	if to == cp.StateRunning {
-		l.once.Do(func() { err = errors.New("a conexão caiu") })
+		l.once.Do(func() { err, l.until = errors.New("a conexão caiu"), time.Now().Add(l.blind) })
 	}
 	return err
 }
 
 // A gravação que valeu sem que a resposta chegasse não é um cancelamento.
 func TestRespostaPerdidaAoGravarQueLigou(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		ctx := context.Background()
-		e := setupCancel(t)
-		old := e.suspended()
-		e.db.Store = &lostReply{Store: e.Store}
-		var r result
-		moved, err := e.Svc.MoveSandbox(ctx, e.Ana, old.ID, "maior", true, r.done)
-		e.must(err)
-		e.Svc.Wait()
-		if r.err != nil || e.state(moved.ID) != cp.StateRunning || e.state(old.ID) != "" {
-			t.Errorf("%v, a nova %q, a anterior %q", r.err, e.state(moved.ID), e.state(old.ID))
-		}
-	})
+	for name, blind := range map[string]time.Duration{"e a leitura volta": 0, "e a leitura demora a voltar": 2 * time.Second} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx := context.Background()
+				e := setupCancel(t)
+				old := e.suspended()
+				e.db.Store = &lostReply{Store: e.Store, blind: blind}
+				var r result
+				moved, err := e.Svc.MoveSandbox(ctx, e.Ana, old.ID, "maior", true, r.done)
+				e.must(err)
+				e.Svc.Wait()
+				stopped, err := e.Prov.Stopped(ctx, "ref-"+moved.ID)
+				if r.err != nil || err != nil || stopped || e.state(moved.ID) != cp.StateRunning || e.state(old.ID) != "" {
+					t.Errorf("%v %v, a nova %q (parada: %v), a anterior %q", r.err, err, e.state(moved.ID), stopped, e.state(old.ID))
+				}
+			})
+		})
+	}
 }
 
 // Cancelar não prova que a base do repositório é ruim.
