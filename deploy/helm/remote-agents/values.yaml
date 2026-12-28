@@ -31,6 +31,10 @@ images:
   # Imagens do dockerd de versões anteriores que a política de admissão ainda
   # aceita: as sandboxes com Docker já criadas continuam na delas.
   previousDockerd: []
+  # O mesmo com a images.sandbox anterior, que confere o login antes de o agente ligar. Só faz
+  # falta à sandbox que ficou ligada durante a atualização, se o cluster refizer o pod dela;
+  # retomar uma suspensa já usa a nova.
+  previousSandbox: []
   # Imagens do Claude Code e do OpenCode (deploy/images/agent-*.Dockerfile). Não
   # são publicadas: construa as suas (docs/operations/versoes.md). Elas são
   # montadas só para leitura em cada sandbox nova. Vazia, o agente precisa estar

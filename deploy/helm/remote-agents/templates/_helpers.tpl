@@ -65,6 +65,20 @@ resources: {{- toYaml .Values.resources | nindent 2 }}
         + s.?volumes.orValue([]).filter(v, has(v.image)).map(v, v.image.?reference.orValue('')))
 {{- end }}
 
+{{- /* CEL: as travas do contêiner c, as mesmas para o agente e para o que roda antes dele. */ -}}
+{{- define "ra.unprivileged" -}}
+(c.?securityContext.?privileged.orValue(false) == false
+        && c.?securityContext.?allowPrivilegeEscalation.orValue(true) == false
+        && c.?securityContext.?capabilities.?drop.orValue([]).exists(d, d == 'ALL')
+        && c.?securityContext.?capabilities.?add.orValue([]).size() == 0
+        && c.?securityContext.?runAsNonRoot.orValue(true)
+        && c.?securityContext.?runAsUser.orValue(1) != 0
+        && object.spec.?securityContext.?runAsNonRoot.orValue(false))
+{{- end }}
+{{- define "ra.noHostDevices" -}}
+!has(c.volumeDevices) && c.?ports.orValue([]).all(p, p.?hostPort.orValue(0) == 0)
+{{- end }}
+
 {{- /* Onde ficam a ativa e a reserva. Uso: dict "root" . "app" "controlplane". */ -}}
 {{- define "ra.spread" -}}
 {{- if .root.Values.highAvailability.enabled -}}

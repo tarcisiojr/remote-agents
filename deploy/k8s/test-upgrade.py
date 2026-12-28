@@ -14,6 +14,7 @@ import traceback
 import urllib.error
 import urllib.parse
 
+import admission
 from kube import call, cookies, fail, in_state, kubectl, login, sandbox, wait
 
 STATE = pathlib.Path(os.environ["RA_TEST_STATE"])
@@ -144,6 +145,7 @@ def upgraded(old):
     expect("com o arquivo e a imagem com que nasceu", note == ["guardado", "antes"] and image(old["paused"]) == old["image"], f"{note} {image(old['paused'])}")
     fresh = create("linux-claude", "uma sandbox nova abre")
     expect("com a imagem nova", image(fresh).split("@")[0].endswith("/sandbox:dev"), image(fresh))
+    admission.check(f"ra-{fresh}")
     call("DELETE", f"/api/v1/sandboxes/{fresh}")
     wait("e é apagada", lambda: sandbox(fresh) is None)
 

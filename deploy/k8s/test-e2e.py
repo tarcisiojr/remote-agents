@@ -5,6 +5,7 @@ import subprocess
 import time
 import urllib.error
 
+import login_check
 from kube import BASE, call, in_state, kubectl, login, opener, sandbox, wait
 
 page = opener.open(BASE + "/uma/rota/da/interface")
@@ -105,3 +106,5 @@ wait("retomada", lambda: in_state(sid, "running"))
 open_editor()
 call("DELETE", f"/api/v1/sandboxes/{sid}")
 wait("apagada", lambda: sandbox(sid) is None and not editor_pods())
+
+login_check.check()

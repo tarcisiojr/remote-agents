@@ -24,6 +24,9 @@
 {{- range $i, $image := $images.previousDockerd }}
 {{- $_ := set $platform (printf "images.previousDockerd[%d]" $i) $image }}
 {{- end }}
+{{- range $i, $image := $images.previousSandbox }}
+{{- $_ := set $platform (printf "images.previousSandbox[%d]" $i) $image }}
+{{- end }}
 {{- $others := dict "images.browser" $images.browser }}
 {{- range $id, $image := $images.agents }}
 {{- $_ := set $others (printf "images.agents.%s" $id) $image }}

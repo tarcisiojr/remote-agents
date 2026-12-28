@@ -29,21 +29,24 @@ spec:
     - expression: >-
         !object.metadata.?annotations.orValue({}).exists(k, k.startsWith('io.katacontainers.'))
       message: "o pod não pode mudar a configuração da microVM"
+    - expression: object.spec.?ephemeralContainers.orValue([]).size() == 0
+      message: "containers temporários não são aceitos"
+    # Quem confere de que conta é o login, antes de o agente ligar (ADR 0071). Um que continuasse
+    # rodando ao lado do agente (restartPolicy) não seria uma conferência.
     - expression: >-
-        object.spec.?initContainers.orValue([]).size() == 0 && object.spec.?ephemeralContainers.orValue([]).size() == 0
-      message: "containers de inicialização e temporários não são aceitos"
+        object.spec.?initContainers.orValue([]).size() == 0
+        || (object.spec.initContainers.size() == 1 && 'remote-agents.sandbox' in object.metadata.?labels.orValue({})
+        && object.spec.initContainers.all(c, c.name == 'login' && !has(c.restartPolicy)
+        && c.?image.orValue('') in [{{ range .Values.images.previousSandbox }}{{ . | squote }}, {{ end }}{{ .Values.images.sandbox | squote }}]))
+      message: "o único container de inicialização aceito é o que confere o login de uma sandbox, com a imagem da plataforma"
     - expression: >-
-        object.spec.containers.all(c, !has(c.volumeDevices) && c.?ports.orValue([]).all(p, p.?hostPort.orValue(0) == 0))
+        object.spec.containers.all(c, {{ include "ra.noHostDevices" . }})
+        && object.spec.?initContainers.orValue([]).all(c, {{ include "ra.noHostDevices" . }})
       message: "dispositivos e portas do host não são aceitos"
     - expression: >-
         object.spec.containers.all(c, (c.name == 'dockerd' && c.image in [{{ range .Values.images.previousDockerd }}{{ . | squote }}, {{ end }}{{ required "images.dockerd é obrigatório" .Values.images.dockerd | squote }}])
-        || (c.?securityContext.?privileged.orValue(false) == false
-        && c.?securityContext.?allowPrivilegeEscalation.orValue(true) == false
-        && c.?securityContext.?capabilities.?drop.orValue([]).exists(d, d == 'ALL')
-        && c.?securityContext.?capabilities.?add.orValue([]).size() == 0
-        && c.?securityContext.?runAsNonRoot.orValue(true)
-        && c.?securityContext.?runAsUser.orValue(1) != 0
-        && object.spec.?securityContext.?runAsNonRoot.orValue(false)))
+        || {{ include "ra.unprivileged" . }})
+        && object.spec.?initContainers.orValue([]).all(c, {{ include "ra.unprivileged" . }})
       message: "só o dockerd da plataforma pode ser privilegiado"
 ---
 apiVersion: admissionregistration.k8s.io/v1

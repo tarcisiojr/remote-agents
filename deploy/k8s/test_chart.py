@@ -182,6 +182,28 @@ class WebEditorTest(unittest.TestCase):
         self.assertIn("exige images.web-editor por digest", out.stderr)
 
 
+class LoginCheckTest(unittest.TestCase):
+    """O que a política aceita de verdade é provado num cluster, por admission.py."""
+    def policy(self, *args):
+        out = render(*REGISTRY, *args, only="docker")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return out.stdout
+
+    def test_only_the_platform_image(self):
+        self.assertIn(f"c.?image.orValue('') in ['registry.example.com/ra/sandbox:1@{A}']", self.policy())
+        self.assertIn(f"in ['r.example.com/sandbox:0', 'registry.example.com/ra/sandbox:1@{A}']",
+                      self.policy("--set", "images.previousSandbox={r.example.com/sandbox:0}"))
+
+    def test_the_same_locks_for_both_lists(self):
+        rule = next(e for e in re.findall(r"expression: >-\n(.*?)\n      message", self.policy(), re.S) if "'dockerd'" in e)
+        agent, check = re.split(r"\n\s+&& object\.spec\.\?initContainers\.orValue\(\[\]\)\.all\(c, ", rule)
+        self.assertNotIn("dockerd", check)
+        self.assertIn(" ".join(check.split()).removesuffix(")"), " ".join(agent.split()))
+
+    def test_the_control_plane_uses_the_same_image(self):
+        self.assertIn(f'CP_SANDBOX_IMAGE, value: "registry.example.com/ra/sandbox:1@{A}"', render(only="controlplane").stdout)
+
+
 class SignaturesTest(unittest.TestCase):
     def policy(self, *args):
         out = signatures(*args)
@@ -209,6 +231,7 @@ class SignaturesTest(unittest.TestCase):
         self.refused("images.controlplane por digest", images=False)
         self.refused("images.agents.claude por digest", "--set", "images.agents.claude=r.example.com/claude:1")
         self.refused("images.previousDockerd[0] por digest", "--set", "images.previousDockerd={r.example.com/dockerd:1}")
+        self.refused("images.previousSandbox[0] por digest", "--set", "images.previousSandbox={r.example.com/sandbox:1}")
         self.refused("registry.image por digest", *REGISTRY, "--set", "registry.image=registry:2.8.3")
         self.refused("identity e issuer", "--set", "imageSignatures.identity=")
         self.refused("identity e issuer", "--set", "imageSignatures.issuer=")

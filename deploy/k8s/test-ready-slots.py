@@ -3,6 +3,7 @@ outra é reposta. `off`, depois de desligar: não sobra nada, e a sandbox contin
 import json
 import sys
 
+import login_check
 from kube import call, fail, in_state, kubectl, login, sandbox, wait
 
 
@@ -36,6 +37,9 @@ def use():
     wait("vaga solta", lambda: sid not in slot_ids())
     wait("vaga reposta", lambda: view()["ready"] == 1)
     assert slot_ids().isdisjoint({sid}), "a vaga nova tem outro id"
+    # A conferência do login é a mesma numa vaga, e a recusa não é uma vaga perdida.
+    login_check.check()
+    wait("vaga reposta depois", lambda: view()["ready"] == 1)
 
 
 def off():
