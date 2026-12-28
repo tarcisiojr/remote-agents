@@ -4,6 +4,8 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+## [0.22.0] - 2026-12-28
+
 O agente conhece a plataforma: diz se um fluxo dá para montar, o que falta e quem pode configurar. Não há migração do banco.
 
 ### Adicionado
@@ -635,7 +637,8 @@ A primeira versão. A plataforma funciona no ambiente local e no Kubernetes, mas
 
 - Uma sandbox com mais de 30 dias deixava de conectar para sempre, no Docker e no Kubernetes. Agora ela continua conectada, e as que já tinham parado voltam ao retomar.
 
-[Não lançado]: https://github.com/tarcisiojr/remote-agents/compare/v0.21.0...main
+[Não lançado]: https://github.com/tarcisiojr/remote-agents/compare/v0.22.0...main
+[0.22.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/tarcisiojr/remote-agents/compare/v0.19.0...v0.19.1
