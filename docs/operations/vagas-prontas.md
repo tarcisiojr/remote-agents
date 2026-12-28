@@ -9,7 +9,10 @@ As vagas vêm desligadas, porque custam. No Docker, não existem.
 ```yaml
 sandboxes:
   readySlots: 2 # de 0 a 10
+  readySlotMemoryMB: 4096 # a memória de cada vaga; o padrão é 2048
 ```
+
+**Escolha a memória da sandbox mais usada na sua instalação.** Uma sandbox maior que a vaga não a usa: com o nó cheio, não caberia no lugar dela. Uma menor usa. Conta o que ela vai receber, já com o tamanho escolhido pela pessoa, o do blueprint e as regras do time. Mudar o valor refaz as vagas.
 
 Depois do `helm upgrade`, a plataforma prepara uma vaga de cada vez. A primeira leva o que uma sandbox levaria hoje, ou mais. Quem administra vê quantas estão prontas em **Configurações → Uso**.
 
@@ -23,7 +26,10 @@ Para desligar, volte a `0`: a plataforma desfaz as vagas que ninguém usou, com 
 
 - **Uma StorageClass com `volumeBindingMode: WaitForFirstConsumer`.** Com `Immediate`, o disco pode nascer numa zona em que a vaga não tem lugar, e ela nunca fica pronta.
 - **Espaço para mais uma sandbox por vaga.** Se o cluster cria nós sob demanda, ele pode criar um só para guardar a vaga.
-- **O login dos agentes em `ReadWriteMany`, com mais de um nó.** Com `ReadWriteOnce`, quem já tem uma sandbox ligada só usa a vaga que estiver no mesmo nó ([login dos agentes](login-dos-agentes.md)).
+- **O login dos agentes em `ReadWriteMany`, com mais de um nó** ([login dos agentes](login-dos-agentes.md)). Com `ReadWriteOnce`, a vaga ajuda menos:
+  - quem já tem uma sandbox ligada só usa a vaga que estiver no mesmo nó;
+  - para os outros, o volume de login ainda precisa ser conectado ao nó da vaga, e essa espera continua;
+  - com nós em várias zonas, o volume de login só se conecta na zona dele. Se a vaga está em outra, a sandbox não cabe nela, e a criação leva até 50 segundos a mais, toda vez.
 
 ## Quanto custa
 
@@ -31,17 +37,21 @@ Cada vaga, o tempo todo:
 
 | Recurso | Quanto |
 |---|---|
-| Memória | A de uma sandbox padrão: 2 GB com microVM, 1 GB sem |
+| Memória | `readySlotMemoryMB`: tudo com microVM, metade sem |
 | CPU | 0,25 vCPU reservada |
 | Disco | Um `workspaceSize` e um `homeSize` (20 GB e 5 GB de fábrica) |
 
 O lugar é o primeiro a ceder: se uma sandbox não acha espaço, o cluster tira a vaga e dá o lugar a ela. A plataforma tenta refazer a vaga depois, com esperas que crescem de 1 minuto a 1 hora.
 
+**Cada vaga pode manter um nó ligado.** Se o cluster cria nós sob demanda, ele cria um para a vaga que não cabe nos outros, e esse nó só sai se ela couber noutro lugar. Os pods da vaga deixam o autoscaler tirá-los (`cluster-autoscaler.kubernetes.io/safe-to-evict`). Se ele tirar o nó logo depois de cada vaga, a plataforma espera cada vez mais para refazê-la, até 1 hora.
+
+**Para esvaziar um nó à mão**, use `kubectl drain --force`: os pods da vaga não têm um controlador, e o `drain` os recusa sem isso. A plataforma refaz a vaga em outro nó.
+
 As vagas não contam nos limites das pessoas nem no [painel de uso](uso.md). Elas aparecem na conta do cluster.
 
 ## Quem usa
 
-Toda sandbox nova com os discos padrão, com qualquer tamanho de CPU e memória: as de pessoas, as de tarefas e as [reservas](../architecture/02-componentes.md) dos gatilhos. Não usam:
+Toda sandbox nova com os discos padrão, com até `readySlotMemoryMB` de memória e qualquer CPU: as de pessoas, as de tarefas e as [reservas](../architecture/02-componentes.md) dos gatilhos. Não usam:
 
 - os blueprints com disco de outro tamanho, com Docker ou com um workspace salvo;
 - os testes de blueprint;
@@ -59,9 +69,9 @@ A vaga não tem código, login, segredo nem dono. Os pods dela rodam a imagem da
 | O que olhar | O que diz |
 |---|---|
 | `remote_agents_ready_slots` e `remote_agents_ready_slots_wanted` | Quantas há e quantas deveria haver |
-| `remote_agents_sandbox_create_duration_seconds`, por `slot` | Quanto levou criar numa vaga (`used`), sem uma (`none`) ou tomando uma e não cabendo (`missed`) |
+| `remote_agents_sandbox_create_duration_seconds`, por `slot` | Quanto levou criar numa vaga (`used`), sem uma (`none`) ou tomando uma que não serviu (`missed`) |
 | `kubectl -n ra-exec get pods -l remote-agents.slot` | Os dois pods de cada vaga: `ra-slot-place-…`, o lugar, e `ra-slot-disk-…`, os discos |
 
-Se nenhuma fica pronta, os registros do control plane dizem o motivo em "a vaga não ficou pronta a tempo", como a falta de memória no cluster. Muitas criações `missed` indicam que outros pods tomam o espaço do nó entre a vaga sair e a sandbox chegar.
+Se nenhuma fica pronta, os registros do control plane dizem o motivo em "a vaga não ficou pronta a tempo", como a falta de memória no cluster. Muitas criações `missed` indicam que outros pods tomam o espaço do nó entre a vaga sair e a sandbox chegar, ou que o volume de login está em outra zona. Uma vaga cujo nó parou de responder deixa de contar como pronta até ele voltar.
 
 Por que é assim: [ADR 0070](../adr/0070-vagas-prontas.md).

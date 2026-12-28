@@ -4,13 +4,15 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+Vagas prontas para criar sandboxes mais rápido no Kubernetes. **Há uma migração do banco** (0092), que só cria uma tabela.
+
 ### Adicionado
 
-- **Vagas prontas no Kubernetes** (`sandboxes.readySlots` no chart, `CP_KUBE_READY_SLOTS` no control plane): o cluster guarda o lugar num nó e os discos, novos e já conectados, da próxima sandbox. Ela deixa de esperar um nó e a conexão dos discos, o que mais demora em muitas nuvens. Vêm desligadas, porque cada vaga reserva a memória de uma sandbox padrão e ocupa dois discos o tempo todo. **Configurações → Uso** mostra quantas estão prontas a quem administra, e há métricas novas ([guia](docs/operations/vagas-prontas.md), [ADR 0070](docs/adr/0070-vagas-prontas.md)).
+- **Vagas prontas no Kubernetes** (`sandboxes.readySlots` no chart, `CP_KUBE_READY_SLOTS` no control plane): o cluster guarda o lugar num nó e os discos, novos e já conectados, da próxima sandbox. Ela deixa de esperar um nó e a conexão dos discos, o que mais demora em muitas nuvens. Vêm desligadas, porque cada vaga reserva a memória de uma sandbox (`sandboxes.readySlotMemoryMB`), ocupa dois discos o tempo todo e pode manter um nó ligado. **Configurações → Uso** mostra quantas estão prontas a quem administra, e há métricas novas ([guia](docs/operations/vagas-prontas.md), [ADR 0070](docs/adr/0070-vagas-prontas.md)).
 
 ### Mudado
 
-- **Uma operação de sandbox agora pode levar até 11 minutos**, e não 10, para caber a tentativa numa vaga em que a sandbox não coube. O banco tem uma migração.
+- **Uma operação de sandbox agora pode levar até 11 minutos**, e não 10, para caber a tentativa numa vaga em que a sandbox não coube.
 
 ## [0.15.0] - 2026-12-27
 

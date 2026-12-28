@@ -226,6 +226,7 @@ O banco volta ao instante da cópia, e os containers e workspaces não. Ao ligar
 | Atualização do [workspace salvo](manutencao-dos-blueprints.md#atualizar-o-workspace-salvo) de um blueprint | Desligada. Quem edita a confirma de novo, depois de salvar o blueprint | Falharia até parar: o volume que a cópia aponta pode já ter sido trocado |
 | Gatilho, agendamento ou tarefa que recebe [variáveis da pessoa](variaveis.md#nas-tarefas-de-issues-e-agendamentos) | Nenhuma, e sem as liberadas na sandbox. O dono escolhe de novo | Voltariam a chegar ao agente, mesmo fechadas depois da cópia |
 | Gatilho em que o agente [publica prints](navegador.md#deixar-o-agente-publicar) sozinho | Desligado. Ligue-o de novo no gatilho | Voltaria a publicar, mesmo desligado depois da cópia |
+| [Vagas prontas](vagas-prontas.md) (Kubernetes) | Esquecidas; ao ligar, a plataforma desfaz as que achar no cluster, com os discos que ninguém usou, e prepara outras | Uma sandbox nova poderia nascer num disco que não existe mais |
 | Bases de repositório (volumes `ra-base-…`) | Esquecidas; são refeitas | A primeira sandbox de cada repositório poderia falhar |
 
 **Isso não substitui a sua conferência.** A sandbox de uma tarefa que a cópia dá como concluída continua com prazo: suspensa, é apagada depois do tempo de **Configurações > Tempos e limites** (7 dias por padrão), com um aviso ao dono pelo menos 7 dias antes, mesmo que alguém a tenha usado depois da cópia. Com a plataforma ainda desligada, compare as duas listas e [copie os workspaces](#copiar-o-workspace-de-uma-sandbox) que importam:
@@ -250,6 +251,17 @@ comm -13 no-banco.txt existem.txt    # só no cluster
 **Confirme que o Docker ou o Kubernetes responde antes de ligar.** Se ele estiver fora do ar, o control plane anota as sandboxes ligadas como suspensas e não confere de novo.
 
 No Kubernetes, os volumes `ra-base-…` que existirem neste momento ficaram sem dono. São só cache, e podem ser apagados antes de ligar.
+
+Os discos das sandboxes também podem sobrar, os de uma que nasceu depois da cópia ou os de uma vaga pronta pela metade. Para achar os que não são de nenhuma sandbox do banco, com a plataforma desligada:
+
+```bash
+kubectl -n ra-exec get pvc -l remote-agents.sandbox -o jsonpath='{range .items[*]}{.metadata.labels.remote-agents\.sandbox}{"\n"}{end}' | sort -u > existem.txt
+psql "$CP_DATABASE_URL" -Atc 'SELECT id FROM sandboxes' | sort > no-banco.txt
+comm -13 no-banco.txt existem.txt    # sem sandbox no banco
+kubectl -n ra-exec get pods -l remote-agents.slot -L remote-agents.slot    # destes, os que são de vagas
+```
+
+Os das vagas saem sozinhos ao ligar. Os outros podem ter trabalho: copie o workspace antes de apagá-los. O rótulo `remote-agents.owner` não serve para isso, porque os discos de uma sandbox que nasceu numa vaga não o têm.
 
 **Os workspaces de blueprint trocados ou criados depois da cópia também ficam sem dono**, no Docker e no Kubernetes: a plataforma só apaga os que o banco conhece. Compare os que existem com os que o banco usa, com a plataforma ainda desligada:
 
