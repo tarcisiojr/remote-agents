@@ -82,7 +82,7 @@ python3 deploy/k8s/test-upgrade.py before
 python3 deploy/k8s/test-upgrade.py watch
 upgrade
 forward_web
-python3 deploy/k8s/test-upgrade.py swapped publicada
+python3 deploy/k8s/test-upgrade.py swapped
 python3 deploy/k8s/test-upgrade.py after
 
 # Uma atualização com o registry parado o liga de novo. O formato dos registros troca também o
@@ -95,4 +95,4 @@ upgrade --set logs.format=json
   python3 deploy/k8s/kube.py "o registry parado não voltou com o helm upgrade"
 echo "ok: o helm upgrade liga o registry parado"
 forward_web
-python3 deploy/k8s/test-upgrade.py swapped nova
+python3 deploy/k8s/test-upgrade.py swapped

@@ -5,7 +5,7 @@ suspensa, com um arquivo, num blueprint construído.
 after: na versão nova, confere o que ficou de antes e, no mesmo cluster, a rede
 por blueprint, o teste de uma versão e a recuperação do disco do registry.
 watch: deixa uma sandbox usando a internet durante a próxima troca do proxy de saída.
-swapped publicada|nova: confere o que ela viu, pela versão do proxy que saiu."""
+swapped: confere o que ela viu."""
 import json
 import os
 import pathlib
@@ -216,15 +216,11 @@ def proxies(leaving):
     return [p["metadata"]["name"] for p in pods if ("deletionTimestamp" in p["metadata"]) == leaving]
 
 
-def swapped(left):
-    """A versão publicada pode cortar ao sair; a nova, não. Nenhuma recusa um destino permitido."""
+def swapped():
+    """O proxy que sai não corta conexões, e nenhum dos dois recusa um destino permitido."""
     cookies.load(ignore_discard=True)
     sid = json.loads(STATE.read_text())["working"]
-    if left == "nova":
-        draining(sid)
-    else:
-        wait("o proxy publicado sai", lambda: len(proxies(leaving=False)) == 1 and not proxies(leaving=True), 60)
-        time.sleep(5)  # o que ainda fosse a ele apareceria agora
+    draining(sid)
     inside(sid, f"touch {WATCH}/parar")
     wait("todas as conexões da sandbox foram respondidas", lambda: inside(sid, f"test -e {WATCH}/acabou").returncode == 0, 40)
     log = seen(sid)
@@ -232,8 +228,6 @@ def swapped(left):
     print(f"o que a sandbox viu na troca: {json.dumps(tally, ensure_ascii=False)}; a mais demorada, em segundos: {json.dumps(slowest, ensure_ascii=False)}", flush=True)
     expect("nenhuma conexão a um destino permitido foi recusada", "403" not in tally["permitido"], tally)
     expect("nenhuma a um proibido passou", not any(got in ("200", "502") for got in tally["proibido"]), tally)
-    if left != "nova":
-        return
     # 502 é o destino que não respondeu, e não o proxy.
     expect("nenhuma a um permitido falhou", set(tally["permitido"]) <= {"200", "502"} and tally["permitido"]["200"] > 20, tally)
     expect("todas a um proibido foram recusadas", set(tally["proibido"]) == {"403"}, tally)
