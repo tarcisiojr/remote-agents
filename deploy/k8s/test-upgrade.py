@@ -197,6 +197,10 @@ def seen(sid):
 
 def watch():
     sid = json.loads(STATE.read_text())["working"]
+    # O agente parado também mantém conexões abertas, e o proxy que sai esperaria por elas. A
+    # sessão continua, no terminal.
+    inside(sid, "pkill -x claude")
+    wait("o agente da sessão fecha", lambda: inside(sid, "pgrep -x claude").returncode == 1, 30)
     script = pathlib.Path(__file__).with_name("proxy_watch.py").read_text()
     done = kubectl("-n", "ra-exec", "exec", "-i", f"ra-{sid}-0", "-c", "agentd", "--", "sh", "-c",
                    f"rm -rf {WATCH} && mkdir {WATCH} && cat > {WATCH}/watch.py && "
