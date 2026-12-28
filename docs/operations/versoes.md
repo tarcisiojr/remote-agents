@@ -138,7 +138,11 @@ Na primeira instalação o registry ainda não existe: instale, copie as imagens
    Uma sandbox pedida no meio do `helm upgrade` pode falhar com "o cluster recusou o pod da sandbox". Retome-a quando ele terminar.
 5. **Confira** a interface e uma sandbox nova.
 
-**Para voltar à 0.16 ou a uma anterior**, com `sandboxes.docker` ligado, suspenda antes as sandboxes: a política dessas versões recusa o contêiner que confere o login, e só a suspensão pela versão nova o tira.
+**Para voltar à 0.16 ou a uma anterior no Kubernetes, suspenda antes todas as sandboxes**, com ou sem Docker. Só a suspensão pela versão nova tira do pod o contêiner que confere o login. Numa que ficou ligada, a versão anterior:
+
+- não troca a lista de contas aceitas, e retomá-la pode falhar mesmo depois de a pessoa confirmar a conta;
+- deixa no cluster, ao apagá-la, o Secret `<nome da sandbox>-login`, com os ids das contas;
+- com `sandboxes.docker` ligado, recusa o pod dela, pela política de admissão.
 
 Se o control plane não subir, veja o motivo com `kubectl -n ra-control logs -l app=controlplane --prefix --tail 50`. Uma migração que falha é desfeita inteira, junto com as que rodaram antes dela na mesma subida.
 

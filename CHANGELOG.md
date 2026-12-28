@@ -11,8 +11,10 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 ### Mudado
 
 - **No Kubernetes, criar e retomar uma sandbox não espera mais o pod que conferia a conta do login.** A conferência é a mesma e continua vindo antes de o agente ligar, agora no pod da própria sandbox ([login dos agentes](docs/operations/login-dos-agentes.md#onde-a-conferência-acontece), [ADR 0071](docs/adr/0071-conferir-o-login-no-pod-da-sandbox.md)).
-- **A política de admissão das sandboxes com Docker aceita um contêiner de inicialização**, só o que confere o login, com a imagem da plataforma e sem privilégio. Para voltar à 0.16 com o Docker ligado, [suspenda antes as sandboxes](docs/operations/versoes.md#atualizar).
-- **Uma sandbox que o cluster se recusa a criar falha na hora, com o motivo**, em vez de esperar o prazo de início.
+- **A política de admissão das sandboxes com Docker aceita um contêiner de inicialização**, só o que confere o login, com a imagem da plataforma e sem privilégio.
+- **Para voltar à 0.16 ou a uma anterior no Kubernetes, [suspenda antes todas as sandboxes](docs/operations/versoes.md#atualizar)**, com ou sem Docker.
+- **Uma sandbox que uma política de admissão do cluster nega falha na hora, com o motivo**, em vez de esperar o prazo de início. Uma cota cheia ou o Pod Security continuam esperando o prazo.
+- **Uma sandbox recusada pela conferência do login ao nascer, no Kubernetes, fica parada**, e Retomar a liga com o que ela já tinha.
 
 ## [0.16.0] - 2026-12-27
 
