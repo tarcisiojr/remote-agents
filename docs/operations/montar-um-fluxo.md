@@ -12,9 +12,10 @@ Você também pode perguntar ao agente, numa sandbox que você abriu: "quero que
 | mover um cartão no quadro acione o agente, e ele mova o cartão | Gatilho com quadro | O mesmo gatilho, com **Acompanhar pelo quadro** | O mesmo webhook, e um quadro de issues do projeto ou um GitHub Project com o campo **Status** | [Trabalhar pelo quadro](trabalhar-pelo-quadro.md) |
 | um agente revise cada MR ou PR | Revisor de código | Num gatilho do repositório, **Revisar MRs e PRs** | O webhook, com MRs ou PRs e comentários | [Revisor de código](revisor-de-codigo.md) |
 | o agente corrija o CI que falhou no MR ou PR dele | Correção do CI | Num gatilho do repositório, **Corrigir o CI** | O webhook, também com o evento de pipelines (*Workflow runs*, no GitHub). O token precisa ler o CI | [Correção do CI](correcao-do-ci.md) |
-| uma tarefa rode toda noite, ou toda semana | Tarefa agendada | Conta de código e **Nova tarefa agendada**, em **Automação** | Nada | [Uma tarefa toda noite](#uma-tarefa-toda-noite) |
+| uma tarefa rode toda noite, todo dia de manhã ou toda semana | Tarefa agendada | Conta de código e **Nova tarefa agendada**, em **Automação** | Nada | [Uma tarefa toda noite](#uma-tarefa-toda-noite) |
 | um alerta do Grafana, do Datadog ou de outra ferramenta chame o agente | Gatilho de ferramenta | **Novo gatilho**, escolhendo quem envia os eventos | Nada. Na ferramenta, a URL e o token que a tela mostra | [Um alerta chama o agente](#um-alerta-chama-o-agente) |
-| o agente me avise no chat, e eu responda por lá | Conversa pelo chat | A administração liga o canal; cada pessoa liga a conta dela, em **Avisos** | Nada. No Slack ou no Google Chat, o app da organização | [Conversar pelo chat](conversa-pelo-chat.md) |
+| o agente me avise no chat | Aviso no Google Chat | O webhook de um espaço seu, em **Avisos**. Não depende da administração | Nada. No Google Chat, crie o webhook no espaço | [Avisos e respostas no chat](#avisos-e-respostas-no-chat) |
+| eu responda ao agente pelo chat | Conversa pelo chat | O canal e a regra **Deixar conversar pelo chat**, que a administração liga; a sua conta, em **Avisos** | Nada. No Slack ou no Google Chat, o app da organização | [Conversar pelo chat](conversa-pelo-chat.md) |
 | um sistema meu saiba quando algo acontece | Webhook de saída | A administração liga os webhooks; depois, **Webhooks** | Nada. O seu sistema recebe um `POST` assinado | [Webhooks](../development/webhooks.md) |
 | uma tarefa grande seja feita em partes, ao mesmo tempo | Tarefa dividida | Criar a divisão, ou aceitar a que o agente propõe | Nada | [Tarefas divididas](tarefas-divididas.md) |
 | um pedido repetido saia sempre igual | Playbook | O playbook, em **Perfis e skills**, usado numa sandbox, num gatilho ou numa tarefa agendada | Nada | [Playbooks](playbooks.md) |
@@ -26,7 +27,7 @@ Você também pode perguntar ao agente, numa sandbox que você abriu: "quero que
 3. **O agente com o login feito.** Abra uma sandbox com ele e entre na sua conta. Numa tarefa automática ninguém está olhando para fazer isso.
 4. **O webhook do repositório** com a URL e o segredo do gatilho. Quem o cadastra precisa administrar o repositório: maintainer ou owner no GitLab, administrador no GitHub. O servidor de código precisa alcançar a plataforma no endereço da URL.
 
-O agente age com a conta do dono do gatilho ou com a do time. Só acionam o gatilho o dono e as contas que ele puser em **Quem aciona**.
+O agente age com a conta do dono do gatilho ou com a do time. Só acionam o gatilho o dono e as contas que ele puser em **Quem aciona**. A exceção é o quadro: se a organização e o gatilho permitirem, [quem move os cartões também comanda o agente](trabalhar-pelo-quadro.md#quem-comanda).
 
 ## Uma etiqueta na issue abre um MR
 
@@ -42,7 +43,7 @@ O último evento aparece no gatilho, com o motivo quando ele é ignorado. Se a t
 ## Uma tarefa toda noite
 
 1. Em **Configurações → Automação**, escolha **Nova tarefa agendada**.
-2. Informe o nome, o repositório, o horário com o fuso e o que o agente deve fazer. Se quer um MR ou PR no fim, peça nas instruções.
+2. Informe o nome, o repositório, o horário com o fuso (diário, de hora em hora, só nos dias úteis) e o que o agente deve fazer. Se quer um MR ou PR no fim, peça nas instruções.
 
 O menor intervalo é de 15 minutos. Se a execução anterior ainda está trabalhando quando chega a hora, a nova não começa. Cada execução usa uma vaga do limite de sandboxes de quem criou a tarefa.
 
@@ -54,13 +55,24 @@ O menor intervalo é de 15 minutos. Se a execução anterior ainda está trabalh
 
 Qualquer sistema que faça um `POST` com esse token serve. O mesmo evento não abre outra tarefa por 24 horas, e há um limite de eventos por hora, em **Tempos e limites**.
 
+## Avisos e respostas no chat
+
+São duas coisas, e a primeira não precisa da segunda:
+
+- **Só receber o aviso.** Em **Configurações → Avisos**, cole o webhook de um espaço do Google Chat, que pode ser só seu. O aviso traz o link da sessão, e a resposta é nela.
+- **Responder pelo chat**, no Slack ou no Google Chat. Precisa de tudo isto:
+  1. o canal ligado por quem administra, em **Configurações → Chat**;
+  2. a regra **Deixar conversar pelo chat** ligada por quem administra, em **Configurações → Times**. Ela vem desligada, e o time pode recusá-la. Sem ela, só o aviso chega;
+  3. a sua conta ligada, em **Configurações → Avisos**;
+  4. um agente que informe quando está pronto para receber texto. [Hoje, só o Claude Code informa](conversa-pelo-chat.md#quando-a-mensagem-não-chega).
+
 ## Quem faz o quê
 
 | Passo | Quem |
 |---|---|
-| Conta de código, gatilho, tarefa agendada, revisor, correção do CI e aviso, no que é seu | Você, se o seu papel usa agentes |
+| Conta de código, gatilho, tarefa agendada, revisor, correção do CI, aviso no Google Chat e a sua conta no chat, no que é seu | Você, se o seu papel usa agentes |
 | Conta de código do time | Maintainer do time, se a organização permite |
-| Liberar um destino de rede, o chat, os webhooks de saída, a aplicação do servidor de código, os limites e as regras de segurança | Quem administra a plataforma |
+| Liberar um destino de rede, o canal do chat e a regra para conversar por ele, os webhooks de saída, a aplicação do servidor de código, os limites e as regras de segurança | Quem administra a plataforma |
 | O webhook do repositório | Quem administra o repositório no GitLab ou no GitHub |
 
 ## O que não dá

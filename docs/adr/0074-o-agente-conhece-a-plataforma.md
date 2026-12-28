@@ -39,3 +39,4 @@ São duas perguntas. O que a plataforma faz é público e está nos guias. O que
 - Quem renomeia uma seção da interface muda também o pacote `screens`.
 - O texto fixo que todo agente recebe cresce cerca de 530 caracteres.
 - Resta o risco de um texto de terceiros, lido numa sandbox que a pessoa abriu, levar o agente a contar o que viu. O que há para contar são nomes de repositórios, gatilhos e times, e quais regras valem. Quem não aceita isso desliga a regra.
+- O que o agente escreve na tela sobre a configuração fica na sessão. Quem a assiste e quem abre a gravação dela veem o mesmo que a pessoa.

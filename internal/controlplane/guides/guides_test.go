@@ -3,6 +3,7 @@ package guides
 import (
 	"errors"
 	"io/fs"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -39,6 +40,11 @@ func TestPerguntaAchaOGuia(t *testing.T) {
 		"revisão de código":                          "revisor-de-codigo",
 		"revisao de codigo":                          "revisor-de-codigo",
 		"toda noite":                                 "montar-um-fluxo",
+		"rodar todo dia de manhã":                    "montar-um-fluxo",
+		"rodar todo dia de manha":                    "montar-um-fluxo",
+		"diário":                                     "montar-um-fluxo",
+		"diario":                                     "montar-um-fluxo",
+		"responder ao agente pelo chat":              "conversa-pelo-chat",
 		"slack":                                      "conversa-pelo-chat",
 		"quero receber um aviso no chat":             "conversa-pelo-chat",
 		"mover cartão no quadro":                     "trabalhar-pelo-quadro",
@@ -54,12 +60,36 @@ func TestPerguntaAchaOGuia(t *testing.T) {
 		"dividir uma tarefa":                         "tarefas-divididas",
 		"abrir no VS Code":                           "editor",
 		"por que a tarefa não começa, está na fila?": "tarefas-em-espera",
-		"docker": "politicas-de-seguranca",
+		"docker":                                     "politicas-de-seguranca",
 		"como faço um script que usa a API com um token": "api-tokens",
 	} {
 		got := ids(l.Search(query))
 		if !slices.Contains(got[:min(3, len(got))], want) {
 			t.Errorf("%q deveria achar %s entre os três primeiros: %v", query, want, got)
+		}
+	}
+}
+
+// O guia manda abrir a tela que o agente aponta, com o nome que ela tem na interface.
+func TestGuiaCitaATelaDele(t *testing.T) {
+	source, err := os.ReadFile("../../../web/src/features/settings/sections.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	labels := map[string]string{}
+	for _, m := range regexp.MustCompile(`id: "([a-z-]+)", label: "([^"]+)"`).FindAllStringSubmatch(string(source), -1) {
+		labels[m[1]] = m[2]
+	}
+	l := library(t)
+	for id, section := range screenOf {
+		i := slices.IndexFunc(l.guides, func(g *guide) bool { return g.ID == id })
+		if i < 0 {
+			t.Errorf("%s tem tela, mas não é um guia", id)
+			continue
+		}
+		label := labels[string(section)]
+		if label == "" || !strings.Contains(l.guides[i].text, "Configurações → "+label) {
+			t.Errorf("%s aponta %q, mas o guia não cita Configurações → %s", id, section, label)
 		}
 	}
 }
