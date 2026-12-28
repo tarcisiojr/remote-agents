@@ -200,6 +200,10 @@ func (s *Server) agentServer(ctx context.Context, sandboxID, session string) *mc
 	if browses {
 		instructions += browserInstructions
 	}
+	knows := s.setup != nil && s.setup.Offered(ctx, sandboxID)
+	if s.guides != nil {
+		instructions += guideInstructions(knows)
+	}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "remote-agents", Version: "1"},
 		&mcp.ServerOptions{Instructions: instructions})
 	closed, additive := false, false
@@ -334,6 +338,12 @@ func (s *Server) agentServer(ctx context.Context, sandboxID, session string) *mc
 	})
 	if remembers {
 		s.addMemoryTools(srv, sandboxID, saves)
+	}
+	if s.guides != nil {
+		s.addGuideTools(srv, sandboxID)
+	}
+	if knows {
+		s.addSetupTool(srv, sandboxID)
 	}
 	s.addTitleTool(srv, sandboxID)
 	s.addHumanTools(srv, sandboxID, session)

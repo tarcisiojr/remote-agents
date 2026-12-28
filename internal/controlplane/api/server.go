@@ -23,7 +23,9 @@ import (
 	"remote-agents/internal/controlplane/automation"
 	"remote-agents/internal/controlplane/blueprints"
 	"remote-agents/internal/controlplane/editor"
+	"remote-agents/internal/controlplane/guides"
 	"remote-agents/internal/controlplane/memory"
+	"remote-agents/internal/controlplane/platformsetup"
 	"remote-agents/internal/controlplane/preview"
 	"remote-agents/internal/controlplane/profiles"
 	"remote-agents/internal/controlplane/recordings"
@@ -123,10 +125,14 @@ type Server struct {
 	ext        []Extension
 	// automation publica nas issues os comentários dos agentes; nil desliga a ferramenta.
 	automation *automation.Service
-	log        *slog.Logger
-	now        func() time.Time
-	table      []route // as rotas de /api/v1, para a especificação
-	spec       func() ([]byte, error)
+	// guides são os guias que os agentes leem, e setup, a consulta do que a pessoa configurou; nil
+	// desliga as ferramentas.
+	guides *guides.Library
+	setup  *platformsetup.Service
+	log    *slog.Logger
+	now    func() time.Time
+	table  []route // as rotas de /api/v1, para a especificação
+	spec   func() ([]byte, error)
 }
 
 // Extension registra rotas adicionais (secrets, integrações, snapshots…).

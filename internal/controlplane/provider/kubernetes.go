@@ -483,10 +483,15 @@ func (k *Kubernetes) addDocker(set, pod object, spec Spec) {
 	set["persistentVolumeClaimRetentionPolicy"] = object{"whenDeleted": "Delete", "whenScaled": "Retain"}
 }
 
+// OffersDocker diz se este cluster tem o que as sandboxes com Docker precisam.
+func (k *Kubernetes) OffersDocker() bool {
+	return k.cfg.DockerImage != "" && k.cfg.RuntimeClass != ""
+}
+
 // Create cria os volumes (copiando o template, se houver) e sobe a sandbox.
 func (k *Kubernetes) Create(ctx context.Context, spec Spec) (ref string, err error) {
 	defer func() { err = plainly(ctx, err) }()
-	if spec.Docker && (k.cfg.DockerImage == "" || k.cfg.RuntimeClass == "") {
+	if spec.Docker && !k.OffersDocker() {
 		return "", ErrDockerUnavailable
 	}
 	spec = spec.stamped()
@@ -516,7 +521,7 @@ func (k *Kubernetes) Create(ctx context.Context, spec Spec) (ref string, err err
 // Secret pode ter ficado, com os valores de antes: ele é trocado.
 func (k *Kubernetes) Recreate(ctx context.Context, spec Spec) (ref string, err error) {
 	defer func() { err = plainly(ctx, err) }()
-	if spec.Docker && (k.cfg.DockerImage == "" || k.cfg.RuntimeClass == "") {
+	if spec.Docker && !k.OffersDocker() {
 		return "", ErrDockerUnavailable
 	}
 	spec = spec.stamped()

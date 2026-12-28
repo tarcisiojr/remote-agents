@@ -741,3 +741,11 @@ func TestKubernetesRetomaComOutroTamanho(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+func TestClusterDizSeTemDocker(t *testing.T) {
+	for want, cfg := range map[bool]KubernetesConfig{true: {DockerImage: "dind", RuntimeClass: "kata"}, false: {DockerImage: "dind"}} {
+		if got := (&Kubernetes{cfg: cfg}).OffersDocker(); got != want {
+			t.Errorf("%+v: %v", cfg, got)
+		}
+	}
+}

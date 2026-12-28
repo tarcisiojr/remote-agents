@@ -43,6 +43,8 @@ type Match struct {
 	Reason       string `json:"reason"`
 	// Blocked diz quem não deixa trabalhar neste repositório; vazio, pode.
 	Blocked string `json:"blocked"`
+	// BlockedBy é o nível que recusou (cp.RepoLevel*), para dizer quem o libera.
+	BlockedBy string `json:"-"`
 	// Candidates são as contas da pessoa no servidor do repositório e as do time
 	// liberadas para ele.
 	Candidates []cp.Connection `json:"candidates"`
@@ -67,12 +69,13 @@ func (s *Service) Match(ctx context.Context, user cp.User, q MatchQuery) (Match,
 	if err := cp.CheckShare(user, q.TeamID); err != nil {
 		return Match{}, err
 	}
-	blocked := ""
+	blocked, level := "", ""
 	use := cp.RepoUse{OwnerID: user.ID, TeamID: q.TeamID, ConnectionID: q.ConnectionID, RepoURL: q.RepoURL, New: !q.Existing, Unattended: q.Unattended}
 	err := s.accounts.CheckRepo(ctx, use)
+	var denied *cp.RepoDeniedError
 	switch {
-	case cp.RepoDenied(err):
-		blocked = err.Error()
+	case errors.As(err, &denied):
+		blocked, level = err.Error(), denied.Level
 	case err != nil && !errors.Is(err, cp.ErrSecretsUnavailable): // contas ainda sendo importadas: criar diz isso
 		return Match{}, err
 	}
@@ -81,7 +84,7 @@ func (s *Service) Match(ctx context.Context, user cp.User, q MatchQuery) (Match,
 	if err != nil {
 		return Match{}, err
 	}
-	return Match{ConnectionID: chosen.ID, Reason: reason, Blocked: blocked, Candidates: candidates}, nil
+	return Match{ConnectionID: chosen.ID, Reason: reason, Blocked: blocked, BlockedBy: level, Candidates: candidates}, nil
 }
 
 // Usage diz o que usa a conta, inclusive o que chega a ela pela regra automática.

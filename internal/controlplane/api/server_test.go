@@ -215,7 +215,7 @@ func newHarnessOn(t *testing.T, cfg Config, platform cp.Config, live cp.LiveSour
 	authn := auth.NewDev("/api/auth/callback")
 	vault := secrets.NewStore(secrets.NewMemory())
 	logins := &LoginRoutes{Logins: access.New(svc, store, vault), Secret: vault.LoginSecret}
-	srv := New(cfg, services, authn, relay, log, Themes{}, AgentTools{Token: relayToken}, logins,
+	srv := New(cfg, services, authn, relay, log, Themes{}, AgentTools{Token: relayToken}, testGuideTools(t, svc, services.Webhooks, store, log), logins,
 		&NetworkRoutes{Network: testNetwork(store, svc, services.Blueprints.Library, log), Token: relayToken}, &ImageRoutes{Images: svc.Images().(*images.Service)})
 	ts := httptest.NewServer(handler(t, srv))
 	t.Cleanup(ts.Close)

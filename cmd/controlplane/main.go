@@ -88,6 +88,7 @@ import (
 	"syscall"
 	"time"
 
+	"remote-agents/docs"
 	"remote-agents/internal/agenttoken"
 	cp "remote-agents/internal/controlplane"
 	"remote-agents/internal/controlplane/access"
@@ -101,12 +102,14 @@ import (
 	"remote-agents/internal/controlplane/github"
 	"remote-agents/internal/controlplane/gitlab"
 	"remote-agents/internal/controlplane/googlechat"
+	"remote-agents/internal/controlplane/guides"
 	"remote-agents/internal/controlplane/health"
 	"remote-agents/internal/controlplane/images"
 	"remote-agents/internal/controlplane/mcpservers"
 	"remote-agents/internal/controlplane/memory"
 	"remote-agents/internal/controlplane/network"
 	"remote-agents/internal/controlplane/notify"
+	"remote-agents/internal/controlplane/platformsetup"
 	"remote-agents/internal/controlplane/preview"
 	"remote-agents/internal/controlplane/profiles"
 	"remote-agents/internal/controlplane/provider"
@@ -114,6 +117,7 @@ import (
 	"remote-agents/internal/controlplane/relayclient"
 	"remote-agents/internal/controlplane/scim"
 	"remote-agents/internal/controlplane/scm"
+	"remote-agents/internal/controlplane/screens"
 	"remote-agents/internal/controlplane/secrets"
 	"remote-agents/internal/controlplane/sharing"
 	"remote-agents/internal/controlplane/slack"
@@ -226,6 +230,7 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	cluster, _ := prov.(*provider.Kubernetes)
 	prov = measures.Provider(prov) // depois de saber o tipo dele
 	agentImages, err := cp.ParseAgentImages(os.Getenv("CP_AGENT_IMAGES"))
 	if err != nil {
@@ -410,6 +415,18 @@ func run(log *slog.Logger) error {
 	go divided.Watch(ctx, 5*time.Second)
 	apiTokens := tokens.New(store, svc, log)
 	apiTokens.LocalEnabled = logins.LocalEnabled
+	screen := screens.Links{PublicURL: publicURL}
+	guide, err := guides.New(docs.Files, screen, version)
+	if err != nil {
+		return err
+	}
+	setup := platformsetup.New(platformsetup.Deps{
+		Platform: svc, Accounts: accounts, Automation: automation, Chat: conversations, Webhooks: hooks, Links: screen, Version: version, Log: log,
+		TeamAccounts: func(ctx context.Context, user cp.User, teamID string) ([]cp.Connection, error) {
+			return accounts.Team(teamID).List(ctx, user)
+		},
+		Offers: platformsetup.Offers{Preview: cfg.Preview, Browser: cfg.BrowserImage != "", Docker: cluster != nil && cluster.OffersDocker()},
+	})
 	srv := api.New(api.Config{
 		Observe:        reg.HTTP(),
 		PublicURL:      publicURL,
@@ -426,6 +443,7 @@ func run(log *slog.Logger) error {
 		api.Themes{},
 		&api.LoginRoutes{Logins: logins, Secret: userSecrets.LoginSecret},
 		api.AgentTools{Token: must("RELAY_API_TOKEN")},
+		api.GuideTools{Guides: guide, Setup: setup},
 		&api.NetworkRoutes{Network: networks, Token: must("RELAY_API_TOKEN")},
 		&api.ImageRoutes{Images: imageService},
 		&api.AutomationRoutes{Automation: automation, HookBaseURL: hookURL},
