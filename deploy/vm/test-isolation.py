@@ -131,7 +131,9 @@ def service_ip(ns, name):
 
 
 def pod_ip(ns, what):
-    return jsonpath(ns, what, "{..status.podIP}").split()[0]
+    """Sem os que estão saindo: um proxy de saída antigo ainda espera as conexões dele."""
+    found = json.loads(kubectl("-n", ns, "get", *what.split(), "-o", "json")[1])
+    return next(p["status"]["podIP"] for p in found.get("items", [found]) if "deletionTimestamp" not in p["metadata"])
 
 
 def network(a, b, extra):
