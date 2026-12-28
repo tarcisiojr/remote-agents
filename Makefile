@@ -180,8 +180,8 @@ kube-signatures-check: ## Prova num cluster kind descartável que ele só aceita
 	sh deploy/k8s/test-signatures.sh
 
 .PHONY: chart-test
-chart-test: ## Testa o que o chart gera e recusa, sem cluster
-	python3 -m unittest discover -s deploy/k8s -p test_chart.py
+chart-test: ## Testa o que o chart gera e recusa e os scripts dos ensaios, sem cluster
+	python3 -m unittest discover -s deploy/k8s -p 'test_*.py'
 
 .PHONY: openapi
 openapi: ## Regrava docs/api/openapi.json a partir das rotas (o go-check confere)

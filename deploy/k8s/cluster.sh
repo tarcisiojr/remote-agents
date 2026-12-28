@@ -7,7 +7,31 @@ export KUBECONFIG="${TEST_KUBECONFIG:-$DIR/kubeconfig}"
 
 FORWARD=
 stop_forward() {
-  [ -z "$FORWARD" ] || kill "$FORWARD" 2>/dev/null || true
+  [ -n "$FORWARD" ] || return 0
+  kill "$FORWARD" 2>/dev/null || true
+  wait "$FORWARD" 2>/dev/null || true # a porta só fica livre quando ele sai
+  FORWARD=
+}
+# forward ALVO PORTA:PORTA CAMINHO encaminha uma porta local para o ra-control, no lugar do
+# encaminhamento de antes, e espera CAMINHO responder. Falha se a porta já é de outro programa:
+# os testes criam e apagam coisas, e falariam com o que estivesse ali.
+forward() {
+  stop_forward
+  port="${2%%:*}"
+  python3 deploy/k8s/port.py "$port" || return 1
+  kubectl -n ra-control port-forward "$1" "$2" >"$DIR/forward.log" &
+  FORWARD=$!
+  # Só vale a porta que este kubectl abriu: ele segue em frente se conseguir só a de IPv6.
+  tries=0
+  until grep -q "^Forwarding from 127.0.0.1:$port " "$DIR/forward.log"; do
+    tries=$((tries + 1))
+    if [ "$tries" -gt 20 ] || ! kill -0 "$FORWARD" 2>/dev/null; then
+      echo "O encaminhamento da porta $port para $1 não ficou de pé." >&2
+      return 1
+    fi
+    sleep 0.5
+  done
+  curl -sf --retry 40 --retry-delay 1 --retry-all-errors -o /dev/null "http://localhost:$port$3"
 }
 cleanup() {
   stop_forward
@@ -56,8 +80,5 @@ prepare_platform() {
 # A interface em localhost:18080 (80 no Service, 8080 no pod). O encaminhamento é de um pod, o
 # de WEB_TARGET se definido: chame de novo depois de trocá-lo.
 forward_web() {
-  stop_forward
-  kubectl -n ra-control port-forward "${WEB_TARGET:-svc/web}" "18080:${WEB_TARGET:+80}80" >/dev/null &
-  FORWARD=$!
-  curl -sf --retry 40 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:18080/healthz
+  forward "${WEB_TARGET:-svc/web}" "18080:${WEB_TARGET:+80}80" /healthz
 }

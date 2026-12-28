@@ -64,9 +64,7 @@ deploy "$FROM" "$CHART" --version "$FROM"
 
 # Como em docs/operations/versoes.md. As imagens dos agentes não são publicadas:
 # a de partida é a deste código, com o nome da versão.
-kubectl -n ra-control port-forward svc/registry 15000:5000 >/dev/null &
-PUSH=$!
-curl -sf --retry 40 --retry-delay 1 --retry-connrefused -o /dev/null http://localhost:15000/v2/
+forward svc/registry 15000:5000 /v2/
 platform="linux/$(docker version -f '{{.Server.Arch}}')"
 to_registry() {
   docker tag "$1" "localhost:15000/remote-agents/$2"
@@ -77,7 +75,6 @@ to_registry "$(image_of sandbox)" "sandbox:$FROM"
 to_registry remote-agents/sandbox:dev sandbox:dev
 to_registry remote-agents/agent-claude:dev "agent-claude:$FROM"
 to_registry remote-agents/agent-claude:dev agent-claude:dev
-kill "$PUSH"
 
 forward_web
 export RA_TEST_COOKIES="$DIR/cookies" RA_TEST_STATE="$DIR/state.json" RA_TEST_NODE="$CLUSTER-control-plane"

@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 
 from kube import fail, kubectl, wait
+from port import require_free
 from sigstore import BUNDLE, SIGNED, Key, Sigstore, sign_with_key
 
 DIR = pathlib.Path(os.environ["RA_TEST_DIR"])
@@ -187,12 +188,15 @@ kyverno = subprocess.Popen(["helm", "upgrade", "--install", "kyverno", "kyverno"
 START = f"{REGISTRY}/{PLATFORM}:inicio"
 installed(START)
 must("-n", "ra-control", "rollout", "status", "deploy/registry", "--timeout=180s")
+require_free(15001)
 forward = subprocess.Popen(["kubectl", "-n", "ra-control", "port-forward", "svc/registry", "15001:5000"], stdout=subprocess.DEVNULL)
 try:
     def answers():
         try:
             return send("GET", "")
         except OSError:
+            if forward.poll() is not None:
+                fail("o encaminhamento da porta 15001 não ficou de pé")
             return None
     wait("registry no ar", answers, 60)
 
