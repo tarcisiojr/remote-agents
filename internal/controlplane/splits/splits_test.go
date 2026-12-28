@@ -367,13 +367,15 @@ func TestCancelarEnquantoNasce(t *testing.T) {
 
 	h = newScene(t)
 	id = h.create(request("api", "tela"))
-	release := make(chan struct{})
+	born, release := make(chan struct{}, 1), make(chan struct{})
 	h.Prov.Hook = func(call string) {
 		if strings.HasPrefix(call, "create") {
+			born <- struct{}{}
 			<-release
 		}
 	}
-	h.must(h.s.Round(ctx)) // a sandbox está nascendo
+	h.must(h.s.Round(ctx))
+	<-born // a sandbox está nascendo; cancelada antes disso, ela sumiria na hora
 	h.must(h.s.Cancel(ctx, h.Ana, id))
 	h.must(h.s.Round(ctx))
 	if sb := h.sandboxes(); len(sb) != 1 || sb[0].State != cp.StateDeleting {
