@@ -4,6 +4,19 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+### Adicionado
+
+- **`revision` nas regras gravadas inteiras.** Na API, a leitura dos limites e das regras dos tokens, dos webhooks e dos perfis, da organização e do time, traz uma `revision`. Quem a manda de volta ao gravar recebe `409`, com o código `revision_changed`, se outra pessoa mudou as regras nesse meio-tempo, e nada é gravado. O campo é opcional: sem ele, tudo segue como antes ([gravar sem desfazer o que outra pessoa mudou](docs/development/api-rest.md#gravar-sem-desfazer-o-que-outra-pessoa-mudou)).
+
+### Mudado
+
+- **Os formulários longos das Configurações perguntam antes de perder o que você escreveu**: agente, gatilho, quadro, conta de código, servidor MCP, provedor de login, webhook, agendamento e nota da memória. Vale ao trocar de seção, voltar no navegador, fechar a aba, abrir outro item e, num diálogo ou popover, ao apertar Esc ou clicar fora. Quem fica volta ao campo em que estava. Sem mudança, ou depois de salvar, nada é perguntado.
+- **A tela recusa gravar por cima da regra que outra pessoa mudou**, mesmo que as duas salvem no mesmo instante. Ela mostra o que vale agora, e a lista que você tinha escrito fica à vista para copiar.
+
+### Corrigido
+
+- **O clique em "Criar sessão" não se perde mais enquanto a tela carrega.** O botão fica fixo no rodapé, com o que falta para ele valer e, se a criação falha, o motivo.
+
 ## [0.20.0] - 2026-12-28
 
 Dá para cancelar uma sandbox que ainda está sendo criada ou retomada. Não há migração do banco.
