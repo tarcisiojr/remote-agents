@@ -32,4 +32,4 @@ Num cluster que cria nós sob demanda, uma sandbox pode levar mais que o prazo d
 - Uma criação pode ficar em andamento por mais tempo, e a vaga dela no limite de ligadas também.
 - Um disco que nunca se conecta, com o nó escolhido, só vira falha no teto.
 - Um download longo não mostra passos no meio: a imagem precisa chegar dentro de `startTimeout`.
-- Uma sandbox só pode ser apagada depois que a criação termina ou falha, o que agora pode levar até `startLimit`. Cancelar no meio fica para outra decisão.
+- Uma sandbox só pode ser apagada depois que a criação termina ou falha, o que agora pode levar até `startLimit`. Cancelar no meio ficou para a [ADR 0073](0073-cancelar-o-que-ainda-liga.md).

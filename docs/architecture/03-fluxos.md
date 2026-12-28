@@ -206,6 +206,7 @@ stateDiagram-v2
     requested --> provisioning
     provisioning --> booting
     provisioning --> failed
+    provisioning --> terminating: cancelar a criação
     booting --> ready
     booting --> failed
     ready --> running
@@ -214,6 +215,8 @@ stateDiagram-v2
     idle --> suspended: timeout de ociosidade
     suspended --> resuming: usuário ou webhook
     resuming --> running
+    resuming --> suspended: cancelar a retomada
+    resuming --> terminating: apagar
     running --> failed: removida por fora
     failed --> resuming: usuário ou webhook
     running --> terminating: encerrar
@@ -226,6 +229,7 @@ stateDiagram-v2
 
 Regras:
 
+- **O que ainda liga pode ser cancelado** por quem pode suspendê-la ou apagá-la, e a vaga dela no limite de ligadas volta na hora. Cancelar a criação apaga a sandbox; cancelar a retomada a devolve suspensa, com o workspace e a conversa. O estado muda primeiro; o provider só é chamado para apagar ou parar depois que a operação cancelada termina ([ADR 0073](../adr/0073-cancelar-o-que-ainda-liga.md)). As rotinas da plataforma, como a de ociosidade, não cancelam.
 - **Suspensão** libera CPU e memória, mas mantém os PVCs. A retomada recria a sandbox e reanexa os volumes.
 - **Antes de suspender ou encerrar**, o `agentd` pode enviar o trabalho não commitado a um branch `agent/wip/<sandbox>`. Fica desligado por padrão, porque publicaria arquivos inacabados em repositórios públicos; a pessoa ativa ao criar a sandbox.
 - Os prazos para suspender e apagar são da organização, e cada time pode encurtá-los ([ADR 0014](../adr/0014-economia-de-recursos.md)). Um agente num comando silencioso não está ocioso.

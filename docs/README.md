@@ -151,5 +151,6 @@ Plataforma para provisionar ambientes remotos (VMs e pods) e operar **clients de
 | [0070](adr/0070-vagas-prontas.md) | Lugar no nó e discos já conectados para a próxima sandbox no Kubernetes, sem reaproveitar disco | Aceito |
 | [0071](adr/0071-conferir-o-login-no-pod-da-sandbox.md) | No Kubernetes, a conta do login é conferida no pod da própria sandbox, antes de o agente ligar | Aceito |
 | [0072](adr/0072-esperar-enquanto-a-sandbox-anda.md) | Esperar uma sandbox iniciar enquanto o cluster anda, com um teto, e dizer o que falta | Aceito |
+| [0073](adr/0073-cancelar-o-que-ainda-liga.md) | Cancelar a criação e a retomada de uma sandbox: gravar, cancelar, esperar e só então apagar | Aceito |
 
 Modelo de ADR: [adr/template.md](adr/template.md).

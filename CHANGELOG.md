@@ -4,6 +4,10 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Cancelar a criação ou a retomada de uma sandbox**, no menu dela, sem esperar que termine. "Cancelar criação" a apaga, com o que já foi preparado; numa troca de sandbox, a anterior continua. "Cancelar retomada" a devolve suspensa, com o workspace e a conversa, e ela também pode ser apagada nessa hora. A vaga no limite de ligadas volta na hora. Na API, `DELETE /sandboxes/{id}` vale em `provisioning` e `resuming`, `POST /sandboxes/{id}/suspend` vale em `resuming`, e `movedFrom` diz que sandbox a nova substitui. As permissões são as de sempre, e a auditoria diz que foi enquanto ela era criada ou retomada ([ADR 0073](docs/adr/0073-cancelar-o-que-ainda-liga.md)).
+
 ### Corrigido
 
 - **O clique em "Criar sandbox" não se perde mais enquanto a tela carrega.** Contas, playbooks e tamanhos que chegavam entre apertar e soltar empurravam o botão, e nada era enviado. Agora ele fica fixo no rodapé, com o que falta para ele valer, e o campo da conta aparece assim que se digita o endereço, também ao dividir uma tarefa e nos agendamentos e gatilhos. Ao receber um trabalho, os botões também ficam fixos.
