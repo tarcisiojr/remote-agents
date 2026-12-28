@@ -123,6 +123,7 @@ spec:
             - { name: CP_KUBE_LOGIN_ACCESS_MODE, value: {{ .Values.sandboxes.loginAccessMode | quote }} }
             - { name: CP_KUBE_LOGIN_STORAGE_CLASS, value: {{ .Values.sandboxes.loginStorageClass | quote }} }
             - { name: CP_KUBE_START_TIMEOUT, value: {{ .Values.sandboxes.startTimeout | quote }} }
+            - { name: CP_KUBE_START_LIMIT, value: {{ .Values.sandboxes.startLimit | quote }} }
             - { name: CP_KUBE_READY_SLOTS, value: {{ include "ra.readySlots" . | quote }} }
             {{- if ne (include "ra.readySlots" .) "0" }}
             - { name: CP_KUBE_READY_SLOT_MEMORY_MB, value: {{ include "ra.readySlotMemoryMB" . | quote }} }

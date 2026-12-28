@@ -145,9 +145,11 @@ sandboxes:
   # rede (ReadWriteMany) no login. Vazia, vale a storageClass. Não muda os volumes que já
   # existem: docs/operations/login-dos-agentes.md.
   loginStorageClass: ""
-  # Quanto se espera uma sandbox iniciar, de 1m a 5m. Aumente se o cluster cria nós sob
-  # demanda: um nó novo pode levar minutos para aceitar a primeira.
+  # Quanto se espera uma sandbox iniciar sem nada andar, de 1m a 5m. Cada passo recomeça a
+  # conta: um nó novo pedido ou escolhido, um disco conectado, uma imagem baixada.
   startTimeout: 3m
+  # O máximo da espera inteira, mesmo com algo andando, de startTimeout a 30m.
+  startLimit: 15m
   # Vagas prontas, de 0 a 10: o lugar num nó e os discos já conectados, à espera da próxima
   # sandbox, que nasce em segundos em vez de minutos. Cada uma reserva a CPU de uma sandbox
   # e a memória de readySlotMemoryMB, e ocupa um workspaceSize e um homeSize, o tempo todo. A

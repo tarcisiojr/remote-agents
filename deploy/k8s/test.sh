@@ -53,6 +53,7 @@ real_test() {
 }
 real_test 'TestKubernetesReal$'
 real_test 'TestKubernetesRealVagaPronta$'
+real_test 'TestKubernetesRealEsperaPeloNo$'
 
 # Duas sandboxes da mesma pessoa em nós diferentes, com o login numa classe só dele.
 docker exec "$CLUSTER-worker" chmod 1777 /login-test

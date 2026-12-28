@@ -148,6 +148,8 @@ class SandboxVolumesTest(unittest.TestCase):
     def test_start_timeout(self):
         self.assertEqual(self.variable("CP_KUBE_START_TIMEOUT"), ["3m"])
         self.assertEqual(self.variable("CP_KUBE_START_TIMEOUT", "--set", "sandboxes.startTimeout=5m"), ["5m"])
+        self.assertEqual(self.variable("CP_KUBE_START_LIMIT"), ["15m"])
+        self.assertEqual(self.variable("CP_KUBE_START_LIMIT", "--set", "sandboxes.startLimit=30m"), ["30m"])
 
     def test_ready_slots(self):
         self.assertEqual(self.variable("CP_KUBE_READY_SLOTS"), ["0"])
