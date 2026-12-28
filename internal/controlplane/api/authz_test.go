@@ -424,6 +424,7 @@ var organizationRoutes = map[string]struct {
 	"POST /teams":                                {`{"name":"x"}`, []string{"admin"}},
 	"PUT /profile-policy":                        {"{}", []string{"admin"}},
 	"GET /limits":                                {"", []string{"admin"}},
+	"GET /ready-slots":                           {"", []string{"admin"}},
 	"GET /policy/docker":                         {"", []string{"admin"}},
 	"GET /policy/web-editor":                     {"", []string{"admin"}},
 	"PUT /limits":                                {"{}", []string{"admin"}},
