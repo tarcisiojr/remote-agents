@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { BlockedNote } from "@/features/connections/account-field"
 import { useMe } from "@/features/auth/auth-gate"
 import { api, type CreatedWebhook, type Webhook, type WebhookPolicy } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
@@ -65,7 +66,9 @@ export function WebhookForm({ policy, webhook, copy, onCancel, onCreated, onSave
     // Também na recusa: a organização pode ter mudado as regras agora.
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.webhooks }),
   })
-  const ready = name.trim() && url.trim() && events.length > 0
+  // A organização pode desligar os webhooks com o formulário aberto: o que se escreveu fica.
+  const off = !webhook && !policy.enabled
+  const ready = !off && name.trim() && url.trim() && events.length > 0
   return (
     <form
       aria-label={webhook ? `Editar ${webhook.name}` : copy ? `Duplicar ${copy.from}` : "Novo webhook"}
@@ -160,6 +163,11 @@ export function WebhookForm({ policy, webhook, copy, onCancel, onCreated, onSave
             </FieldDescription>
           )}
         </FieldSet>
+        {!webhook && (
+          <BlockedNote>
+            {off ? "A organização desligou os webhooks. O que você escreveu fica aqui até ela os religar." : ""}
+          </BlockedNote>
+        )}
         <div className="flex gap-2">
           <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={!ready || save.isPending}>
             {save.isPending && <Spinner data-icon="inline-start" />}

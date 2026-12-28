@@ -8,6 +8,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { ConfirmDeleteButton } from "@/features/settings/confirm-delete-button"
+import { BlockedNote } from "@/features/connections/account-field"
 import { toastError } from "@/lib/toast-error"
 import { PLATFORM_CA, validateVariableName } from "./variable-name"
 import { SettingsList } from "@/features/settings/settings-list"
@@ -212,12 +213,15 @@ function SecretInput({
 export function NewVariableForm({
   initialName = "",
   autoFocus = false,
+  blocked = "",
   onSave,
   onCancel,
 }: Pick<EditorActions, "onSave"> & {
   initialName?: string
   /** Começa no nome: o formulário acabou de ser aberto. */
   autoFocus?: boolean
+  /** Por que não dá mais para salvar, com o formulário já aberto. */
+  blocked?: string
   onCancel?: () => void
 }) {
   const id = useId()
@@ -225,6 +229,7 @@ export function NewVariableForm({
   const [value, setValue] = useState("")
   const [repo, setRepo] = useState("")
   const nameError = validateVariableName(name)
+  const ready = !blocked && name && value && !nameError
   const save = useMutation({
     mutationFn: () => onSave({ name, value, repo: repo.trim() }),
     onSuccess: () => {
@@ -240,7 +245,7 @@ export function NewVariableForm({
       className="flex max-w-xl flex-col gap-4 pb-3"
       onSubmit={(e) => {
         e.preventDefault()
-        if (name && value && !nameError && !save.isPending) save.mutate()
+        if (ready && !save.isPending) save.mutate()
       }}
     >
       <FieldGroup className="gap-4 sm:flex-row sm:items-start">
@@ -293,13 +298,9 @@ export function NewVariableForm({
           Só as sandboxes criadas com ele recebem a variável. Vazio, vale em todos.
         </FieldDescription>
       </Field>
+      {blocked && <BlockedNote>{blocked}</BlockedNote>}
       <div className="flex gap-2">
-        <Button
-          type="submit"
-          size="sm"
-          className="pointer-coarse:h-11"
-          disabled={!name || !value || !!nameError || save.isPending}
-        >
+        <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={!ready || save.isPending}>
           {save.isPending && <Spinner data-icon="inline-start" />}
           Salvar
         </Button>

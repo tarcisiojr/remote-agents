@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import type { Webhook, WebhookDelivery } from "@/lib/api"
-import { asksOnUnload, expectGuarded, revisionChanged } from "@/test/drafts"
+import { asksOnUnload, discard, expectGuarded, reread, revisionChanged } from "@/test/drafts"
 import { ADMIN_CAN, renderWithQuery, TEAM_WEB } from "@/test/render"
 import { WebhooksSection } from "./webhooks-section"
 
@@ -429,4 +429,67 @@ it("não perde o webhook novo, e criado não pergunta mais", async () => {
   await click("Criar webhook")
   expect(await screen.findByText("whsec_c2VncmVkbw")).toBeTruthy()
   expect(asksOnUnload()).toBe(false)
+})
+
+it("duplicar de novo o mesmo webhook e descartar recomeça a cópia", async () => {
+  api.listWebhooks.mockResolvedValue([hook()])
+  renderWithQuery(<WebhooksSection />)
+  await open()
+  await click("Duplicar CI")
+  await userEvent.type(screen.getByLabelText("Nome"), " x")
+  await click("Duplicar CI")
+  await discard()
+  expect(screen.getByLabelText("Nome")).toHaveValue("CI (cópia)")
+  expect(asksOnUnload()).toBe(false)
+})
+
+it("desligados com o formulário aberto, guarda o que se escreveu e diz por que não cria", async () => {
+  const { client } = renderWithQuery(<WebhooksSection />)
+  await click("Novo webhook")
+  await userEvent.type(screen.getByLabelText("Nome"), "CI")
+  await userEvent.type(screen.getByLabelText("Endereço"), "https://ci.example.com/x")
+  await userEvent.click(screen.getByRole("checkbox", { name: "Uma tarefa falhou" }))
+  api.getWebhookPolicy.mockResolvedValue({ enabled: false, hosts: [] })
+  await reread(client)
+  expect(screen.getByLabelText("Endereço")).toHaveValue("https://ci.example.com/x")
+  expect(screen.getByRole("button", { name: "Criar webhook" })).toBeDisabled()
+  expect(screen.getByText(/^A organização desligou os webhooks\. O que você escreveu/)).toHaveRole("status")
+  await userEvent.type(screen.getByLabelText("Nome"), "{Enter}")
+  expect(api.createWebhook).not.toHaveBeenCalled()
+  api.getWebhookPolicy.mockResolvedValue({ enabled: true, hosts: [] })
+  await reread(client)
+  expect(screen.getByRole("button", { name: "Criar webhook" })).toBeEnabled()
+})
+
+it("a gravação seguinte leva a revisão nova mesmo que a releitura falhe", async () => {
+  api.getWebhookPolicy.mockResolvedValue({ enabled: true, hosts: [], revision: "a" })
+  api.setWebhookPolicy.mockResolvedValue({ enabled: true, hosts: ["ci.example.com"], revision: "b" })
+  renderWithQuery(<WebhooksSection />, ADMIN)
+  const hosts = await screen.findByLabelText("Destinos aceitos")
+  await userEvent.type(hosts, "ci.example.com")
+  api.getWebhookPolicy.mockRejectedValue(new Error("fora do ar"))
+  await click("Salvar")
+  await waitFor(() => expect(toast.success).toHaveBeenCalled())
+  await userEvent.type(hosts, "\n.example.org")
+  await click("Salvar")
+  await waitFor(() =>
+    expect(api.setWebhookPolicy).toHaveBeenLastCalledWith({
+      enabled: true,
+      hosts: ["ci.example.com", ".example.org"],
+      revision: "b",
+    })
+  )
+  expect(screen.queryByText(/^Outra pessoa salvou/)).toBeNull()
+})
+
+it("um segundo conflito não apaga os destinos que ainda dá para copiar", async () => {
+  api.getWebhookPolicy.mockResolvedValue({ enabled: true, hosts: [], revision: "a" })
+  const { client } = renderWithQuery(<WebhooksSection />, ADMIN)
+  await userEvent.type(await screen.findByLabelText("Destinos aceitos"), "ci.example.com")
+  api.getWebhookPolicy.mockResolvedValue({ enabled: true, hosts: [".acme.example.com"], revision: "b" })
+  await reread(client)
+  await userEvent.click(screen.getByRole("switch", { name: "Deixar criar e usar webhooks" }))
+  api.getWebhookPolicy.mockResolvedValue({ enabled: true, hosts: [".example.net"], revision: "c" })
+  await reread(client)
+  expect(screen.getByLabelText("O que você tinha em Destinos aceitos")).toHaveTextContent("ci.example.com")
 })

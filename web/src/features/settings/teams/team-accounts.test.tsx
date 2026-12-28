@@ -6,6 +6,7 @@ import { beforeEach, expect, it, vi } from "vitest"
 import type { Team, TeamAccount } from "@/lib/api"
 import { ApiError } from "@/lib/api/types"
 import { queryKeys } from "@/lib/query-keys"
+import { asksOnUnload, reread } from "@/test/drafts"
 import { account, renderWithQuery } from "@/test/render"
 import { TeamAccounts } from "./team-accounts"
 
@@ -210,4 +211,19 @@ it("deixa tentar de novo quando a lista não carrega", async () => {
   answer([robot()])
   await userEvent.click(screen.getByRole("button", { name: /Tentar/ }))
   expect(await screen.findByText("Robô da Web")).toBeInTheDocument()
+})
+
+it("desligadas com o formulário aberto, guarda o que se escreveu e diz por que não cadastra", async () => {
+  const { client } = renderWithQuery(<TeamAccounts team={team()} links={links} />)
+  await userEvent.click(await screen.findByRole("button", { name: "Cadastrar conta do time" }))
+  await userEvent.type(await screen.findByLabelText("Token de acesso da conta do time"), "glpat-x")
+  expect(screen.getByRole("button", { name: "Cadastrar conta" })).toBeEnabled()
+  answer([], { enabled: false, anyRepo: false })
+  await reread(client)
+  expect(screen.getByLabelText("Token de acesso da conta do time")).toHaveValue("glpat-x")
+  expect(screen.getByRole("button", { name: "Cadastrar conta" })).toBeDisabled()
+  expect(screen.getByText(/^As contas de time foram desligadas/)).toHaveRole("status")
+  expect(asksOnUnload()).toBe(true)
+  await userEvent.click(screen.getByRole("button", { name: "Cancelar" }))
+  expect(screen.queryByRole("form")).toBeNull()
 })

@@ -243,3 +243,17 @@ it("não grava as regras dos tokens por cima das que outra pessoa salvou", async
   expect(days).toHaveValue(90)
   expect(screen.getByRole("switch", { name: "Deixar criar e usar tokens" })).not.toBeChecked()
 })
+
+it("desligados ou sem conseguir reler, o formulário aberto guarda o que se escreveu", async () => {
+  const { client } = renderWithQuery(<ApiTokensSection />)
+  await userEvent.click(await screen.findByRole("button", { name: "Novo token" }))
+  await userEvent.type(screen.getByLabelText("Nome"), "CI")
+  await choose("Sandboxes", "Ver")
+  expect(screen.getByRole("button", { name: "Criar token" })).toBeEnabled()
+  api.listApiTokens.mockRejectedValue(new Error("fora do ar"))
+  api.getApiTokenPolicy.mockResolvedValue({ enabled: false, maxDays: 90, loginDays: 30 })
+  await reread(client)
+  expect(screen.getByLabelText("Nome")).toHaveValue("CI")
+  expect(screen.getByRole("button", { name: "Criar token" })).toBeDisabled()
+  expect(screen.getByText(/^A organização desligou os tokens de API\. O que você escreveu/)).toHaveRole("status")
+})

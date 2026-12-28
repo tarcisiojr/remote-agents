@@ -54,10 +54,17 @@ export function TeamAccounts({ team, links }: { team: Team; links: UsageLinks })
     >
       {list.isPending && <Skeleton className="h-16 w-full" />}
       {list.isError && <LoadError what="as contas do time" error={list.error} onRetry={() => void list.refetch()} />}
-      {manages && enabled && adding && (
+      {adding && (
         <NewConnectionForm
           accounts={accounts}
           team={{ id: team.id, people: team.members, anyRepo: list.data?.rules.anyRepo ?? false }}
+          blocked={
+            !manages
+              ? "Você não cuida mais das contas deste time."
+              : !enabled
+                ? "As contas de time foram desligadas. O que você escreveu fica aqui até alguém as religar."
+                : ""
+          }
           onChooseRepos={setChoosing}
           onDone={() => {
             setAdding(false)

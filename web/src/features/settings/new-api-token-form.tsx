@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { useMe } from "@/features/auth/auth-gate"
+import { BlockedNote } from "@/features/connections/account-field"
 import { api, type ApiTokenPolicy, type CreatedApiToken } from "@/lib/api"
 import { scopeResources, toScopes, validityOptions, type ScopeLevel, type ScopeResource } from "@/lib/api-tokens"
 import type { TokenDraft } from "./duplicate/drafts"
@@ -44,7 +45,7 @@ export function NewApiTokenForm({ policy, copy, onCancel, onCreated }: NewApiTok
     // Também na recusa: a organização pode ter desligado os tokens agora.
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.apiTokens }),
   })
-  const ready = name.trim() && scopes.length > 0
+  const ready = policy.enabled && name.trim() && scopes.length > 0
   const validities = validityOptions(policy)
   return (
     <form
@@ -103,6 +104,11 @@ export function NewApiTokenForm({ policy, copy, onCancel, onCreated }: NewApiTok
             ))}
           </SettingsList>
         </FieldSet>
+        <BlockedNote>
+          {policy.enabled
+            ? ""
+            : "A organização desligou os tokens de API. O que você escreveu fica aqui até ela os religar."}
+        </BlockedNote>
         <div className="flex gap-2">
           <Button type="submit" size="sm" className="pointer-coarse:h-11" disabled={!ready || create.isPending}>
             {create.isPending && <Spinner data-icon="inline-start" />}

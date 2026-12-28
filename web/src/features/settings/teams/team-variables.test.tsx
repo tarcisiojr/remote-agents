@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import type { Team } from "@/lib/api"
+import { reread } from "@/test/drafts"
 import { renderWithQuery } from "@/test/render"
 import { TeamVariables } from "./team-variables"
 
@@ -142,4 +143,19 @@ it("a recusa mantém o que foi digitado", async () => {
   await userEvent.type(screen.getByLabelText("Valor"), "x{Enter}")
   await waitFor(() => expect(toast.error).toHaveBeenCalled())
   expect((screen.getByLabelText("Nome") as HTMLInputElement).value).toBe("NODE_OPTIONS")
+})
+
+it("desligadas com o formulário aberto, guarda o que se escreveu e diz por que não salva", async () => {
+  seen([])
+  const { client } = renderWithQuery(<TeamVariables team={team("team:variables_manage")} />)
+  await userEvent.click(await screen.findByRole("button", { name: "Nova variável do time" }))
+  await userEvent.type(screen.getByLabelText("Nome"), "TOKEN")
+  await userEvent.type(screen.getByLabelText("Valor"), "abc")
+  seen([], false, "organization")
+  await reread(client)
+  expect(screen.getByLabelText("Nome")).toHaveValue("TOKEN")
+  expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled()
+  expect(screen.getByText(/^As variáveis de time foram desligadas/)).toHaveRole("status")
+  await userEvent.type(screen.getByLabelText("Nome"), "{Enter}")
+  expect(api.putTeamVariable).not.toHaveBeenCalled()
 })

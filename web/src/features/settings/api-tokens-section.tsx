@@ -31,7 +31,7 @@ export function ApiTokensSection() {
   const copy = useDuplicate<{ from: string; draft: TokenDraft }>()
   const policy = useQuery({ queryKey: queryKeys.apiTokenPolicy, queryFn: () => api.getApiTokenPolicy() })
   const list = useQuery({ queryKey: queryKeys.myApiTokens, queryFn: () => api.listApiTokens() })
-  const failed = [policy, list].find((q) => q.isError)
+  const failed = [policy, list].find((q) => q.isError && !q.data)
   const ready = policy.data && list.data
 
   return (
@@ -98,7 +98,7 @@ export function ApiTokensSection() {
               />
             </DuplicateForm>
           )}
-          {adding && policy.data.enabled ? (
+          {adding ? (
             <NewApiTokenForm
               policy={policy.data}
               onCancel={() => setAdding(false)}

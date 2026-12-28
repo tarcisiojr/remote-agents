@@ -85,9 +85,20 @@ export function TeamVariables({ team }: { team: Team }) {
     >
       {list.isPending && <Skeleton className="h-16 w-full" />}
       {list.isError && <LoadError what="as variáveis do time" error={list.error} onRetry={() => void list.refetch()} />}
-      {manages && on && adding && (
+      {adding && (
         <div onKeyDown={(e) => e.key === "Escape" && close()}>
-          <NewVariableForm autoFocus onSave={(v) => save(v).then(close)} onCancel={close} />
+          <NewVariableForm
+            autoFocus
+            blocked={
+              !manages
+                ? "Você não cuida mais das variáveis deste time."
+                : !on
+                  ? "As variáveis de time foram desligadas. O que você escreveu fica aqui até alguém as religar."
+                  : ""
+            }
+            onSave={(v) => save(v).then(close)}
+            onCancel={close}
+          />
         </div>
       )}
       {items.length > 0 && (

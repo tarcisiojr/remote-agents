@@ -88,7 +88,7 @@ export function WebhooksSection() {
             }
           >
             <div ref={form} className="contents">
-              {adding && policy.data.enabled && (
+              {adding && (
                 <WebhookForm
                   policy={policy.data}
                   onCancel={() => setAdding(false)}
@@ -100,7 +100,7 @@ export function WebhooksSection() {
               )}
               {copy.copying && (
                 <DuplicateForm
-                  key={copy.copying.id}
+                  key={copy.opening}
                   from={copy.copying.from}
                   note="O segredo não vem junto: a cópia ganha o dela. Ela nasce pausada, para você conferir o destino antes."
                   focus="webhook-new-name"

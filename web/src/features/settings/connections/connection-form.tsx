@@ -9,6 +9,7 @@ import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
+import { BlockedNote } from "@/features/connections/account-field"
 import { appAt, useAuthorize } from "@/features/connections/authorization"
 import { TeamReach } from "@/features/connections/team-reach"
 import { connectionsAt } from "@/features/connections/use-connections"
@@ -88,9 +89,14 @@ export function NewConnectionForm({
   accounts,
   copy,
   team,
+  blocked = "",
   onChooseRepos,
   onDone,
-}: NewConnectionFormProps & { team?: ForTeam }) {
+}: NewConnectionFormProps & {
+  team?: ForTeam
+  /** Por que não dá mais para cadastrar, com o formulário já aberto. */
+  blocked?: string
+}) {
   const queryClient = useQueryClient()
   const options = useConnectionOptions()
   const [provider, setProvider] = useState<ScmProvider>(copy?.draft.provider ?? "gitlab")
@@ -170,6 +176,7 @@ export function NewConnectionForm({
   })
   const pending = connect.isPending || authorize.isPending
   const ready =
+    !blocked &&
     !pending &&
     (byInstallation
       ? installing.ready
@@ -294,6 +301,7 @@ export function NewConnectionForm({
             </p>
           </div>
         )}
+        {team && <BlockedNote>{blocked}</BlockedNote>}
         <FormActions
           label={team ? "Cadastrar conta" : withApp ? `Conectar no ${SCM[provider].name}` : "Conectar"}
           disabled={!ready}
