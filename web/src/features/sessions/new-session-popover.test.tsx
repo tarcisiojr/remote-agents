@@ -89,3 +89,37 @@ it("ao criar, o foco fica para o terminal; ao desistir, volta ao botão", async 
   await new Promise((done) => setTimeout(done, 50)) // a devolução vem um passo depois
   expect(screen.getByRole("button", { name: "Nova" })).not.toHaveFocus()
 })
+
+it("o motivo de não criar fica junto do botão, e some ao abrir de novo", async () => {
+  api.createSession.mockRejectedValue(new Error("a sandbox está suspensa"))
+  const { panel } = await open(false)
+  await userEvent.type(panel.getByLabelText(/Nova sessão em/), "-x")
+  expect(panel.getByRole("button", { name: "Criar sessão" })).toBeDisabled()
+  expect(panel.getByRole("status")).toHaveTextContent("Corrija o nome da sessão.")
+  await userEvent.clear(panel.getByLabelText(/Nova sessão em/))
+  expect(panel.getByRole("status")).toBeEmptyDOMElement()
+  await create(panel)
+  const failed = await panel.findByRole("alert")
+  expect(failed).toHaveTextContent("Não foi possível criar a sessão: a sandbox está suspensa")
+  expect(failed.closest("[data-slot=popover-form-footer]")).toContainElement(
+    panel.getByRole("button", { name: "Criar sessão" })
+  )
+  expect(toast.error).not.toHaveBeenCalled()
+  await userEvent.keyboard("{Escape}")
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  await userEvent.click(screen.getByRole("button", { name: "Nova" }))
+  expect(within(await screen.findByRole("dialog")).queryByRole("alert")).toBeNull()
+})
+
+it("quem fechou o popover antes da resposta ainda sabe que falhou", async () => {
+  let fail: (reason: Error) => void = () => {}
+  api.createSession.mockReturnValue(new Promise((_, reject) => (fail = reject)))
+  const { panel } = await open(false)
+  await create(panel)
+  await userEvent.keyboard("{Escape}")
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  fail(new Error("caiu"))
+  await waitFor(() =>
+    expect(toast.error).toHaveBeenCalledWith("Não foi possível criar a sessão", { description: "caiu" })
+  )
+})

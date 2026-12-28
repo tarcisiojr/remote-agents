@@ -125,9 +125,7 @@ it("a recusa ao abrir diz o motivo e atualiza a oferta", async () => {
   api.createSession.mockRejectedValue(new ApiError(409, "agent_missing", UNAVAILABLE))
   const panel = await open()
   await create(panel)
-  await waitFor(() =>
-    expect(toast.error).toHaveBeenCalledWith("Não foi possível criar a sessão", { description: UNAVAILABLE })
-  )
+  expect(await panel.findByRole("alert")).toHaveTextContent(`Não foi possível criar a sessão: ${UNAVAILABLE}`)
   await waitFor(() => expect(panel.getByLabelText("Agente")).toHaveTextContent("opencode"))
 })
 

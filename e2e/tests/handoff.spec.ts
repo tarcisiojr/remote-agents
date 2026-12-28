@@ -66,9 +66,21 @@ test("a colega aceita e continua do branch, com o resumo e sem nada mais da dona
   await test.step("a sessão dela começa com o resumo, no commit do branch", async () => {
     const mine = guest.getByRole("button", { name: "Nova sessão em Corrigir o total" })
     await expect(mine).toBeVisible({ timeout: 60_000 })
+    // O resumo chega entre apertar e soltar o botão, que não pode andar.
+    let release = () => {}
+    const held = new Promise<void>((done) => (release = done))
+    await guest.route(/\/brief$/, async (route) => {
+      await held
+      await route.continue()
+    })
     await mine.click()
-    await expect(guest.getByRole("checkbox", { name: "Começar com o resumo de Ana" })).toBeChecked()
-    await posting(guest, /\/sessions$/, () => guest.getByRole("button", { name: "Criar sessão" }).click())
+    await guest.getByRole("button", { name: "Criar sessão" }).click({ trial: true })
+    await posting(guest, /\/sessions$/, async () => {
+      await guest.mouse.down()
+      release()
+      await expect(guest.getByRole("checkbox", { name: "Começar com o resumo de Ana" })).toBeChecked()
+      await guest.mouse.up()
+    })
     const screen = new TerminalPage(guest)
     await screen.expectText("Falta somar o frete.")
     await screen.type("ler mudanca.txt")

@@ -4,8 +4,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Popover, PopoverContent, PopoverForm, PopoverTrigger } from "@/components/ui/popover"
 import { Spinner } from "@/components/ui/spinner"
+import { BlockedNote } from "@/features/connections/account-field"
 import { BriefField } from "@/features/handoff/brief-field"
 import { useSandboxBrief } from "@/features/handoff/use-handoffs"
 import { PlaybookPromptField } from "@/features/playbooks/playbook-prompt-field"
@@ -18,6 +19,8 @@ import { toastError } from "@/lib/toast-error"
 import { cn } from "@/lib/utils"
 import { NoSessionAgent, SessionAgentField } from "./session-agent-field"
 import { ENVIRONMENT_AGENT, useSessionAgents } from "./use-session-agents"
+
+const FAILED = "Não foi possível criar a sessão"
 
 const NAME_PATTERN = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
 
@@ -102,13 +105,15 @@ export function NewSessionPopover({
       if (err instanceof ApiError && err.code === "agent_missing") {
         void queryClient.invalidateQueries({ queryKey: queryKeys.sandboxAgents(sandboxId) })
       }
-      toastError("Não foi possível criar a sessão")(err)
+      // Com o popover aberto, o motivo aparece junto do botão.
+      if (!open) toastError(FAILED)(err)
     },
   })
 
+  const waiting = acceptsBrief && !playbook.ready
   const submit = (event: { preventDefault(): void }) => {
     event.preventDefault()
-    if (!validation && (playbook.ready || !acceptsBrief)) {
+    if (!validation && !waiting && !create.isPending) {
       create.mutate()
     }
   }
@@ -119,6 +124,7 @@ export function NewSessionPopover({
       open={open}
       onOpenChange={(next) => {
         created.current = false
+        if (next && create.isError) create.reset()
         setOpen(next)
       }}
     >
@@ -127,12 +133,39 @@ export function NewSessionPopover({
         aria-label="Nova sessão"
         align="start"
         finalFocus={() => !created.current}
-        className={cn("max-w-[calc(100vw-1rem)]", playbook.chosen ? "w-[28rem]" : "w-72")}
+        className={cn(
+          "max-w-[calc(100vw-1rem)]",
+          !none && "h-[min(var(--available-height),26rem)]",
+          playbook.chosen ? "w-[28rem]" : "w-72"
+        )}
       >
         {none ? (
           <NoSessionAgent sandboxId={sandboxId} missing={missing} />
         ) : (
-          <form onSubmit={submit}>
+          <PopoverForm
+            onSubmit={submit}
+            footer={
+              <>
+                {create.isError && (
+                  <FieldError className="max-h-[30dvh] overflow-y-auto">
+                    {FAILED}: {create.error.message}
+                  </FieldError>
+                )}
+                <BlockedNote>
+                  {validation ? "Corrija o nome da sessão." : waiting ? "Falta ler o pedido pronto do playbook." : ""}
+                </BlockedNote>
+                <Button
+                  type="submit"
+                  size="sm"
+                  className="pointer-coarse:h-11"
+                  disabled={!!validation || waiting || create.isPending}
+                >
+                  {create.isPending && <Spinner data-icon="inline-start" />}
+                  Criar sessão
+                </Button>
+              </>
+            }
+          >
             <FieldGroup>
               <Field data-invalid={validation ? true : undefined}>
                 <FieldLabel htmlFor={inputId}>Nova sessão em {sandboxId}</FieldLabel>
@@ -186,17 +219,8 @@ export function NewSessionPopover({
                   </FieldDescription>
                 )
               )}
-              <Button
-                type="submit"
-                size="sm"
-                className="pointer-coarse:h-11"
-                disabled={!!validation || (acceptsBrief && !playbook.ready) || create.isPending}
-              >
-                {create.isPending && <Spinner data-icon="inline-start" />}
-                Criar sessão
-              </Button>
             </FieldGroup>
-          </form>
+          </PopoverForm>
         )}
       </PopoverContent>
     </Popover>
