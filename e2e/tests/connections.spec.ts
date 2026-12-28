@@ -106,3 +106,44 @@ test("cada repositório usa a conta certa, e apagar uma não passa para a outra"
     }
   })
 })
+
+test("o clique em Criar sandbox vale mesmo com a tela ainda carregando", async ({ app, person }) => {
+  const id = randomBytes(4).toString("hex")
+  for (const username of [`ana-${id}`, `pessoal-${id}`]) {
+    await person.api.send("POST", "/api/v1/connections", {
+      provider: "gitlab",
+      token: `token-${username}`,
+      repositories: { all: true, only: [] },
+    })
+  }
+  await person.api.send("POST", "/api/v1/profiles/me/playbooks", {
+    name: "Atualizar pacote",
+    description: "",
+    text: "Atualize os pacotes.",
+    fields: [],
+  })
+  // O que cada resposta acrescenta à tela chega entre apertar e soltar o botão.
+  let release = () => {}
+  const held = new Promise<void>((done) => (release = done))
+  await app.route(/\/api\/v1\/(connections\/match|playbooks)(\?|$)/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await app.reload()
+  await app.getByRole("button", { name: "Nova sandbox" }).click()
+  const popover = app.getByRole("dialog", { name: "Nova sandbox" })
+  const asked = app.waitForRequest(/\/connections\/match/)
+  await popover.getByLabel("Repositório", { exact: true }).fill(REPO_URL)
+  await asked
+  const create = popover.getByRole("button", { name: "Criar sandbox" })
+  // O trial espera o botão parar e o traz para a tela, sem clicar.
+  await create.click({ trial: true })
+  await posting(app, /\/sandboxes$/, async () => {
+    await app.mouse.down()
+    release()
+    await expect(popover.getByRole("combobox", { name: "Conta de código" })).toContainText(id)
+    await expect(popover.getByRole("combobox", { name: "Playbook" })).toBeAttached()
+    await app.mouse.up()
+  })
+  await expect(popover).toHaveCount(0)
+})

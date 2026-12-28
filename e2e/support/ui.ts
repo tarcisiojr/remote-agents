@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test"
+import { expect, type Locator, type Page, type Request } from "@playwright/test"
 
 import type { Person } from "./test.ts"
 
@@ -12,9 +12,20 @@ export async function signIn(page: Page, person: Pick<Person, "email" | "passwor
 
 /** Faz o que envia um POST ao caminho e cobra uma resposta boa: a recusa diz mais do que uma tela parada. */
 export async function posting(page: Page, path: RegExp, act: () => Promise<void>) {
-  const answer = page.waitForResponse((r) => r.request().method() === "POST" && path.test(new URL(r.url()).pathname))
-  await Promise.all([answer, act()])
-  const response = await answer
+  const ours = (r: Request) => r.method() === "POST" && path.test(new URL(r.url()).pathname)
+  let seen = "a ação não terminou, e nenhum pedido saiu"
+  const onRequest = (r: Request) => ours(r) && (seen = "o pedido saiu e ficou sem resposta")
+  const onFailed = (r: Request) => ours(r) && (seen = `o pedido saiu e falhou: ${r.failure()?.errorText}`)
+  page.on("request", onRequest).on("requestfailed", onFailed)
+  const answer = page.waitForResponse((r) => ours(r.request()))
+  const acted = act().then(() => {
+    if (seen.startsWith("a ação")) seen = "a ação terminou, e nenhum pedido saiu"
+  })
+  const [response] = await Promise.all([answer, acted])
+    .catch((cause) => {
+      throw new Error(`POST em ${path}: ${seen}`, { cause })
+    })
+    .finally(() => page.off("request", onRequest).off("requestfailed", onFailed))
   expect(response.ok(), response.ok() ? "" : `${response.status()} ${await response.text()}`).toBe(true)
 }
 

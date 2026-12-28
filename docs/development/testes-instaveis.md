@@ -36,6 +36,7 @@ Antes de mexer no teste, responda se o produto pode fazer aquilo com uma pessoa.
 | O aviso vai por um canal que ninguém ouve ainda | Uma vaga no canal: `make(chan struct{}, 1)` |
 | Depende da ordem de um mapa ou da consulta | Ordene no produto, se a pessoa vê a ordem; senão, compare sem ordem |
 | Só passa depois, ou antes, de outro teste | Desfaça o que o teste troca: `t.Setenv`, `t.Cleanup`, `vi.restoreAllMocks()` |
+| No e2e, um clique que não envia nada | Leia o erro de `posting`: ele diz se a ação acabou e se o pedido saiu. Se acabou e nada saiu, veja se o botão andou entre apertar e soltar, segurando uma resposta por vez com `page.route` |
 | No e2e, digita antes de ver o prompt | `terminal.type`, ou espere o texto aparecer antes do próximo passo |
 
 **Prove que o teste mudado ainda reprova o código errado:** estrague o código de propósito e veja a falha.
