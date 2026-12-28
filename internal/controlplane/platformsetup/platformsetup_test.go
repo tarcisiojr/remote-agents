@@ -454,3 +454,99 @@ func TestParteQueFalhaNaoDerrubaOResto(t *testing.T) {
 		e.db.Fail()
 	}
 }
+
+func TestTokenProibidoPedeAAplicacaoAntes(t *testing.T) {
+	e := start(t)
+	e.must(e.Store.SetOrganization(ctx, cp.Organization{Name: "Acme", Policy: cp.TeamPolicy{PersonalTokensOff: true}}))
+	e.sandbox("sbx-com", e.Ana, nil)
+	e.sandbox("sbx-sem", e.Ana, func(sb *cp.Sandbox) { sb.RepoURL = "" })
+	steps := func(id string) (who []string) {
+		for _, m := range e.get(id).Missing {
+			who = append(who, m.Change.Who)
+			if m.Change.Who == "quem administra a plataforma" && (m.Change.Person || m.Change.Screen != e.deps.Links.To(screens.Access)) {
+				t.Errorf("%s: %+v", id, m)
+			}
+		}
+		return who
+	}
+	both, person := []string{"quem administra a plataforma", "a pessoa"}, []string{"a pessoa"}
+	check := func(what string, with, without []string) {
+		t.Helper()
+		if a, b := steps("sbx-com"), steps("sbx-sem"); !slices.Equal(a, with) || !slices.Equal(b, without) {
+			t.Errorf("%s: com repositório %v, sem repositório %v", what, a, b)
+		}
+	}
+	check("nenhuma aplicação", both, both)
+	e.must(e.Store.CreateCodeApp(ctx, cp.CodeApp{ID: "outra", Provider: cp.ProviderGitHub, BaseURL: "https://github.com", ClientID: "id"}))
+	check("aplicação de outro servidor", both, person)
+	e.must(e.Store.CreateCodeApp(ctx, cp.CodeApp{ID: "certa", Provider: cp.ProviderGitLab, BaseURL: "https://gitlab.com", ClientID: "id"}))
+	check("aplicação do servidor", person, person)
+	e.db.Fail("CodeApps")
+	if got := e.get("sbx-com"); len(got.Missing) != 0 || len(got.Notes) == 0 {
+		t.Errorf("sem saber das aplicações, a consulta não adivinha: %+v %v", got.Missing, got.Notes)
+	}
+}
+
+func TestCanalDesligadoNaoConta(t *testing.T) {
+	e := start(t)
+	channel := cp.ChatChannel{Service: "slack", Account: "A1", Name: "Agentes", Enabled: true}
+	e.must(e.Store.PutChatChannel(ctx, channel))
+	e.must(e.Store.PutChatCode(ctx, e.Ana.ID, "slack", "codigo", time.Now().Add(time.Minute)))
+	_, err := e.Store.TakeChatCode(ctx, "codigo", cp.ChatLink{Service: "slack", Account: "A1/U1", Channel: "D1", CreatedAt: time.Now()})
+	e.must(err)
+	e.sandbox("sbx-1", e.Ana, nil)
+	const name = "Conversa pelo chat"
+	// Ligado, o que falta é a regra do conteúdo.
+	if f := feature(e.get("sbx-1"), name); !f.On || !strings.Contains(f.Detail, "só deixam o aviso") || f.Change.Screen != e.deps.Links.To(screens.Teams) {
+		t.Errorf("canal ligado: %+v", f)
+	}
+	channel.Enabled = false
+	e.must(e.Store.PutChatChannel(ctx, channel))
+	if f := feature(e.get("sbx-1"), name); f.On || f.Detail != "nenhum canal ligado" || f.Change.Who != "quem administra a plataforma" || f.Change.Screen != e.deps.Links.To(screens.Chat) {
+		t.Errorf("canal desligado com a conta ligada: %+v", f)
+	}
+}
+
+// O time pode ser apagado entre a leitura da sandbox e a da regra.
+func TestTimeQueNaoExisteMaisUsaARegraDaOrganizacao(t *testing.T) {
+	e := start(t)
+	rules, err := e.Svc.RulesFor(ctx, "sumiu")
+	if err != nil || !rules.Sandbox.PlatformSetup.Value {
+		t.Errorf("a organização deixa, e o time não existe para recusar: %v", err)
+	}
+	e.db.Fail("GetTeam")
+	if _, err := e.Svc.RulesFor(ctx, "sumiu"); err == nil {
+		t.Error("sem conseguir ler o time, não há regra")
+	}
+}
+
+// A conferência roda em toda chamada do agente: com a regra desligada, nem as sessões são lidas.
+func TestCustoDaConsulta(t *testing.T) {
+	e := start(t)
+	for i := range 10 {
+		e.Team(t, fmt.Sprintf("time-%d", i), map[*cp.User]cp.TeamRole{&e.Ana: cp.TeamMember})
+	}
+	e.sandbox("sbx-1", e.Ana, nil)
+	calls := map[string]int{}
+	total := func() (n int) {
+		for _, c := range calls {
+			n += c
+		}
+		return n
+	}
+	e.db.Before = func(method string) { calls[method]++ }
+	if !e.setup.Offered(ctx, "sbx-1") || total() > 6 || calls["ListTeams"]+calls["Limits"] > 0 {
+		t.Errorf("a conferência fez %d consultas: %v", total(), calls)
+	}
+	clear(calls)
+	e.get("sbx-1")
+	if calls["ListTeams"] != 1 || calls["Limits"] != 1 {
+		t.Errorf("as políticas são lidas uma vez só: %v", calls)
+	}
+	t.Logf("a consulta inteira fez %d: %v", total(), calls)
+	e.must(e.Store.SetOrganization(ctx, cp.Organization{Name: "Acme", Policy: cp.TeamPolicy{Sandbox: cp.SandboxRules{PlatformSetup: new(false)}}}))
+	clear(calls)
+	if e.setup.Offered(ctx, "sbx-1") || calls["SessionMarks"]+calls["SandboxDrivers"]+calls["SessionDrives"] > 0 {
+		t.Errorf("com a regra desligada: %v", calls)
+	}
+}

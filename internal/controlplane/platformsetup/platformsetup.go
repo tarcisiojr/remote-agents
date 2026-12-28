@@ -16,6 +16,7 @@ import (
 	cp "remote-agents/internal/controlplane"
 	"remote-agents/internal/controlplane/chat"
 	"remote-agents/internal/controlplane/connections"
+	"remote-agents/internal/controlplane/scm"
 	"remote-agents/internal/controlplane/screens"
 )
 
@@ -38,7 +39,8 @@ type Platform interface {
 	AgentSandbox(ctx context.Context, id string) (cp.Sandbox, cp.User, error)
 	Unattended(ctx context.Context, sb cp.Sandbox, session string) bool
 	Lent(ctx context.Context, sb cp.Sandbox) bool
-	PolicyFor(ctx context.Context, teamID string) (cp.Policy, error)
+	RulesFor(ctx context.Context, teamID string) (cp.Rules, error)
+	Policies(ctx context.Context) (cp.Policies, error)
 	Agents(ctx context.Context) ([]cp.Agent, error)
 	BlockedAgents(ctx context.Context, agents []cp.Agent) (map[string]string, error)
 	WebEditorMissing() string
@@ -106,7 +108,9 @@ type view struct {
 	policy cp.Policy
 	// teams são os times da pessoa que deixam mostrar o que é deles, pelo id.
 	teams map[string]team
-	out   *Setup
+	// options é o que as contas de código aceitam, lido uma vez, quando alguma parte precisa.
+	options *connections.Options
+	out     *Setup
 }
 
 type team struct {
@@ -115,7 +119,7 @@ type team struct {
 	accounts cp.TeamAccountRules
 }
 
-// open confere quem pergunta. O texto de terceiros que uma tarefa lê poderia convencer o agente a
+// open confere quem pergunta, a cada chamada. O texto de terceiros que uma tarefa lê poderia convencer o agente a
 // contar o que viu: a consulta só existe onde a pessoa abriu a sandbox, sem gatilho nem divisão, e
 // onde ninguém além dela conduziu a sessão.
 func (s *Service) open(ctx context.Context, sandboxID string) (*view, error) {
@@ -123,18 +127,22 @@ func (s *Service) open(ctx context.Context, sandboxID string) (*view, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Sem dizer a sessão, basta uma autônoma na sandbox para recusar: qual é a de agora, só ela diz.
-	if sb.OwnVariables != nil || s.Platform.Unattended(ctx, sb, "") || s.Platform.Lent(ctx, sb) {
+	if sb.OwnVariables != nil {
 		return nil, ErrNotOffered
 	}
-	policy, err := s.Platform.PolicyFor(ctx, sb.TeamID)
+	// A regra vem antes das sessões: desligada, nada mais é lido.
+	rules, err := s.Platform.RulesFor(ctx, sb.TeamID)
 	if err != nil {
 		return nil, err
 	}
-	if !policy.Sandbox.PlatformSetup.Value {
+	if !rules.Sandbox.PlatformSetup.Value {
 		return nil, ErrNotOffered
 	}
-	return &view{Service: s, sb: sb, user: owner, policy: policy, teams: map[string]team{}, out: &Setup{
+	// Sem dizer a sessão, basta uma autônoma na sandbox para recusar: qual é a de agora, só ela diz.
+	if s.Platform.Unattended(ctx, sb, "") || s.Platform.Lent(ctx, sb) {
+		return nil, ErrNotOffered
+	}
+	return &view{Service: s, sb: sb, user: owner, teams: map[string]team{}, out: &Setup{
 		Version: s.Version, Role: string(owner.Role), Accounts: []Account{}, Teams: []Team{}, Triggers: []Trigger{}, Schedules: []Schedule{},
 		Agents: []Agent{}, Features: []Feature{}, Rules: []Rule{}, Missing: []Missing{},
 	}}, nil
@@ -147,9 +155,12 @@ func (s *Service) Get(ctx context.Context, sandboxID string) (Setup, error) {
 	if err != nil {
 		return Setup{}, err
 	}
-	if err := v.addTeams(ctx); err != nil {
+	policies, err := s.Platform.Policies(ctx)
+	if err != nil {
 		return Setup{}, err
 	}
+	v.policy = policies(v.sb.TeamID)
+	v.addTeams(policies)
 	v.addRules()
 	for _, part := range []struct {
 		name string
@@ -184,12 +195,9 @@ func (v *view) byAdmin(action cp.Action, screen screens.Section) Step {
 // byOperator é o que depende da configuração da instalação, e de tela nenhuma.
 func byOperator() Step { return Step{Who: theOperator} }
 
-func (v *view) addTeams(ctx context.Context) error {
+func (v *view) addTeams(policies cp.Policies) {
 	for _, m := range v.user.Teams {
-		policy, err := v.Platform.PolicyFor(ctx, m.TeamID)
-		if err != nil {
-			return err
-		}
+		policy := policies(m.TeamID)
 		shown := policy.Sandbox.PlatformSetup.Value
 		if shown {
 			v.teams[m.TeamID] = team{m.Name, policy.TeamAccounts.Rules()}
@@ -197,7 +205,6 @@ func (v *view) addTeams(ctx context.Context) error {
 		v.out.Teams = append(v.out.Teams, Team{Name: m.Name, Role: string(m.Role), Hidden: !shown, Screen: v.Links.To(screens.Teams)})
 	}
 	v.out.Teams = limited(v, v.out.Teams, "times")
-	return nil
 }
 
 // limited corta a lista e diz que cortou.
@@ -264,7 +271,7 @@ func cleanURL(raw string) string {
 func (v *view) addRepository(ctx context.Context) error {
 	if v.sb.RepoURL == "" {
 		if len(v.out.Accounts) == 0 {
-			v.missing("Conectar uma conta de código (GitLab ou GitHub).", v.byPerson(screens.Connections))
+			return v.connect(ctx, "Conectar uma conta de código (GitLab ou GitHub).")
 		}
 		return nil
 	}
@@ -278,6 +285,9 @@ func (v *view) addRepository(ctx context.Context) error {
 	case match.Blocked != "":
 		repo.Problem = match.Blocked
 		v.missing("Liberar o repositório: "+match.Blocked+".", v.unblock(match.BlockedBy))
+	case match.Reason == cp.AccountNone:
+		repo.Problem = accountProblem(match.Reason)
+		return v.connect(ctx, repo.Problem+".")
 	case match.ConnectionID == "":
 		repo.Problem = accountProblem(match.Reason)
 		v.missing(repo.Problem+".", v.byPerson(screens.Connections))
@@ -286,16 +296,43 @@ func (v *view) addRepository(ctx context.Context) error {
 		if i >= 0 && match.Candidates[i].Reconnect != "" {
 			c := match.Candidates[i]
 			repo.Problem = cp.ReconnectNeeded(c).Error()
-			step := v.byPerson(screens.Connections)
-			if c.TeamID != "" {
-				step = v.byMaintainer(c.Resource())
+			what := "Conectar a conta de código de novo: " + repo.Problem + "."
+			if c.TeamID == "" {
+				return v.connect(ctx, what)
 			}
-			v.missing("Conectar a conta de código de novo: "+repo.Problem+".", step)
+			v.missing(what, v.byMaintainer(c.Resource()))
 			break
 		}
 		repo.Ready = true
 	}
 	return nil
+}
+
+// connect põe em falta conectar uma conta da pessoa. Onde ela não pode colar um token, isso depende
+// da aplicação do servidor, que quem administra cadastra antes.
+func (v *view) connect(ctx context.Context, what string) error {
+	options, err := v.connectOptions(ctx)
+	if err != nil {
+		return err
+	}
+	serves := func(a connections.AppOption) bool { return v.sb.RepoURL == "" || scm.SameHost(v.sb.RepoURL, a.BaseURL) }
+	if options.TokensOff && !slices.ContainsFunc(options.Apps, serves) {
+		v.missing("Cadastrar a aplicação do servidor de código: a organização não aceita token pessoal, e sem ela a pessoa não tem como conectar a conta.",
+			v.byAdmin(cp.ManageAccess, screens.Access))
+	}
+	v.missing(what, v.byPerson(screens.Connections))
+	return nil
+}
+
+func (v *view) connectOptions(ctx context.Context) (connections.Options, error) {
+	if v.options == nil {
+		options, err := v.Accounts.Options(ctx)
+		if err != nil {
+			return connections.Options{}, err
+		}
+		v.options = &options
+	}
+	return *v.options, nil
 }
 
 // unblock é quem libera o repositório, conforme a lista que o recusou.
@@ -443,7 +480,7 @@ func (v *view) addFeatures(ctx context.Context) error {
 }
 
 func (v *view) addApps(ctx context.Context) error {
-	options, err := v.Accounts.Options(ctx)
+	options, err := v.connectOptions(ctx)
 	if err != nil {
 		return err
 	}
@@ -479,22 +516,25 @@ func (v *view) addChat(ctx context.Context) error {
 		return err
 	}
 	f := Feature{Name: "Conversa pelo chat", Offered: true, Detail: "nenhum canal ligado", Change: v.byAdmin(cp.ManageChat, screens.Chat)}
-	for i, a := range accounts.Items {
-		if i == 0 {
-			f.On, f.Detail = true, ""
-		} else {
-			f.Detail += "; "
-		}
-		f.Detail += a.Name + ": conta da pessoa "
-		if a.Linked {
-			f.Detail += "ligada"
-		} else {
-			f.Detail += "não ligada (ela liga em Avisos)"
-			f.Change = v.byPerson(screens.Notifications)
+	details, unlinked := []string{}, false
+	for _, a := range accounts.Items {
+		switch {
+		case a.Off: // só está na lista para a pessoa desfazer a conta
+		case a.Linked:
+			details = append(details, a.Name+": conta da pessoa ligada")
+		default:
+			details, unlinked = append(details, a.Name+": conta da pessoa não ligada (ela liga em Avisos)"), true
 		}
 	}
-	if f.On && !accounts.Content {
-		f.Detail += "; as regras só deixam o aviso, sem o texto nem a resposta pelo chat"
+	if f.On = len(details) > 0; f.On {
+		if !accounts.Content {
+			details = append(details, "as regras só deixam o aviso, sem o texto nem a resposta pelo chat")
+			f.Change = v.byAdmin(cp.ManageOrganization, screens.Teams)
+		}
+		if unlinked {
+			f.Change = v.byPerson(screens.Notifications)
+		}
+		f.Detail = strings.Join(details, "; ")
 	}
 	v.out.Features = append(v.out.Features, f)
 	return nil

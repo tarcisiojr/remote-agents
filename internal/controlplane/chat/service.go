@@ -369,6 +369,8 @@ type Account struct {
 	// App é o nome do app a procurar no serviço.
 	App    string `json:"app"`
 	Linked bool   `json:"linked"`
+	// Off diz que a administração desligou o canal: a conta só aparece para a pessoa desfazê-la.
+	Off bool `json:"-"`
 	// As is é como o serviço mostra a conta; pode faltar.
 	As string `json:"as,omitempty"`
 	// ID é o identificador da conta no serviço: a pessoa reconhece por ele uma que não é
@@ -403,7 +405,7 @@ func (s *Service) Accounts(ctx context.Context, user cp.User) (AccountList, erro
 		if err != nil || !c.Enabled && i < 0 {
 			continue // desligado, só aparece para quem ainda tem o que desfazer
 		}
-		a := Account{Service: c.Service, Name: p.Name(), App: c.Name}
+		a := Account{Service: c.Service, Name: p.Name(), App: c.Name, Off: !c.Enabled}
 		if i >= 0 {
 			a.Linked, a.As, a.ID, a.LinkedAt = true, links[i].Name, accountID(links[i].Account), &links[i].CreatedAt
 		}

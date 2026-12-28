@@ -260,6 +260,20 @@ func (s *Service) policiesWith(ctx context.Context, limits Limits, origin Policy
 	}, nil
 }
 
+// RulesFor são só as regras de um recurso, sem os limites nem os outros times. Como em Policies, a
+// de um time que não existe é a da organização.
+func (s *Service) RulesFor(ctx context.Context, teamID string) (Rules, error) {
+	org, err := s.store.Organization(ctx)
+	if err != nil || teamID == "" {
+		return EffectiveRules(org.Policy, nil), err
+	}
+	team, err := s.store.GetTeam(ctx, teamID)
+	if errors.Is(err, ErrNotFound) {
+		return EffectiveRules(org.Policy, nil), nil
+	}
+	return EffectiveRules(org.Policy, &team.Policy), err
+}
+
 // PolicyFor é a política em vigor de um recurso.
 func (s *Service) PolicyFor(ctx context.Context, teamID string) (Policy, error) {
 	policies, err := s.Policies(ctx)
