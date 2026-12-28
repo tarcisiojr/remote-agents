@@ -4,6 +4,14 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Vagas prontas no Kubernetes** (`sandboxes.readySlots` no chart, `CP_KUBE_READY_SLOTS` no control plane): o cluster guarda o lugar num nó e os discos, novos e já conectados, da próxima sandbox. Ela deixa de esperar um nó e a conexão dos discos, o que mais demora em muitas nuvens. Vêm desligadas, porque cada vaga reserva a memória de uma sandbox padrão e ocupa dois discos o tempo todo. **Configurações → Uso** mostra quantas estão prontas a quem administra, e há métricas novas ([guia](docs/operations/vagas-prontas.md), [ADR 0070](docs/adr/0070-vagas-prontas.md)).
+
+### Mudado
+
+- **Uma operação de sandbox agora pode levar até 11 minutos**, e não 10, para caber a tentativa numa vaga em que a sandbox não coube. O banco tem uma migração.
+
 ## [0.15.0] - 2026-12-27
 
 Configurações com um padrão só: as opções em linha, as ações sempre no mesmo lugar e as regras em rascunho, com aviso antes de perder o que não foi salvo. Não há migração do banco.

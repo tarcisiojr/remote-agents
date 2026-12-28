@@ -60,6 +60,7 @@ Plataforma para provisionar ambientes remotos (VMs e pods) e operar **clients de
 | [Assinatura no cluster](operations/assinatura-no-cluster.md) | O cluster recusar imagens sem a assinatura esperada: ligar com o Kyverno, espelho interno, sem internet e o que acontece se ele cair |
 | [Manutenção dos blueprints](operations/manutencao-dos-blueprints.md) | Testar cada versão antes de ela valer e refazer a imagem sozinha: comandos, conta usada e o que fazer quando falha ou para |
 | [Limpeza das imagens](operations/limpeza-de-imagens.md) | Relatar e apagar as imagens que ninguém usa e recuperar o disco do registry |
+| [Vagas prontas](operations/vagas-prontas.md) | Criar sandboxes mais rápido no Kubernetes: ligar, quanto custa, quem usa e o que olhar |
 | [Backup e restauração](operations/backup.md) | O que copiar, o que guardar à parte, agendar, restaurar no Compose e no Kubernetes |
 
 ## Desenvolvimento
@@ -147,5 +148,6 @@ Plataforma para provisionar ambientes remotos (VMs e pods) e operar **clients de
 | [0067](adr/0067-conta-do-login-dos-agentes.md) | Conferir a conta do login do agente antes de cada sandbox ligar, e perguntar à pessoa se mudou | Aceito |
 | [0068](adr/0068-editor-no-navegador.md) | Editor de código no navegador, num ambiente à parte da sandbox, sem terminal, login nem segredo | Aceito |
 | [0069](adr/0069-login-e-os-nos-do-cluster.md) | O volume de login com classe própria, a preferência pelo nó em que ele está e o motivo quando fica preso a outro | Aceito |
+| [0070](adr/0070-vagas-prontas.md) | Lugar no nó e discos já conectados para a próxima sandbox no Kubernetes, sem reaproveitar disco | Aceito |
 
 Modelo de ADR: [adr/template.md](adr/template.md).

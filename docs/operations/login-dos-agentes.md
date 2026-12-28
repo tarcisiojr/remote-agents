@@ -76,7 +76,7 @@ A mudança vale só para os volumes criados depois. A plataforma não copia o lo
 2. Quem administra o cluster apaga o volume dela, no namespace das sandboxes. O id da pessoa sai do de qualquer sandbox dela:
 
    ```bash
-   kubectl -n ra-exec get pvc -l remote-agents.sandbox=<id da sandbox> -L remote-agents.owner
+   kubectl -n ra-exec get statefulset -l remote-agents.sandbox=<id da sandbox> -L remote-agents.owner
    kubectl -n ra-exec get pvc -l remote-agents.owner=<id da pessoa>
    kubectl -n ra-exec delete pvc ra-home-<id da pessoa, sem hifens>
    ```

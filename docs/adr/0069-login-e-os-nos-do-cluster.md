@@ -15,7 +15,7 @@ A saída é um volume `ReadWriteMany`, mas a classe de armazenamento valia para 
 - **O volume de login não leva a marca da cópia instantânea.** Ele nunca é copiado, e a classe dele pode não aceitar snapshots.
 - **Com `ReadWriteOnce`, o pod prefere o nó em que a pessoa já tem sandboxes.** É preferência, não exigência. Vale para a sandbox e para o pod que confere ou apaga o login. Com `ReadWriteMany`, não há preferência.
 - **Esgotado o prazo, a plataforma lê os eventos daquele pod** e, se o volume está preso a outro nó, diz isso e o que fazer. Quem o segura é dito como provável: pode ser outra sandbox da pessoa, um nó que caiu ou um disco que demora a soltar. A permissão nova é só a de listar eventos, no namespace das sandboxes. Sem ela, o erro é o de antes.
-- **O prazo para iniciar é configurável**, de 1 a 5 minutos, com o padrão de 3. O que passar do padrão vale também para a conferência do login, que parte de 2. O teto existe porque a operação inteira tem 10 minutos: em 5, a conferência e o início somam 9.
+- **O prazo para iniciar é configurável**, de 1 a 5 minutos, com o padrão de 3. O que passar do padrão vale também para a conferência do login, que parte de 2. O teto existe porque a operação inteira tem 10 minutos: em 5, a conferência e o início somam 9. (O [ADR 0070](0070-vagas-prontas.md) a levou a 11.)
 
 ## Alternativas consideradas
 

@@ -28,6 +28,8 @@ Ninguém vê o uso de outra pessoa, nem o administrador: a tela, a API e o CSV s
 
 O uso fica com o time em que a sandbox estava **na hora**. Mudar a sandbox de time, tirar alguém dele ou apagar algo não muda o que já foi contado: o de um time apagado passa para a linha **Times apagados**. O que não é de time nenhum aparece em **Pessoal, sem time**.
 
+No Kubernetes, quem administra vê também quantas [vagas prontas](vagas-prontas.md) há, se elas estão ligadas. Elas não contam em nenhum desses números.
+
 ## Período e fuso
 
 Escolha 7, 30 ou 90 dias, ou o mês passado. Os dias começam à meia-noite do fuso do seu navegador, que a tela mostra. A API aceita qualquer período de até 92 dias, em qualquer fuso.

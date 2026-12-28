@@ -66,9 +66,11 @@ Por ora, o que liga um pedido ao que ele causou é o `X-Request-Id`, presente no
 | Endurecimento | Perfil `restricted` imposto pelo namespace, sem token de service account |
 | Rede | Tudo negado, menos Relay e proxy de saída. Sem DNS |
 
-Configuração: `CP_KUBE_NAMESPACE` (`ra-exec`), `CP_KUBE_RUNTIME_CLASS` (ex.: `kata`), `CP_KUBE_STORAGE_CLASS`, `CP_KUBE_WORKSPACE_SIZE` (20Gi), `CP_KUBE_HOME_SIZE` (5Gi), `CP_KUBE_LOGIN_SIZE` (1Gi), `CP_KUBE_LOGIN_ACCESS_MODE` (`ReadWriteOnce`), `CP_KUBE_LOGIN_STORAGE_CLASS` (vazia, vale a `CP_KUBE_STORAGE_CLASS`) e `CP_KUBE_START_TIMEOUT` (3m).
+Configuração: `CP_KUBE_NAMESPACE` (`ra-exec`), `CP_KUBE_RUNTIME_CLASS` (ex.: `kata`), `CP_KUBE_STORAGE_CLASS`, `CP_KUBE_WORKSPACE_SIZE` (20Gi), `CP_KUBE_HOME_SIZE` (5Gi), `CP_KUBE_LOGIN_SIZE` (1Gi), `CP_KUBE_LOGIN_ACCESS_MODE` (`ReadWriteOnce`), `CP_KUBE_LOGIN_STORAGE_CLASS` (vazia, vale a `CP_KUBE_STORAGE_CLASS`) `CP_KUBE_START_TIMEOUT` (3m) e `CP_KUBE_READY_SLOTS` (0).
 
 **Se o cluster cria nós sob demanda**, aumente `sandboxes.startTimeout` (de `1m` a `5m`). Um nó novo pode levar mais de dois minutos só para aceitar sandboxes, fora os discos e as imagens, e a primeira passaria do prazo padrão.
+
+**Se criar uma sandbox demora por causa do nó ou dos discos**, ligue as [vagas prontas](../operations/vagas-prontas.md) (`sandboxes.readySlots`): o cluster guarda o lugar e os discos já conectados da próxima. Cada vaga custa a memória de uma sandbox e dois discos.
 
 Há serviços de disco que recusam volumes abaixo de um mínimo (ex.: 10 GB): o PVC fica `Pending`, e a sandbox não inicia. Nesse caso, aumente os tamanhos que ficam abaixo dele, inclusive o do login (`sandboxes.loginSize` no chart). O novo tamanho vale só para os volumes criados depois; os que já existem não são redimensionados.
 
