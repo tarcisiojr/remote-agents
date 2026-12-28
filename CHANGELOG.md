@@ -4,6 +4,10 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+## [0.18.0] - 2026-12-28
+
+Atualizar a plataforma no Kubernetes não deixa mais as sandboxes sem internet. As conexões abertas ainda caem uma vez ao sair da 0.17 ou de uma anterior. Não há migração do banco.
+
 ### Adicionado
 
 - **`egress.drainSeconds`** no chart (`EGRESS_DRAIN_TIMEOUT` no proxy de saída): quanto as conexões abertas têm para terminar no proxy que está saindo. O padrão é 5 minutos, e 0 corta na hora.
@@ -567,7 +571,8 @@ A primeira versão. A plataforma funciona no ambiente local e no Kubernetes, mas
 
 - Uma sandbox com mais de 30 dias deixava de conectar para sempre, no Docker e no Kubernetes. Agora ela continua conectada, e as que já tinham parado voltam ao retomar.
 
-[Não lançado]: https://github.com/tarcisiojr/remote-agents/compare/v0.17.0...main
+[Não lançado]: https://github.com/tarcisiojr/remote-agents/compare/v0.18.0...main
+[0.18.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.14.0...v0.15.0
