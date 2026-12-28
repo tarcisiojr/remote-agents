@@ -21,18 +21,20 @@ Apagar no meio é arriscado porque duas operações passam a mexer na mesma sand
 Se a espera vence, nada é apagado: a sandbox vai para `failed` com o motivo, e apagar de novo volta a esperar pela mesma operação.
 
 - **Sem estado novo.** `provisioning` e `resuming` vão para `deleting`, e `resuming` também para `suspending`. Uma criação não suspende: não há o que guardar.
-- **Um pedido de escrita que já saiu para o Docker ou o cluster vai até o fim**, com prazo de 1 minuto. Cortado no caminho, ele poderia ter efeito depois, sem que ninguém soubesse o que desfazer. O que ainda não saiu não sai.
+- **Quem pede para cancelar nunca apaga uma sandbox ligada.** Ela pode terminar de ligar entre a tela mostrá-la e o pedido chegar, e aí já pode ter trabalho, ou ser a única que resta de uma troca. O pedido diz em que estado a pessoa a viu (`state`), e o servidor responde `409`, com o código `state_changed`, se ela já não está nele. A tela sempre o manda e, nesse caso, mostra de novo a confirmação, com o que se perde agora. Sem `state`, a mesma recusa vale se ela termina de ligar enquanto o servidor atende o pedido. Suspender é reversível: sem `state`, segue.
+- **Um pedido de escrita que já saiu para o Docker ou o cluster vai até o fim**, dentro do prazo da operação e por até 1 minuto depois do cancelamento. Cortado no caminho, ele poderia ter efeito depois, sem que ninguém soubesse o que desfazer. O que ainda não saiu não sai.
 - **O que nasce ao lado da sandbox tem rótulo.** O auxiliar que copia volumes leva o nome do volume de destino, e a exclusão o procura por ele. Assim uma queda do control plane no meio também não deixa sobras.
-- **A troca passa o trabalho numa transação só**, que confere se a nova ainda está ligada e se a anterior ainda existe. Se a nova foi cancelada, a anterior fica como está.
+- **A troca passa o trabalho numa transação só**, que confere se a nova ainda está ligada e se a anterior ainda existe. Se a nova foi cancelada, a anterior fica como está. Depois dela, apagar a anterior não se interrompe mais.
 - **Cancelar a retomada devolve a sandbox suspensa**, com os volumes intactos. Se o ambiente era refeito, a referência nova e o aviso do que se perdeu ficam guardados. Se nunca houve ambiente, ela volta a `failed`.
 - **Só uma decisão de alguém cancela.** As rotinas de ociosidade, retenção e corte pulam a que está ligando. A exceção é a tarefa dividida que a pessoa cancelou, que leva as sandboxes das partes.
-- **Cancelar não é uma falha:** não gera aviso nem erro no log. As permissões são as de suspender e apagar, e a auditoria diz se ela era criada ou retomada.
+- **Cancelar não é uma falha:** não gera aviso nem erro no log. A tarefa autônoma que esperava a sandbox termina como cancelada, sem tentar outra, e a parte de uma tarefa dividida espera que a refaçam ou a dispensem. As permissões são as de suspender e apagar, e a auditoria diz se ela era criada ou retomada.
 - **O volume de login é da pessoa** e nunca é apagado com a sandbox.
 
 ## Alternativas consideradas
 
 - **Apagar logo e limpar as sobras depois**, com uma rotina: a rotina precisaria decidir sozinha que um volume não é de ninguém, e um erro dela apaga trabalho.
 - **Marcar para apagar quando a criação terminar:** a vaga e os recursos continuariam presos pelo tempo que a pessoa quer evitar.
+- **Nunca recusar, e tratar a que acabou de ligar como uma exclusão comum:** a pessoa confirmou o cancelamento de algo vazio, e não a perda do que uma ligada já tem.
 - **Um estado `canceling`:** exigiria migração e um caso a mais em cada tela e integração, para dizer o mesmo que `deleting` e `suspending`.
 - **Cancelar o pedido em andamento junto com a operação:** mais rápido, mas o servidor pode concluí-lo depois da limpeza.
 
