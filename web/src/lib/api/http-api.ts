@@ -253,7 +253,8 @@ export function createHttpApi(fetcher: typeof fetch = fetch): PlatformApi {
     countWebEditors: (teamId) =>
       request(`/v1/policy/web-editor${teamId ? `?${new URLSearchParams({ teamId })}` : ""}`, undefined, fetcher),
     setLimits: (limits) => mutate("/v1/limits", "PUT", limits, fetcher),
-    resetLimits: () => mutate("/v1/limits", "DELETE", undefined, fetcher),
+    resetLimits: (revision) =>
+      mutate(`/v1/limits${revision ? `?${new URLSearchParams({ revision })}` : ""}`, "DELETE", undefined, fetcher),
     async getAccess() {
       const [settings, providers, people] = await Promise.all([
         request<Omit<Access, "providers" | "people">>("/v1/access", undefined, fetcher),
@@ -321,7 +322,7 @@ export function createHttpApi(fetcher: typeof fetch = fetch): PlatformApi {
     getTeamRepos: (id) => request(`${team(id)}/repositories`, undefined, fetcher),
     setTeamRepos: (id, change) => mutate(`${team(id)}/repositories`, "PUT", change, fetcher),
     getTeamReposImpact: (id, rule) => mutate(`${team(id)}/repositories/impact`, "POST", rule, fetcher),
-    updateTeam: (id, { name, policy, revision }) => 
+    updateTeam: (id, { name, policy, revision }) =>
       mutate(team(id), "PUT", { name, policy: toSend(policy), revision }, fetcher),
     deleteTeam: (id) => mutate(team(id), "DELETE", undefined, fetcher),
     listTeamMembers: (teamId) => listAll<TeamMember>(`${team(teamId)}/members`, fetcher),

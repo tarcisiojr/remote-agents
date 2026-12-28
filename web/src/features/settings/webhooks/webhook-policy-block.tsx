@@ -2,43 +2,46 @@ import { toast } from "sonner"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { Textarea } from "@/components/ui/textarea"
-import { api, type WebhookPolicy } from "@/lib/api"
+import { api, type Revised, type WebhookPolicy } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import { parseHosts } from "@/lib/webhooks"
 import { SettingsGroupBlock } from "../settings-section"
 import { helpId, SettingRow, SettingsList, SwitchRow } from "../settings-list"
 import { DraftForm } from "../draft-form"
-import { useCheckedSave } from "../use-checked-save"
 import { useDraft } from "../use-draft"
 
+const sameHosts = (a: string, b: string) => parseHosts(a).join() === parseHosts(b).join()
+
 /** Regras dos webhooks de toda a organização, para quem administra. */
-export function WebhookPolicyBlock({ policy }: { policy: WebhookPolicy }) {
+export function WebhookPolicyBlock({ policy }: { policy: Revised<WebhookPolicy> }) {
   const queryClient = useQueryClient()
-  const { draft, set, accepted, form } = useDraft(
+  const { draft, set, accepted, lost, form } = useDraft(
     { enabled: policy.enabled, text: policy.hosts.join("\n") },
-    (a, b) => a.enabled === b.enabled && parseHosts(a.text).join() === parseHosts(b.text).join()
-  )
-  const checked = useCheckedSave(
-    queryKeys.webhookPolicy,
-    () => api.getWebhookPolicy(),
-    (now) => now
+    (a, b) => a.enabled === b.enabled && sameHosts(a.text, b.text)
   )
   const save = useMutation({
-    mutationFn: () => {
-      const next = { ...policy, enabled: draft.enabled, hosts: parseHosts(draft.text) }
-      return checked(policy, next, () => api.setWebhookPolicy(next))
-    },
-    onSuccess: async () => {
+    mutationFn: () =>
+      api.setWebhookPolicy({ enabled: draft.enabled, hosts: parseHosts(draft.text), revision: policy.revision }),
+    onSuccess: () => {
       accepted()
-      await queryClient.invalidateQueries({ queryKey: queryKeys.webhooks })
       toast.success("Regras dos webhooks salvas")
     },
+    // Também na recusa: outra pessoa pode ter mudado agora.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.webhooks }),
     onError: toastError("Não foi possível mudar as regras dos webhooks"),
   })
   return (
     <SettingsGroupBlock title="Regras da organização">
-      <DraftForm aria-label="Regras da organização" {...form} pending={save.isPending} onSave={() => save.mutate()}>
+      <DraftForm
+        aria-label="Regras da organização"
+        {...form}
+        lost={
+          lost && !sameHosts(lost.text, policy.hosts.join("\n")) ? { what: "Destinos aceitos", text: lost.text } : null
+        }
+        pending={save.isPending}
+        onSave={() => save.mutate()}
+      >
         <SettingsList>
           <SwitchRow
             id="webhooks-enabled"

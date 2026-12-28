@@ -2,7 +2,7 @@ import { toast } from "sonner"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { Skeleton } from "@/components/ui/skeleton"
-import { api, type ApiTokenPolicy } from "@/lib/api"
+import { api, type ApiTokenPolicy, type Revised } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import { ApiTokenList } from "./api-token-list"
@@ -11,7 +11,6 @@ import { SettingsGroupBlock } from "./settings-section"
 import { SettingsList, SwitchRow } from "./settings-list"
 import { CountField } from "./count-field"
 import { DraftForm } from "./draft-form"
-import { useCheckedSave } from "./use-checked-save"
 import { useDraft } from "./use-draft"
 import { allWhole, WHOLE_NUMBERS } from "./whole-numbers"
 
@@ -47,21 +46,17 @@ export function ApiTokensBlock() {
   )
 }
 
-function PolicyFields({ policy }: { policy: ApiTokenPolicy }) {
+function PolicyFields({ policy: { revision, ...policy } }: { policy: Revised<ApiTokenPolicy> }) {
   const queryClient = useQueryClient()
   const { draft, set, accepted, form } = useDraft(policy)
-  const checked = useCheckedSave(
-    queryKeys.apiTokenPolicy,
-    () => api.getApiTokenPolicy(),
-    (now) => now
-  )
   const save = useMutation({
-    mutationFn: () => checked(policy, draft, () => api.setApiTokenPolicy(draft)),
-    onSuccess: async () => {
+    mutationFn: () => api.setApiTokenPolicy({ ...draft, revision }),
+    onSuccess: () => {
       accepted()
-      await queryClient.invalidateQueries({ queryKey: queryKeys.apiTokens })
       toast.success("Regras dos tokens salvas")
     },
+    // Também na recusa: outra pessoa pode ter mudado agora.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.apiTokens }),
     onError: toastError("Não foi possível mudar as regras dos tokens"),
   })
   const valid = (days: number, min: number) => Number.isInteger(days) && days >= min && days <= MAX_DAYS

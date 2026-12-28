@@ -4,6 +4,7 @@ import type { QueryClient } from "@tanstack/react-query"
 import { expect, vi } from "vitest"
 
 import { leaveDrafts } from "@/features/settings/leave-drafts"
+import { ApiError } from "@/lib/api/types"
 
 /** Os controles do formulário que ainda aceitam um clique ou texto, pelo nome. */
 export const unlocked = (form: HTMLElement) =>
@@ -18,6 +19,9 @@ export function held() {
   return { write, finish: () => act(async () => finish()) }
 }
 
+/** A recusa do servidor a quem grava por cima do que não viu. */
+export const revisionChanged = () => new ApiError(409, "revision_changed", "estas opções mudaram desde que você as leu")
+
 /** Relê tudo e espera a tela mostrar o resultado, até o de uma leitura que falha. */
 export const reread = (client: QueryClient) =>
   act(async () => {
@@ -25,6 +29,9 @@ export const reread = (client: QueryClient) =>
     // Quem observa uma consulta só fica sabendo no próximo giro.
     await new Promise((resolve) => setTimeout(resolve))
   })
+
+/** Se fechar a aba agora levaria a pergunta do navegador. */
+export const asksOnUnload = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }))
 
 /** Quem sai com mudança não salva é perguntado, pode ficar, e só sai depois do sim. */
 export async function expectGuarded() {

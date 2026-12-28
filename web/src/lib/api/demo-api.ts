@@ -87,6 +87,7 @@ import { demoQueue } from "./demo-queue"
 import { demoSplits } from "./demo-splits"
 import { demoReviews } from "./demo-reviews"
 import { demoPolicyFile } from "./demo-policy-file"
+import { revised, revisionOf, unlessChanged } from "./demo-revision"
 import { fillPlaybook } from "../playbooks"
 import { demoProfiles } from "./demo-profiles"
 import { demoVariables } from "./demo-variables"
@@ -1705,7 +1706,11 @@ export function createDemoApi(options: DemoApiOptions = {}): PlatformApi {
     return { playbook: { ...choice, content }, instructions: fillPlaybook(content, choice.values, choice.event) }
   }
   const policyFile = demoPolicyFile(
-    async () => ({ ...organization.policy, apiTokens: tokenPolicy, profiles: await profiles.getProfilePolicy() }),
+    async () => {
+      const ofProfiles = await profiles.getProfilePolicy()
+      delete ofProfiles.revision
+      return { ...organization.policy, apiTokens: tokenPolicy, profiles: ofProfiles }
+    },
     async ({ apiTokens: tokens, profiles: skills, ...policy }) => {
       organization = { ...organization, policy: policy as unknown as Organization["policy"] }
       tokenPolicy = tokens as ApiTokenPolicy
@@ -1826,7 +1831,12 @@ export function createDemoApi(options: DemoApiOptions = {}): PlatformApi {
     },
     async getLimits() {
       const usage = demoUsage([...sandboxes.values()], policyOf, now())
-      return { limits: structuredClone(limits), defaults: structuredClone(DEMO_DEFAULT_LIMITS), usage }
+      return {
+        revision: revisionOf(limits),
+        limits: structuredClone(limits),
+        defaults: structuredClone(DEMO_DEFAULT_LIMITS),
+        usage,
+      }
     },
     async previewLimits(next) {
       if (next.sizes.some((s) => !s.name.trim())) {
@@ -1845,10 +1855,10 @@ export function createDemoApi(options: DemoApiOptions = {}): PlatformApi {
       return 0 // nenhum blueprint da demonstração tem Docker
     },
     async setLimits(next) {
-      limits = structuredClone(next)
+      limits = unlessChanged(limits, next)
     },
-    async resetLimits() {
-      limits = structuredClone(DEMO_DEFAULT_LIMITS)
+    async resetLimits(revision) {
+      limits = unlessChanged(limits, { ...DEMO_DEFAULT_LIMITS, revision })
     },
     async listAgents() {
       return agents.map((a) => ({
@@ -2136,10 +2146,10 @@ export function createDemoApi(options: DemoApiOptions = {}): PlatformApi {
       apiTokens = apiTokens.filter((t) => t.id !== id)
     },
     async getApiTokenPolicy() {
-      return { ...tokenPolicy }
+      return revised(tokenPolicy)
     },
     async setApiTokenPolicy(policy) {
-      tokenPolicy = { ...policy }
+      tokenPolicy = unlessChanged(tokenPolicy, policy)
     },
     async listWebhooks() {
       return structuredClone(webhooks).map((w) => ({ ...w, ...(!webhookPolicy.enabled && { blocked: "policy" }) }))
@@ -2182,10 +2192,10 @@ export function createDemoApi(options: DemoApiOptions = {}): PlatformApi {
       demoSend(id, sent.type, { eventId: sent.eventId, body: sent.body })
     },
     async getWebhookPolicy() {
-      return structuredClone(webhookPolicy)
+      return revised(webhookPolicy)
     },
     async setWebhookPolicy(policy) {
-      webhookPolicy = structuredClone(policy)
+      webhookPolicy = unlessChanged(webhookPolicy, policy)
     },
     async setPersonAccess(id, change) {
       Object.assign(findPerson(id), change)

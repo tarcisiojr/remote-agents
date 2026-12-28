@@ -1,19 +1,18 @@
+import { CopyIcon } from "lucide-react"
 import { useEffect, useRef, type ComponentProps, type ReactNode, type RefObject } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
+import { copyText } from "./copy-row"
 import { DraftGuard } from "./draft-guard"
+import { opensKeyboard } from "./opens-keyboard"
 
 /** Quem navega por teclado não perde o campo atrás da barra: a tela rola até ele aparecer. */
 function uncover(field: Element | null, bar: HTMLElement | null) {
   if (!field || !bar || bar.contains(field) || !bar.parentElement?.contains(field)) return
   if (field.getBoundingClientRect().bottom > bar.getBoundingClientRect().top) field.scrollIntoView({ block: "center" })
 }
-
-/** Num celular, voltar a um campo de texto abriria o teclado sem ninguém pedir. */
-const opensKeyboard = (el: HTMLElement) =>
-  el.matches("input, textarea") && window.matchMedia("(pointer: coarse)").matches
 
 /** Sem um campo para onde voltar, quem usa teclado segue do próprio formulário. */
 function focusWhole(form: HTMLElement) {
@@ -61,14 +60,46 @@ export function useKeptFocus(
   }
 }
 
+/** O texto longo de um rascunho que se perdeu, para quem o escreveu copiar. Nunca um segredo. */
+export interface LostText {
+  /** O nome do campo. */
+  what: string
+  text: string
+}
+
 /** Outra pessoa salvou no meio: o rascunho recomeçou do que vale agora. */
-export function ReplacedNote({ onSeen }: { onSeen: () => void }) {
+export function ReplacedNote({ lost, onSeen }: { lost?: LostText | null; onSeen: () => void }) {
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
       <p className="max-w-[65ch] text-pretty">
         Outra pessoa salvou estas opções enquanto você mudava as suas. A tela mostra o que vale agora, e o que você
         tinha mudado não foi salvo.
       </p>
+      {lost && (
+        <div className="flex w-full min-w-0 flex-col gap-1.5">
+          <p>O que você tinha em “{lost.what}”:</p>
+          <pre
+            tabIndex={0}
+            aria-label={`O que você tinha em ${lost.what}`}
+            className="max-h-32 overflow-auto rounded-md bg-muted px-2 py-1.5 font-mono text-xs break-words whitespace-pre-wrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            {lost.text || "(vazio)"}
+          </pre>
+        </div>
+      )}
+      {lost?.text && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="pointer-coarse:h-11"
+          aria-label={`Copiar o que você tinha em ${lost.what}`}
+          onClick={() => void copyText(lost.text, lost.what)}
+        >
+          <CopyIcon data-icon="inline-start" />
+          Copiar
+        </Button>
+      )}
       <Button type="button" variant="outline" size="sm" className="pointer-coarse:h-11" onClick={onSeen}>
         Entendi
       </Button>
@@ -86,6 +117,7 @@ export function DraftForm({
   pending,
   invalid = false,
   replaced = false,
+  lost,
   effect,
   idle,
   onSave,
@@ -101,6 +133,8 @@ export function DraftForm({
   invalid?: boolean
   /** O que outra pessoa salvou desfez o rascunho. */
   replaced?: boolean
+  /** O texto longo que se perdeu nisso. */
+  lost?: LostText | null
   /** O que salvar vai causar, acima dos botões. */
   effect?: ReactNode
   /** A ação de quando nada mudou, no lugar da barra. */
@@ -140,7 +174,7 @@ export function DraftForm({
           ref={bar}
           className="sticky bottom-0 z-10 -mx-1 -mt-px flex flex-col gap-3 border-t border-border bg-background px-1 py-3"
         >
-          {replaced && <ReplacedNote onSeen={onSeen} />}
+          {replaced && <ReplacedNote lost={lost} onSeen={onSeen} />}
           {changed && (
             <>
               {effect}

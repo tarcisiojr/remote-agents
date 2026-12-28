@@ -2,6 +2,7 @@ import { SKILL_FILE, INSTRUCTIONS_FILE, SKILL_EXAMPLE, skillName } from "../prof
 import { fillPlaybook, missingFields, playbookText } from "../playbooks"
 import { DEMO_PLAYBOOKS } from "./demo-playbooks"
 import { demoMcpServers } from "./demo-mcp-servers"
+import { revised, unlessChanged } from "./demo-revision"
 import {
   ApiError,
   type ComposedSkill,
@@ -85,6 +86,14 @@ export function demoProfiles(now: () => number): ProfileApi & { countPlaybook: (
     mcpSeconds: 60,
   }
   const teamPolicies = new Map<string, TeamProfilePolicy>()
+  const teamPolicy = (teamId: string): TeamProfilePolicy => ({
+    personalSkills: true,
+    commands: true,
+    personalPlaybooks: true,
+    personalMcp: true,
+    mcpLogins: true,
+    ...teamPolicies.get(teamId),
+  })
   const dismissed = new Set<string>()
   // A versão em vigor é a última de cada lista.
   const items = new Map<string, ProfileItem[]>()
@@ -433,7 +442,9 @@ export function demoProfiles(now: () => number): ProfileApi & { countPlaybook: (
         ["organization", ...(teamId ? [teamId] : []), "me"].map((l) => servers.listMcpServers(l))
       )
       const mcpServers = lists
-        .flatMap((l) => (l.allowed ? l.items.filter((s) => s.enabled && s.blocked !== "issuer" && s.blocked !== "logins") : []))
+        .flatMap((l) =>
+          l.allowed ? l.items.filter((s) => s.enabled && s.blocked !== "issuer" && s.blocked !== "logins") : []
+        )
         .filter((s, i, all) => all.findIndex((o) => o.name === s.name) === i)
         .map(({ id, level, name, description, blocked }) => ({ id, level, name, description, blocked }))
       return {
@@ -444,23 +455,16 @@ export function demoProfiles(now: () => number): ProfileApi & { countPlaybook: (
       }
     },
     async getProfilePolicy() {
-      return { ...policy }
+      return revised(policy)
     },
     async setProfilePolicy(next) {
-      policy = { ...next }
+      policy = unlessChanged(policy, next)
     },
     async getTeamProfilePolicy(teamId) {
-      return {
-        personalSkills: true,
-        commands: true,
-        personalPlaybooks: true,
-        personalMcp: true,
-        mcpLogins: true,
-        ...teamPolicies.get(teamId),
-      }
+      return revised(teamPolicy(teamId))
     },
     async setTeamProfilePolicy(teamId, next) {
-      teamPolicies.set(teamId, { ...next })
+      teamPolicies.set(teamId, unlessChanged(teamPolicy(teamId), next))
     },
     async getSandboxProfile(sandboxId) {
       return status(sandboxId)

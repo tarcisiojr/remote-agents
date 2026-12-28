@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import { Skeleton } from "@/components/ui/skeleton"
-import { api, type ProfilePolicy, type TeamProfilePolicy as TeamPolicy } from "@/lib/api"
+import { api, type ProfilePolicy, type Revised, type TeamProfilePolicy as TeamPolicy } from "@/lib/api"
 import { queryKeys } from "@/lib/query-keys"
 import { toastError } from "@/lib/toast-error"
 import { CountField } from "../count-field"
@@ -11,7 +11,6 @@ import { LoadError } from "../load-error"
 import { SettingsList, SwitchRow } from "../settings-list"
 import { SettingsGroupBlock } from "../settings-section"
 import { useRefreshProfiles } from "./use-refresh-profiles"
-import { useCheckedSave } from "../use-checked-save"
 import { useDraft } from "../use-draft"
 import { allWhole, WHOLE_NUMBERS } from "../whole-numbers"
 
@@ -27,22 +26,18 @@ export function OrganizationProfilePolicy() {
   )
 }
 
-function PolicyForm({ policy }: { policy: ProfilePolicy }) {
+function PolicyForm({ policy: { revision, ...policy } }: { policy: Revised<ProfilePolicy> }) {
   const refresh = useRefreshProfiles()
   const { draft, set, accepted, form } = useDraft(policy)
-  const checked = useCheckedSave(
-    queryKeys.profilePolicy,
-    () => api.getProfilePolicy(),
-    (now) => now
-  )
   const whole = allWhole(draft)
   const save = useMutation({
-    mutationFn: () => checked(policy, draft, () => api.setProfilePolicy(draft)),
-    onSuccess: async () => {
+    mutationFn: () => api.setProfilePolicy({ ...draft, revision }),
+    onSuccess: () => {
       accepted()
-      await refresh()
       toast.success("Regras salvas")
     },
+    // Também na recusa: outra pessoa pode ter mudado agora.
+    onSettled: refresh,
     onError: toastError("Não foi possível salvar as regras"),
   })
   return (
@@ -246,26 +241,21 @@ const TEAM_RULES: { key: keyof TeamPolicy; label: string; help: string }[] = [
 function TeamPolicyForm({
   teamId,
   organization,
-  policy,
+  policy: { revision, ...policy },
 }: {
   teamId: string
   organization: ProfilePolicy
-  policy: TeamPolicy
+  policy: Revised<TeamPolicy>
 }) {
   const refresh = useRefreshProfiles()
   const { draft, set, accepted, form } = useDraft(policy, (a, b) => TEAM_RULES.every(({ key }) => a[key] === b[key]))
-  const checked = useCheckedSave(
-    queryKeys.teamProfilePolicy(teamId),
-    () => api.getTeamProfilePolicy(teamId),
-    (now) => now
-  )
   const save = useMutation({
-    mutationFn: () => checked(policy, draft, () => api.setTeamProfilePolicy(teamId, draft)),
+    mutationFn: () => api.setTeamProfilePolicy(teamId, { ...draft, revision }),
     onSuccess: () => {
       accepted()
       toast.success("Regras do time salvas")
     },
-    // Também na recusa: a organização pode ter restringido agora.
+    // Também na recusa: a organização pode ter restringido agora, ou outra pessoa mudado o time.
     onSettled: refresh,
     onError: toastError("Não foi possível salvar as regras do time"),
   })

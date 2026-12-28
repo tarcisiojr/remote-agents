@@ -78,7 +78,7 @@ export function RepoRuleForm<T>({
   const id = useId()
   const kind = `${id}-kind`
   const queryClient = useQueryClient()
-  const { draft, set: setDraft, accepted, form } = useDraft(rule, sameRule)
+  const { draft, set: setDraft, accepted, lost: undone, form } = useDraft(rule, sameRule)
   const [text, setText] = useState("")
   const [error, setError] = useState("")
   const typed = draft.all ? "" : text.trim()
@@ -165,7 +165,12 @@ export function RepoRuleForm<T>({
       }}
     >
       <DraftGuard changed={waiting} onDiscard={discard} />
-      {form.replaced && <ReplacedNote onSeen={form.onSeen} />}
+      {form.replaced && (
+        <ReplacedNote
+          lost={undone && !undone.all ? { what: "Só estes repositórios", text: undone.only.join("\n") } : null}
+          onSeen={form.onSeen}
+        />
+      )}
       {onlyList && !rule.all ? (
         <p className="max-w-[65ch] text-sm text-muted-foreground">{ACCOUNT_LIMIT}</p>
       ) : (

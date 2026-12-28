@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import type { ComposedSkill, Profile, ProfileItem } from "@/lib/api"
-import { expectGuarded, held, unlocked } from "@/test/drafts"
+import { expectGuarded, held, revisionChanged, unlocked } from "@/test/drafts"
 import { ADMIN_CAN, renderWithQuery, TEAM_WEB } from "@/test/render"
 import { ProfilesSection } from "./profiles-section"
 
@@ -618,29 +618,32 @@ it("enquanto salva as regras dos perfis, nada muda, e a gravação não parece d
 })
 
 it("não grava as regras dos perfis por cima das que outra pessoa salvou", async () => {
+  api.getProfilePolicy.mockResolvedValue({ ...POLICY, revision: "a" })
   const count = await openPolicy()
   await userEvent.clear(count)
   await userEvent.type(count, "10")
-  api.getProfilePolicy.mockResolvedValue({ ...POLICY, maxFiles: 60 })
+  api.setProfilePolicy.mockRejectedValue(revisionChanged())
+  api.getProfilePolicy.mockResolvedValue({ ...POLICY, maxFiles: 60, revision: "b" })
   await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   expect(await screen.findByText(/^Outra pessoa salvou/)).toBeInTheDocument()
-  expect(api.setProfilePolicy).not.toHaveBeenCalled()
+  expect(api.setProfilePolicy).toHaveBeenCalledWith({ ...POLICY, maxSkills: 10, revision: "a" })
   expect(count).toHaveValue(30)
 })
 
-it("as regras de um perfil de time também: relê antes, e nada muda enquanto salva", async () => {
+it("as regras de um perfil de time também: a recusa mostra as de agora, e nada muda enquanto salva", async () => {
   api.listTeams.mockResolvedValue([{ ...TEAM_WEB, can: ["team:profile", "team:edit"], policy: {}, members: 1 }])
   const all = { personalSkills: true, commands: true, personalPlaybooks: true, personalMcp: true, mcpLogins: true }
   const saving = held()
-  api.setTeamProfilePolicy.mockImplementation(saving.write)
+  api.setTeamProfilePolicy.mockRejectedValueOnce(revisionChanged()).mockImplementation(saving.write)
+  api.getTeamProfilePolicy.mockResolvedValue({ ...all, revision: "a" })
   renderWithQuery(<ProfilesSection />, { can: ADMIN_CAN })
   await pick("Perfil", "Time Web")
   const skills = await screen.findByRole("switch", { name: "Skills pessoais" })
   await userEvent.click(skills)
-  api.getTeamProfilePolicy.mockResolvedValue({ ...all, personalMcp: false })
+  api.getTeamProfilePolicy.mockResolvedValue({ ...all, personalMcp: false, revision: "b" })
   await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   expect(await screen.findByText(/^Outra pessoa salvou/)).toBeInTheDocument()
-  expect(api.setTeamProfilePolicy).not.toHaveBeenCalled()
+  expect(api.setTeamProfilePolicy).toHaveBeenCalledWith("team-web", { ...all, personalSkills: false, revision: "a" })
 
   await userEvent.click(screen.getByRole("button", { name: "Entendi" }))
   await userEvent.click(skills)
@@ -650,6 +653,7 @@ it("as regras de um perfil de time também: relê antes, e nada muda enquanto sa
       ...all,
       personalMcp: false,
       personalSkills: false,
+      revision: "b",
     })
   )
   expect(unlocked(skills.closest("form")!)).toEqual([])

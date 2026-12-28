@@ -214,7 +214,14 @@ export type RecordingPolicy = { [K in keyof RecordingRules]-?: Setting<NonNullab
 
 /** Por que uma gravação parou. */
 export type RecordingEnd =
-  "stopped" | "session_ended" | "session_full" | "person_full" | "platform_full" | "not_allowed" | "too_many_secrets" | "lost"
+  | "stopped"
+  | "session_ended"
+  | "session_full"
+  | "person_full"
+  | "platform_full"
+  | "not_allowed"
+  | "too_many_secrets"
+  | "lost"
 
 /** Uma gravação da pessoa. Pode ser de uma sandbox que não existe mais. */
 export interface Recording {
@@ -2244,6 +2251,12 @@ export interface PublishPrintRequest {
   audience: PrintAudience
 }
 
+/**
+ * O que se grava inteiro. Com a revisão de quando a pessoa leu, o servidor recusa a
+ * mudança (`revision_changed`) se o que está salvo já é outro.
+ */
+export type Revised<T> = T & { revision?: string }
+
 /** Tempos (em segundos) e limites ajustados pelo administrador. */
 export interface Limits {
   /** 0 desliga a suspensão por inatividade. */
@@ -3216,7 +3229,7 @@ export interface PlatformApi {
   endLoginPlace(id: string): Promise<void>
   /** Sai de todos os navegadores ou, com `others`, de todos menos deste. */
   endLoginPlaces(others: boolean): Promise<{ logoutUrl: string }>
-  getLimits(): Promise<{ limits: Limits; defaults: Limits; usage: LimitsUsage }>
+  getLimits(): Promise<Revised<{ limits: Limits; defaults: Limits; usage: LimitsUsage }>>
   /** O efeito de salvar estes valores; não muda nada. */
   previewLimits(limits: Limits): Promise<LimitsEffect>
   /** O que vale para um time; sem ele, para o que é pessoal. */
@@ -3225,9 +3238,9 @@ export interface PlatformApi {
   countDockerSandboxes(teamId?: string): Promise<number>
   /** Os editores no navegador abertos, que acabam se a regra os proibir. */
   countWebEditors(teamId?: string): Promise<WebEditorUse>
-  setLimits(limits: Limits): Promise<void>
+  setLimits(limits: Revised<Limits>): Promise<void>
   /** Volta aos padrões da instalação. */
-  resetLimits(): Promise<void>
+  resetLimits(revision?: string): Promise<void>
   listAgents(): Promise<Agent[]>
   setAgents(settings: AgentSettings): Promise<void>
   /** Volta aos da instalação: todos homologados, Claude Code como padrão. */
@@ -3285,8 +3298,8 @@ export interface PlatformApi {
   listAllApiTokens(): Promise<ApiToken[]>
   createApiToken(req: ApiTokenRequest): Promise<CreatedApiToken>
   revokeApiToken(id: string): Promise<void>
-  getApiTokenPolicy(): Promise<ApiTokenPolicy>
-  setApiTokenPolicy(policy: ApiTokenPolicy): Promise<void>
+  getApiTokenPolicy(): Promise<Revised<ApiTokenPolicy>>
+  setApiTokenPolicy(policy: Revised<ApiTokenPolicy>): Promise<void>
   /** Os webhooks que a pessoa alcança: os dela e os que ela administra. */
   listWebhooks(): Promise<Webhook[]>
   createWebhook(req: WebhookRequest): Promise<CreatedWebhook>
@@ -3297,8 +3310,8 @@ export interface PlatformApi {
   pingWebhook(id: string): Promise<void>
   listWebhookDeliveries(id: string, cursor?: string): Promise<Page<WebhookDelivery>>
   resendWebhookDelivery(id: string, deliveryId: string): Promise<void>
-  getWebhookPolicy(): Promise<WebhookPolicy>
-  setWebhookPolicy(policy: WebhookPolicy): Promise<void>
+  getWebhookPolicy(): Promise<Revised<WebhookPolicy>>
+  setWebhookPolicy(policy: Revised<WebhookPolicy>): Promise<void>
   getOrganization(): Promise<Organization>
   setOrganization(organization: Organization): Promise<Organization>
   /** As regras de segurança da organização, para guardar ou levar a outra instalação. */
@@ -3515,10 +3528,10 @@ export interface PlatformApi {
   /** Dispensa, só para a pessoa, uma skill do time ou da organização. */
   dismissSkill(id: string, dismissed: boolean): Promise<void>
   previewProfile(teamId: string, blueprint: string): Promise<ProfilePreview>
-  getProfilePolicy(): Promise<ProfilePolicy>
-  setProfilePolicy(policy: ProfilePolicy): Promise<void>
-  getTeamProfilePolicy(teamId: string): Promise<TeamProfilePolicy>
-  setTeamProfilePolicy(teamId: string, policy: TeamProfilePolicy): Promise<void>
+  getProfilePolicy(): Promise<Revised<ProfilePolicy>>
+  setProfilePolicy(policy: Revised<ProfilePolicy>): Promise<void>
+  getTeamProfilePolicy(teamId: string): Promise<Revised<TeamProfilePolicy>>
+  setTeamProfilePolicy(teamId: string, policy: Revised<TeamProfilePolicy>): Promise<void>
   listMcpServers(level: string): Promise<McpServerList>
   createMcpServer(level: string, req: McpServerRequest): Promise<McpServer>
   updateMcpServer(id: string, req: McpServerChange): Promise<McpServer>

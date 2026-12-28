@@ -50,7 +50,7 @@ describe("perfis na demonstração", () => {
     expect(await states()).toContain("team revisar-migracao dismissed")
     await api.dismissSkill(team.id, false)
     await api.setSkillState(team.id, { enabled: false, required: false })
-    await expect(api.getTeamProfilePolicy(TEAM)).resolves.toEqual({
+    await expect(api.getTeamProfilePolicy(TEAM)).resolves.toMatchObject({
       personalSkills: true,
       commands: true,
       personalPlaybooks: true,

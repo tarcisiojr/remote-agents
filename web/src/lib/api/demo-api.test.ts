@@ -499,6 +499,13 @@ it("ajusta e restaura os tempos e limites", async () => {
   expect((await api.getLimits()).limits.sandboxesPerUser).toBe(9)
   await api.resetLimits()
   expect((await api.getLimits()).limits).toEqual(defaults)
+  // Quem grava com uma revisão antiga não passa por cima do que mudou.
+  const { revision } = await api.getLimits()
+  await api.setLimits({ ...limits, sandboxesPerUser: 7, revision })
+  const stale = { status: 409, code: "revision_changed" }
+  await expect(api.setLimits({ ...limits, revision })).rejects.toMatchObject(stale)
+  await expect(api.resetLimits(revision)).rejects.toMatchObject(stale)
+  expect((await api.getLimits()).limits).toEqual({ ...limits, sandboxesPerUser: 7 })
 })
 
 it("libera, desliga e remove destinos de rede", async () => {
@@ -606,7 +613,7 @@ it("cria, limita e revoga tokens de API na demonstração", async () => {
   expect(await api.listApiTokens()).toEqual([])
   expect(await api.listAllApiTokens()).not.toEqual([])
   await api.setApiTokenPolicy({ enabled: false, maxDays: 10, loginDays: 30 })
-  await expect(api.getApiTokenPolicy()).resolves.toEqual({ enabled: false, maxDays: 10, loginDays: 30 })
+  await expect(api.getApiTokenPolicy()).resolves.toMatchObject({ enabled: false, maxDays: 10, loginDays: 30 })
 })
 
 it("cria, testa, reenvia e apaga webhooks na demonstração", async () => {
@@ -629,7 +636,7 @@ it("cria, testa, reenvia e apaga webhooks na demonstração", async () => {
   await api.deleteWebhook(created.id)
   await expect(api.updateWebhook(created.id, {})).rejects.toMatchObject({ code: "not_found" })
   await api.setWebhookPolicy({ enabled: false, hosts: ["ci.example.com"] })
-  expect(await api.getWebhookPolicy()).toEqual({ enabled: false, hosts: ["ci.example.com"] })
+  expect(await api.getWebhookPolicy()).toMatchObject({ enabled: false, hosts: ["ci.example.com"] })
   expect((await api.listWebhooks()).every((w) => w.blocked === "policy")).toBe(true)
 })
 

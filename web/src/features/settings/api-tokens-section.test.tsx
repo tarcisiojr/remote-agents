@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 
 import type { ApiToken } from "@/lib/api"
-import { reread } from "@/test/drafts"
+import { reread, revisionChanged } from "@/test/drafts"
 import { ADMIN_CAN, renderWithQuery } from "@/test/render"
 import { ApiTokensBlock } from "./api-tokens-block"
 import { ApiTokensSection } from "./api-tokens-section"
@@ -230,14 +230,16 @@ it("salvar e a releitura falharem não tira da tela o que se digitou", async () 
 })
 
 it("não grava as regras dos tokens por cima das que outra pessoa salvou", async () => {
+  api.getApiTokenPolicy.mockResolvedValue({ enabled: true, maxDays: 90, loginDays: 30, revision: "a" })
+  api.setApiTokenPolicy.mockRejectedValue(revisionChanged())
   renderWithQuery(<ApiTokensBlock />)
   const days = await screen.findByLabelText("Validade máxima, em dias")
   await userEvent.clear(days)
   await userEvent.type(days, "45")
-  api.getApiTokenPolicy.mockResolvedValue({ enabled: false, maxDays: 90, loginDays: 30 })
+  api.getApiTokenPolicy.mockResolvedValue({ enabled: false, maxDays: 90, loginDays: 30, revision: "b" })
   await userEvent.click(screen.getByRole("button", { name: "Salvar" }))
   expect(await screen.findByText(/^Outra pessoa salvou/)).toBeInTheDocument()
-  expect(api.setApiTokenPolicy).not.toHaveBeenCalled()
+  expect(api.setApiTokenPolicy).toHaveBeenCalledWith({ enabled: true, maxDays: 45, loginDays: 30, revision: "a" })
   expect(days).toHaveValue(90)
   expect(screen.getByRole("switch", { name: "Deixar criar e usar tokens" })).not.toBeChecked()
 })

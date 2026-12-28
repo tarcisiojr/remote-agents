@@ -3,7 +3,7 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { api, type Limits, type LimitsUsage } from "@/lib/api"
+import { api, type Limits, type LimitsUsage, type Revised } from "@/lib/api"
 import { CountField } from "./count-field"
 import { DraftForm } from "./draft-form"
 import { DurationField } from "./duration-field"
@@ -23,7 +23,6 @@ import { LoadError } from "./load-error"
 import { SettingsList } from "./settings-list"
 import { SettingsGroupBlock, SettingsSection } from "./settings-section"
 import { SizeCatalog } from "./size-catalog"
-import { useCheckedSave } from "./use-checked-save"
 import { useDraft } from "./use-draft"
 import { allWhole, WHOLE_NUMBERS } from "./whole-numbers"
 import { queryKeys } from "@/lib/query-keys"
@@ -47,26 +46,25 @@ export function LimitsSection() {
   )
 }
 
-function LimitsForm({ limits, defaults, usage }: { limits: Limits; defaults: Limits; usage: LimitsUsage }) {
+function LimitsForm({
+  limits,
+  defaults,
+  usage,
+  revision,
+}: Revised<{ limits: Limits; defaults: Limits; usage: LimitsUsage }>) {
   const queryClient = useQueryClient()
   const { draft, set, accepted, form } = useDraft(limits)
   const whole = allWhole(draft)
-  const checked = useCheckedSave(
-    queryKeys.limits,
-    () => api.getLimits(),
-    (view) => view.limits
-  )
   const isDefault = JSON.stringify(limits) === JSON.stringify(defaults)
   const save = useMutation({
-    mutationFn: (next: Limits | null) => (next ? checked(limits, next, () => api.setLimits(next)) : api.resetLimits()),
+    mutationFn: (next: Limits | null) => (next ? api.setLimits({ ...next, revision }) : api.resetLimits(revision)),
     onSuccess: async () => {
       accepted()
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.limits }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.policy }),
-      ])
+      await queryClient.invalidateQueries({ queryKey: queryKeys.policy })
       toast.success("Tempos e limites salvos")
     },
+    // Também na recusa: outra pessoa pode ter mudado agora.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.limits }),
     onError: toastError("Não foi possível salvar"),
   })
   return (

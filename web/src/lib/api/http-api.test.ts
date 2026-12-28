@@ -583,6 +583,7 @@ it("chama as rotas de acesso e de login", async () => {
   await api.getLimits()
   await api.setLimits({} as never)
   await api.resetLimits()
+  await api.resetLimits("a1")
   await api.previewLimits({} as never)
   await api.getPolicy()
   await api.getPolicy("time/1")
@@ -643,6 +644,7 @@ it("chama as rotas de acesso e de login", async () => {
     "GET /api/v1/limits",
     "PUT /api/v1/limits",
     "DELETE /api/v1/limits",
+    "DELETE /api/v1/limits?revision=a1",
     "POST /api/v1/limits/preview",
     "GET /api/v1/policy",
     "GET /api/v1/policy?teamId=time%2F1",
