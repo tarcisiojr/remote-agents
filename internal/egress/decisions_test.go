@@ -101,7 +101,7 @@ func TestSincroniaAvisaOResultado(t *testing.T) {
 		default:
 		}
 	}
-	go p.FollowPolicy(t.Context(), PolicySource{URL: ts.URL, Token: "segredo", Interval: time.Millisecond})
+	go p.FollowPolicy(PolicySource{URL: ts.URL, Token: "segredo", Interval: time.Millisecond})(t.Context())
 	if err := <-results; err == nil {
 		t.Error("a primeira consulta falhou e não foi avisada")
 	}

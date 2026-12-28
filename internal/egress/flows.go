@@ -16,10 +16,12 @@ const (
 	CutList = "list"
 	// CutCaller: o endereço passou a ser de outra sandbox, ou de ninguém.
 	CutCaller = "caller"
+	// CutNoPolicy: o proxy está encerrando e deixou de receber a lista.
+	CutNoPolicy = "no_policy"
 )
 
 // Cuts são todos os motivos.
-var Cuts = []string{CutList, CutCaller}
+var Cuts = []string{CutList, CutCaller, CutNoPolicy}
 
 // flow é uma conexão ou um download em andamento. Sem ele, uma conexão longa continuaria
 // num destino que já foi fechado.
@@ -200,12 +202,23 @@ func (p *Proxy) reviewSource(ctx context.Context, ip string, flows []*flow) {
 		default:
 			continue
 		}
-		if !f.wasCut() {
-			f.interrupt()
-			p.Log.Warn("egress: conexão cortada", "destino", f.host, "origem", ip, "motivo", reason)
-			if p.Cut != nil {
-				p.Cut(reason)
-			}
-		}
+		p.cutFlow(f, reason)
+	}
+}
+
+func (p *Proxy) cutFlow(f *flow, reason string) {
+	if f.wasCut() {
+		return
+	}
+	f.interrupt()
+	p.Log.Warn("egress: conexão cortada", "destino", f.host, "origem", f.ip, "motivo", reason)
+	if p.Cut != nil {
+		p.Cut(reason)
+	}
+}
+
+func (p *Proxy) cutAll(reason string) {
+	for _, f := range p.flows.all() {
+		p.cutFlow(f, reason)
 	}
 }

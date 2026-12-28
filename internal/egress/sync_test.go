@@ -94,7 +94,7 @@ func TestSegueAPoliticaEMantemAUltima(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
-		p.FollowPolicy(ctx, PolicySource{URL: ts.URL, Token: "segredo", Interval: 20 * time.Millisecond})
+		p.FollowPolicy(PolicySource{URL: ts.URL, Token: "segredo", Interval: 20 * time.Millisecond})(ctx)
 		close(done)
 	}()
 	waitFor(t, func() bool { return !p.allowlist().Allowed("pypi.org") }, "nada passa antes da primeira resposta")

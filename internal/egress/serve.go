@@ -8,25 +8,39 @@ import (
 	"time"
 )
 
-// DrainTimeoutEnv é quanto as conexões abertas têm para terminar quando o proxy para.
-const DrainTimeoutEnv = "EGRESS_DRAIN_TIMEOUT"
+// Variáveis de Exit.
+const (
+	LingerEnv       = "EGRESS_LINGER"
+	DrainTimeoutEnv = "EGRESS_DRAIN_TIMEOUT"
+)
 
-// ParseDrain lê o prazo de DrainTimeoutEnv; vazio é zero, que corta na hora.
-func ParseDrain(raw string) (time.Duration, error) {
-	if raw == "" {
-		return 0, nil
-	}
-	d, err := time.ParseDuration(raw)
-	if err != nil || d < 0 {
-		return 0, fmt.Errorf("%s precisa ser uma duração, como 5m, ou 0 para cortar na hora", DrainTimeoutEnv)
-	}
-	return d, nil
+// Exit é como o proxy para. Zero corta na hora.
+type Exit struct {
+	// Linger é por quanto tempo ele ainda recebe conexões, até quem as distribui saber que
+	// ele está saindo.
+	Linger time.Duration
+	// Drain é quanto as conexões abertas têm, depois disso, para terminar.
+	Drain time.Duration
 }
 
-// Serve atende em ln até ctx acabar. Então para de receber e dá até drain para as conexões
-// abertas terminarem; as que sobrarem são cortadas. Enquanto isso, a política continua
-// valendo para elas, se quem chamou mantiver FollowPolicy.
-func (p *Proxy) Serve(ctx context.Context, srv *http.Server, ln net.Listener, drain time.Duration) error {
+// ParseExit lê as variáveis de Exit; vazia é zero.
+func ParseExit(env func(string) string) (e Exit, err error) {
+	for name, to := range map[string]*time.Duration{LingerEnv: &e.Linger, DrainTimeoutEnv: &e.Drain} {
+		raw := env(name)
+		if raw == "" {
+			continue
+		}
+		if *to, err = time.ParseDuration(raw); err != nil || *to < 0 {
+			return Exit{}, fmt.Errorf("%s precisa ser uma duração, como 5m, ou 0", name)
+		}
+	}
+	return e, nil
+}
+
+// Serve atende em ln até ctx acabar, e então para como exit diz. As conexões que sobrarem são
+// cortadas. Enquanto espera, a política continua valendo para elas, se quem chamou mantiver a
+// consulta de FollowPolicy.
+func (p *Proxy) Serve(ctx context.Context, srv *http.Server, ln net.Listener, exit Exit) error {
 	srv.Handler = p
 	failed := make(chan error, 1)
 	go func() { failed <- srv.Serve(ln) }()
@@ -35,10 +49,18 @@ func (p *Proxy) Serve(ctx context.Context, srv *http.Server, ln net.Listener, dr
 		return err
 	case <-ctx.Done():
 	}
+	// Já aqui: enquanto ainda recebe, os destinos da instalação são os que o novo disser.
+	// Resta o que ele tenha consultado entre o novo ficar pronto e este aviso: a próxima
+	// consulta do novo, em segundos, o corrige.
 	p.leaving.Store(true)
-	limit, cancel := context.WithTimeout(context.WithoutCancel(ctx), drain)
+	select {
+	case err := <-failed:
+		return err
+	case <-time.After(exit.Linger):
+	}
+	limit, cancel := context.WithTimeout(context.WithoutCancel(ctx), exit.Drain)
 	defer cancel()
-	p.Log.Info("egress: encerrando; esperando as conexões abertas", "prazo", drain, "abertas", len(p.flows.all()))
+	p.Log.Info("egress: encerrando; esperando as conexões abertas", "prazo", exit.Drain, "abertas", len(p.flows.all()))
 	// Shutdown não conta os túneis: eles saem do servidor HTTP quando abrem.
 	err := srv.Shutdown(limit)
 	if err == nil {

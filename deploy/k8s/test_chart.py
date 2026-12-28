@@ -111,10 +111,17 @@ class EgressTest(unittest.TestCase):
         for args, drain in ((), 300), (("--set", "egress.drainSeconds=0"), 0), (("--set", "egress.drainSeconds=3600"), 3600):
             out = self.chart(*args).stdout
             self.assertIn(f'name: EGRESS_DRAIN_TIMEOUT, value: "{drain}s"', out)
-            before = int(re.search(r"preStop: \{ sleep: \{ seconds: (\d+)", out)[1])
+            before = int(re.search(r'EGRESS_LINGER, value: "(\d+)s"', out)[1])
             self.assertGreater(int(re.search(r"terminationGracePeriodSeconds: (\d+)", out)[1]), before + drain)
         for bad in ("-1", "3601", "1.5", "5m"):
             self.assertIn("de 0 a 3600", self.chart("--set", f"egress.drainSeconds={bad}").stderr)
+
+    def test_does_not_need_a_newer_kubernetes(self):
+        # O preStop com sleep só existe a partir do 1.30: quem espera é o próprio proxy.
+        old, new = (self.chart("--kube-version", version).stdout for version in ("1.29.0", "1.31.0"))
+        self.assertIn("kind: Deployment", old)
+        self.assertEqual(old, new)
+        self.assertNotIn("preStop", old)
 
     def test_a_control_plane_that_fails_is_blamed_first(self):
         for args in (), ("--set", "controlplane.startupMinutes=90"):

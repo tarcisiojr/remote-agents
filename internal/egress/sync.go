@@ -25,24 +25,43 @@ type PolicySource struct {
 	Client   *http.Client
 }
 
-// FollowPolicy consulta o control plane até ctx acabar. Até a primeira resposta
-// nada passa; se ele sair do ar, a última allowlist recebida continua valendo.
-func (p *Proxy) FollowPolicy(ctx context.Context, src PolicySource) {
-	p.AwaitPolicy()
+const (
+	// leavingMisses é quantas consultas seguidas podem falhar em quem está encerrando. Sem
+	// resposta, não se sabe se um destino foi desligado, e ali outro proxy já atende.
+	leavingMisses = 3
+	// farewellLimit é quanto a última consulta pode atrasar o fim.
+	farewellLimit = 2 * time.Second
+)
+
+// FollowPolicy fecha tudo até a primeira resposta do control plane e devolve quem o consulta
+// até ctx acabar. Se ele sair do ar, a última allowlist recebida continua valendo.
+func (p *Proxy) FollowPolicy(src PolicySource) (follow func(ctx context.Context)) {
+	p.policy.Store(&policy{pending: true})
 	p.callers.Store(&callers{looked: p.LookedUp, ask: func(ctx context.Context, ip string) (caller protocol.EgressCaller, err error) {
 		return caller, src.post(ctx, protocol.EgressCallerPath, protocol.EgressCallerQuery{IP: ip}, &caller)
 	}})
+	return func(ctx context.Context) { p.follow(ctx, src) }
+}
+
+func (p *Proxy) follow(ctx context.Context, src PolicySource) {
 	wait := time.Duration(0)
 	synced := false
+	misses := 0 // seguidas, enquanto encerra
 	for {
 		select {
 		case <-ctx.Done():
+			p.farewell(ctx, src)
 			return
 		case <-time.After(wait):
 		}
 		err := p.syncOnce(ctx, src)
 		if p.Synced != nil && ctx.Err() == nil {
 			p.Synced(err)
+		}
+		if err == nil || !p.leaving.Load() {
+			misses = 0
+		} else if misses++; misses >= leavingMisses && ctx.Err() == nil {
+			p.cutAll(CutNoPolicy)
 		}
 		switch {
 		case err == nil:
@@ -57,6 +76,18 @@ func (p *Proxy) FollowPolicy(ctx context.Context, src PolicySource) {
 			p.Log.Warn("egress: sem lista de rede ainda; nada passa até o control plane responder", "erro", err)
 			wait = min(src.Interval, 2*time.Second)
 		}
+	}
+}
+
+// farewell envia as recusas que ainda não foram, ao fim de um encerramento.
+func (p *Proxy) farewell(ctx context.Context, src PolicySource) {
+	if !p.leaving.Load() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), farewellLimit)
+	defer cancel()
+	if err := p.syncOnce(ctx, src); err != nil {
+		p.Log.Warn("egress: as últimas recusas não chegaram ao control plane", "erro", err)
 	}
 }
 

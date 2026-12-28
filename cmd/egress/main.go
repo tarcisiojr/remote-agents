@@ -15,9 +15,11 @@
 //	                   vazio (padrão) desliga. Só quem a baixa deve alcançá-la
 //	EGRESS_SCAN_ALLOW  domínios dessa porta (padrão: os do ghcr.io). Não entram na
 //	                   lista das sandboxes, porque o ghcr.io também aceita envio
-//	EGRESS_DRAIN_TIMEOUT  quanto as conexões abertas têm para terminar quando o
-//	                   proxy para (ex.: 5m); 0 (padrão) corta na hora. Só ajuda
-//	                   se outro proxy já atende, como numa troca no Kubernetes
+//	EGRESS_LINGER      por quanto tempo, ao parar, ele ainda recebe conexões (ex.:
+//	                   5s), até o Kubernetes deixar de mandá-las; padrão: 0
+//	EGRESS_DRAIN_TIMEOUT  quanto as conexões abertas têm, depois disso, para
+//	                   terminar (ex.: 5m); 0 (padrão) corta na hora. As duas só
+//	                   ajudam se outro proxy já atende, como numa troca no Kubernetes
 //	RELAY_API_TOKEN    segredo para consultar o control plane
 //	LOG_FORMAT         registros em text (padrão) ou json
 //	LOG_LEVEL          debug, info (padrão), warn ou error
@@ -29,6 +31,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -50,32 +53,98 @@ var version = "dev"
 func main() {
 	log, err := logging.New(os.Stderr, os.Getenv)
 	slog.SetDefault(log)
+	if err == nil {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		context.AfterFunc(ctx, stop) // um segundo sinal não espera as conexões
+		err = process{env: os.Getenv, log: log, listen: net.Listen, every: 15 * time.Second}.run(ctx)
+	}
 	if err != nil {
-		log.Error("egress não iniciado", "erro", err)
+		log.Error("egress encerrado", "erro", err)
 		os.Exit(1)
 	}
-	raw := os.Getenv("EGRESS_ALLOW")
+}
+
+// process é o que o comando recebe de fora; os testes trocam.
+type process struct {
+	env    func(string) string
+	log    *slog.Logger
+	listen func(network, addr string) (net.Listener, error)
+	every  time.Duration // de quanto em quanto tempo se busca a lista de rede
+	dial   func(ctx context.Context, network, addr string) (net.Conn, error)
+}
+
+// run atende até ctx acabar e volta quando a última conexão termina, ou vence o prazo dela.
+func (c process) run(ctx context.Context) error {
+	raw := c.env("EGRESS_ALLOW")
 	if raw == "" {
-		log.Error("egress não iniciado", "erro", egress.ErrNoAllowlist)
-		os.Exit(1)
+		return egress.ErrNoAllowlist
 	}
-	addr := os.Getenv("EGRESS_ADDR")
-	if addr == "" {
-		addr = ":3128"
-	}
-	declared, err := egress.ParseRanges(os.Getenv(egress.AllowedCIDRsEnv))
+	declared, err := egress.ParseRanges(c.env(egress.AllowedCIDRsEnv))
 	if err != nil {
-		log.Error("egress não iniciado", "erro", err)
-		os.Exit(1)
+		return err
 	}
-	drain, err := egress.ParseDrain(os.Getenv(egress.DrainTimeoutEnv))
+	exit, err := egress.ParseExit(c.env)
 	if err != nil {
-		log.Error("egress não iniciado", "erro", err)
-		os.Exit(1)
+		return err
 	}
-	proxy := egress.New(egress.ParseAllowlist(raw), log)
-	proxy.Declared = declared
+	build := func(allow string) *egress.Proxy {
+		p := egress.New(egress.ParseAllowlist(allow), c.log)
+		p.Declared, p.Dial = declared, c.dial
+		return p
+	}
+	proxy := build(raw)
 	reg := metrics.New("egress", version)
+	measure(proxy, reg)
+	// Vale até a última conexão terminar: enquanto isso, um destino desligado ainda a corta.
+	working, done := context.WithCancel(context.WithoutCancel(ctx))
+	defer done()
+	var following, scanning sync.WaitGroup
+	if url := c.env("EGRESS_POLICY_URL"); url != "" {
+		token := c.env("RELAY_API_TOKEN")
+		if token == "" {
+			return errors.New("EGRESS_POLICY_URL exige RELAY_API_TOKEN")
+		}
+		const routine = "network_policy"
+		routines := reg.Routines(routine)
+		proxy.Synced = func(err error) { routines.Done(routine, err) }
+		base := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' })
+		follow := proxy.FollowPolicy(egress.PolicySource{URL: url, Token: token, Base: base, Interval: c.every,
+			Client: &http.Client{Timeout: 10 * time.Second}})
+		following.Go(func() { follow(working) })
+	}
+	if _, err := reg.Start(working, c.env("EGRESS_METRICS_ADDR"), c.env(metrics.TokenEnv), c.log); err != nil {
+		return err
+	}
+	serve := func(addr string, p *egress.Proxy) error {
+		ln, err := c.listen("tcp", addr)
+		if err != nil {
+			return err
+		}
+		c.log.Info("egress ouvindo", "endereco", addr)
+		srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, ErrorLog: logging.ServerErrors(c.log)}
+		return p.Serve(ctx, srv, ln, exit)
+	}
+	if scanAddr := c.env("EGRESS_SCAN_ADDR"); scanAddr != "" {
+		// Lista fixa: a de Configurações > Rede é das sandboxes.
+		scan := build(cmp.Or(c.env("EGRESS_SCAN_ALLOW"), egress.DefaultScanHosts))
+		scanning.Go(func() {
+			// Sem ela, só a base de falhas envelhece: as sandboxes não podem ficar sem rede.
+			if err := serve(scanAddr, scan); err != nil {
+				c.log.Error("a porta da base de falhas não abriu", "endereco", scanAddr, "erro", err)
+			}
+		})
+	}
+	if err := serve(cmp.Or(c.env("EGRESS_ADDR"), ":3128"), proxy); err != nil {
+		return err
+	}
+	scanning.Wait()
+	done()
+	following.Wait() // a última consulta leva as recusas que faltam
+	return nil
+}
+
+// measure liga o proxy às métricas.
+func measure(proxy *egress.Proxy, reg *metrics.Registry) {
 	decisions := reg.Counter("egress_connections_total", "Pedidos de saída das sandboxes, por decisão.",
 		metrics.Label{Name: "decision", Values: egress.Decisions})
 	proxy.Decided = func(decision string) { decisions.Inc(decision) }
@@ -85,54 +154,4 @@ func main() {
 	cuts := reg.Counter("egress_tunnels_closed_total", "Conexões abertas que o proxy cortou, por motivo.",
 		metrics.Label{Name: "reason", Values: egress.Cuts})
 	proxy.Cut = func(reason string) { cuts.Inc(reason) }
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-	context.AfterFunc(ctx, stop) // um segundo sinal não espera as conexões
-	// Vale até a última conexão terminar: enquanto isso, um destino desligado ainda a corta.
-	working, done := context.WithCancel(context.Background())
-	defer done()
-	if url := os.Getenv("EGRESS_POLICY_URL"); url != "" {
-		token := os.Getenv("RELAY_API_TOKEN")
-		if token == "" {
-			log.Error("egress não iniciado: EGRESS_POLICY_URL exige RELAY_API_TOKEN")
-			os.Exit(1)
-		}
-		const routine = "network_policy"
-		routines := reg.Routines(routine)
-		proxy.Synced = func(err error) { routines.Done(routine, err) }
-		base := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' })
-		proxy.AwaitPolicy()
-		go proxy.FollowPolicy(working, egress.PolicySource{URL: url, Token: token, Base: base, Interval: 15 * time.Second,
-			Client: &http.Client{Timeout: 10 * time.Second}})
-	}
-	if _, err := reg.Start(working, os.Getenv("EGRESS_METRICS_ADDR"), os.Getenv(metrics.TokenEnv), log); err != nil {
-		log.Error("egress não iniciado", "erro", err)
-		os.Exit(1)
-	}
-	serve := func(addr string, p *egress.Proxy) error {
-		ln, err := net.Listen("tcp", addr)
-		if err != nil {
-			return err
-		}
-		log.Info("egress ouvindo", "endereco", addr)
-		srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, ErrorLog: logging.ServerErrors(log)}
-		return p.Serve(ctx, srv, ln, drain)
-	}
-	var scanning sync.WaitGroup
-	if scanAddr := os.Getenv("EGRESS_SCAN_ADDR"); scanAddr != "" {
-		// Lista fixa: a de Configurações > Rede é das sandboxes.
-		scan := egress.New(egress.ParseAllowlist(cmp.Or(os.Getenv("EGRESS_SCAN_ALLOW"), egress.DefaultScanHosts)), log)
-		scan.Declared = declared
-		scanning.Go(func() {
-			// Sem ela, só a base de falhas envelhece: as sandboxes não podem ficar sem rede.
-			if err := serve(scanAddr, scan); err != nil {
-				log.Error("a porta da base de falhas não abriu", "endereco", scanAddr, "erro", err)
-			}
-		})
-	}
-	if err := serve(addr, proxy); err != nil {
-		log.Error("egress encerrado", "erro", err)
-		os.Exit(1)
-	}
-	scanning.Wait()
 }

@@ -128,7 +128,7 @@ type Proxy struct {
 	blocked  blockLog
 	sources  sourceLog
 	flows    flowSet
-	leaving  atomic.Bool // está encerrando: outro proxy já responde pela instalação
+	leaving  atomic.Bool // está encerrando: quem diz os destinos da instalação é outro
 }
 
 // policy é o que a última sincronia mandou aplicar. Um valor novo a cada uma: quem guardou
@@ -176,9 +176,6 @@ const (
 	// control plane, vale a última lista.
 	ReadyPath = "/readyz"
 )
-
-// AwaitPolicy fecha tudo até a primeira lista do control plane. Chame antes de atender.
-func (p *Proxy) AwaitPolicy() { p.policy.Store(&policy{pending: true}) }
 
 // probe responde às sondas; false, o pedido não é uma.
 func (p *Proxy) probe(w http.ResponseWriter, r *http.Request) bool {

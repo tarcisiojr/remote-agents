@@ -107,9 +107,7 @@ func newFollower(t *testing.T, cp *controlPlane, internet string) *follower {
 	f.Dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, internet)
 	}
-	stopped, cancel := context.WithCancel(context.Background())
-	cancel()
-	f.FollowPolicy(stopped, f.src) // liga as perguntas; a sincronia fica com o teste
+	f.FollowPolicy(f.src) // liga as perguntas; a sincronia fica com o teste
 	f.sync()
 	return f
 }

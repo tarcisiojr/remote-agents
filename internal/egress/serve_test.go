@@ -37,11 +37,11 @@ func TestSoFicaProntoComALista(t *testing.T) {
 		case <-t.Context().Done():
 		}
 	}
-	p.AwaitPolicy()
+	follow := p.FollowPolicy(PolicySource{URL: ts.URL, Token: "segredo", Interval: time.Millisecond})
 	if p.allowlist().Allowed("pypi.org") {
 		t.Error("nada passa antes da primeira lista")
 	}
-	go p.FollowPolicy(t.Context(), PolicySource{URL: ts.URL, Token: "segredo", Interval: time.Millisecond})
+	go follow(t.Context())
 	expect := func(when string, failed bool, ready int) {
 		t.Helper()
 		for (<-results != nil) != failed { //nolint:revive // espera a consulta que já vê a mudança
@@ -61,14 +61,21 @@ func TestSoFicaProntoComALista(t *testing.T) {
 }
 
 func TestPrazoDeEncerramento(t *testing.T) {
-	for raw, want := range map[string]time.Duration{"": 0, "0": 0, "5m": 5 * time.Minute} {
-		if got, err := ParseDrain(raw); err != nil || got != want {
-			t.Errorf("%q: %v %v", raw, got, err)
-		}
+	set := map[string]string{}
+	env := func(name string) string { return set[name] }
+	if got, err := ParseExit(env); err != nil || got != (Exit{}) {
+		t.Errorf("sem nada: %v %v", got, err)
 	}
-	for _, raw := range []string{"300", "-1s", "logo"} {
-		if _, err := ParseDrain(raw); err == nil {
-			t.Errorf("%q deveria ser recusado", raw)
+	set[LingerEnv], set[DrainTimeoutEnv] = "5s", "5m"
+	if got, err := ParseExit(env); err != nil || got != (Exit{Linger: 5 * time.Second, Drain: 5 * time.Minute}) {
+		t.Errorf("%v %v", got, err)
+	}
+	for _, name := range []string{LingerEnv, DrainTimeoutEnv} {
+		for _, raw := range []string{"300", "-1s", "logo"} {
+			set = map[string]string{name: raw}
+			if _, err := ParseExit(env); err == nil {
+				t.Errorf("%s=%q deveria ser recusado", name, raw)
+			}
 		}
 	}
 }
@@ -83,6 +90,11 @@ type serving struct {
 
 func serveProxy(t *testing.T, p *Proxy, drain time.Duration) *serving {
 	t.Helper()
+	return serveUntil(t, p, Exit{Drain: drain})
+}
+
+func serveUntil(t *testing.T, p *Proxy, exit Exit) *serving {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +102,7 @@ func serveProxy(t *testing.T, p *Proxy, drain time.Duration) *serving {
 	ctx, stop := context.WithCancel(t.Context())
 	s := &serving{t: t, addr: ln.Addr().String(), stop: stop, stopped: make(chan error, 1)}
 	go func() {
-		s.stopped <- p.Serve(ctx, &http.Server{ReadHeaderTimeout: time.Minute}, ln, drain)
+		s.stopped <- p.Serve(ctx, &http.Server{ReadHeaderTimeout: time.Minute}, ln, exit)
 	}()
 	return s
 }
@@ -250,13 +262,108 @@ func TestEncerrarCortaDepoisDoPrazo(t *testing.T) {
 	}
 }
 
+// Quem distribui as conexões ainda pode mandar algumas depois do sinal.
+func TestAindaRecebeEnquantoAvisaQueSai(t *testing.T) {
+	cp := &controlPlane{policy: protocol.EgressPolicy{Allow: []string{"a.example"}}}
+	f := newFollower(t, cp, echo(t))
+	s := serveUntil(t, f.Proxy, Exit{Linger: 2 * time.Second, Drain: time.Hour})
+	s.stop()
+	waitFor(t, f.leaving.Load, "ele avisa desde o sinal")
+	c := s.tunnel("a.example")
+	s.refuses()
+	if !says(c) {
+		t.Error("a conexão recebida depois do sinal também tem o prazo")
+	}
+	_ = c.Close()
+	s.ended()
+}
+
+// Sem resposta, um destino desligado ficaria aberto até o fim do prazo.
+func TestSemListaNoEncerramentoCorta(t *testing.T) {
+	fake := &fakePolicy{allow: []string{"a.example"}}
+	ts := httptest.NewServer(fake)
+	defer ts.Close()
+	target := echo(t)
+	cuts := make(chan string, 1)
+	results := make(chan error)
+	p := New(Allowlist{}, quiet)
+	p.Dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, target)
+	}
+	p.Cut = func(reason string) { cuts <- reason }
+	p.Synced = func(err error) {
+		select {
+		case results <- err:
+		case <-t.Context().Done():
+		}
+	}
+	go p.FollowPolicy(PolicySource{URL: ts.URL, Token: "segredo", Interval: time.Millisecond})(t.Context())
+	next := func(failed bool, times int) {
+		t.Helper()
+		for range times {
+			if err := <-results; (err != nil) != failed {
+				t.Fatalf("consulta: %v", err)
+			}
+		}
+	}
+	next(false, 1)
+	s := serveProxy(t, p, time.Hour)
+	c := s.tunnel("a.example")
+	fake.set(true)
+	for <-results == nil { //nolint:revive // espera a consulta que já vê a falha
+	}
+	next(true, 2*leavingMisses)
+	if !says(c) {
+		t.Fatal("quem não está saindo mantém a última lista")
+	}
+	s.stop()
+	s.refuses()
+	next(true, 1) // pode ter começado antes do sinal
+	next(true, leavingMisses-2)
+	fake.set(false, "a.example")
+	for <-results != nil { //nolint:revive // espera a consulta que já vê a volta
+	}
+	if !says(c) {
+		t.Fatal("uma falha curta não corta")
+	}
+	fake.set(true)
+	go func() {
+		for range results { //nolint:revive // só deixa as consultas andarem
+		}
+	}()
+	if got := <-cuts; got != CutNoPolicy || says(c) {
+		t.Errorf("cortada por %q", got)
+	}
+	s.ended()
+}
+
+func TestAsUltimasRecusasChegam(t *testing.T) {
+	cp := &controlPlane{policy: protocol.EgressPolicy{Allow: orgHosts}}
+	f := newFollower(t, cp, internet(t))
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	f.get("10.0.0.1", "evil.example")
+	before := len(cp.received)
+	f.follow(ctx, f.src)
+	if len(cp.received) != before {
+		t.Fatal("sem encerramento, não há despedida")
+	}
+	f.leaving.Store(true)
+	f.follow(ctx, f.src)
+	if len(cp.received) != before+1 || cp.received[before]["leaving"] != true || len(cp.received[before]["blocked"].([]any)) != 1 {
+		t.Fatalf("enviado: %v", cp.received[before:])
+	}
+	f.src.Token, f.src.URL = "", "http://127.0.0.1:1"
+	f.follow(ctx, f.src) // sem o control plane, só não chegam
+}
+
 func TestPortaQueFechaSozinhaEUmErro(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = ln.Close()
-	if err := New(Allowlist{}, quiet).Serve(t.Context(), &http.Server{ReadHeaderTimeout: time.Minute}, ln, time.Hour); err == nil {
+	if err := New(Allowlist{}, quiet).Serve(t.Context(), &http.Server{ReadHeaderTimeout: time.Minute}, ln, Exit{}); err == nil {
 		t.Fatal("a falha da porta precisa aparecer")
 	}
 }
