@@ -4,6 +4,10 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+## [0.20.0] - 2026-12-28
+
+Dá para cancelar uma sandbox que ainda está sendo criada ou retomada. Não há migração do banco.
+
 ### Adicionado
 
 - **Cancelar a criação ou a retomada de uma sandbox**, no menu dela, sem esperar que termine. "Cancelar criação" a apaga, com o que já foi preparado; numa troca de sandbox, a anterior continua. "Cancelar retomada" a devolve suspensa, com o workspace e a conversa, e ela também pode ser apagada nessa hora. A vaga no limite de ligadas volta na hora. Cancelar nunca apaga uma sandbox que já ligou: se ela termina antes de o pedido chegar, nada é feito, e a tela pede outra confirmação, com o que se perde agora. A tarefa autônoma que esperava a sandbox cancelada termina como cancelada, sem abrir outra nem avisar de uma falha. Na API, `DELETE /sandboxes/{id}` vale em `provisioning` e `resuming`, `POST /sandboxes/{id}/suspend` vale em `resuming`, e `movedFrom` diz que sandbox a nova substitui. As duas rotas aceitam `state`, o estado em que você viu a sandbox, e respondem `409`, com o código `state_changed`, se ela mudou. As permissões são as de sempre, e a auditoria diz que foi enquanto ela era criada ou retomada ([ADR 0073](docs/adr/0073-cancelar-o-que-ainda-liga.md)).
@@ -606,7 +610,8 @@ A primeira versão. A plataforma funciona no ambiente local e no Kubernetes, mas
 
 - Uma sandbox com mais de 30 dias deixava de conectar para sempre, no Docker e no Kubernetes. Agora ela continua conectada, e as que já tinham parado voltam ao retomar.
 
-[Não lançado]: https://github.com/tarcisiojr/remote-agents/compare/v0.19.1...main
+[Não lançado]: https://github.com/tarcisiojr/remote-agents/compare/v0.20.0...main
+[0.20.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.19.1...v0.20.0
 [0.19.1]: https://github.com/tarcisiojr/remote-agents/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/tarcisiojr/remote-agents/compare/v0.17.0...v0.18.0
