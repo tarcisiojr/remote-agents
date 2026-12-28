@@ -59,6 +59,8 @@ export interface SandboxView {
   loss?: SandboxLoss
   /** O que falta para ela ligar, se está sendo criada ou retomada. */
   stage?: SandboxStage
+  /** A sandbox que ela substitui, enquanto a troca não termina. */
+  movedFrom?: string
   /** Vazia quando a pessoa vê a sandbox sem poder abri-la. */
   sessions: SessionView[]
   /** Dono da sandbox; ausente quando a API não informa. */
@@ -117,6 +119,7 @@ export function toSandboxViews(sandboxes: SandboxInfo[], seen: SeenMap, now: Dat
       lastError: sbx.lastError,
       loss: sbx.loss,
       stage: sbx.stage,
+      movedFrom: sbx.movedFrom,
       ownerId: sbx.ownerId,
       ownerName: sbx.ownerName,
       teamId: sbx.teamId,

@@ -2648,7 +2648,7 @@ export function createDemoApi(options: DemoApiOptions = {}): PlatformApi {
       return info(find(id))
     },
     async suspendSandbox(id) {
-      const suspending = transition(id, ["running"], "suspending")
+      const suspending = transition(id, ["running", "resuming"], "suspending")
       find(id).suspendedAt = now()
       return suspending
     },

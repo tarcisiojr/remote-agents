@@ -11,6 +11,7 @@ import {
   PencilIcon,
   PlayIcon,
   Trash2Icon,
+  XIcon,
 } from "lucide-react"
 
 import {
@@ -44,7 +45,7 @@ import { useSandboxActions } from "./use-sandbox-actions"
 import { toastError } from "@/lib/toast-error"
 
 /**
- * O que a pessoa pode fazer numa sandbox: suspender, retomar, renomear, salvar
+ * O que a pessoa pode fazer numa sandbox: suspender, retomar, cancelar o que ainda liga, renomear, salvar
  * como blueprint, decidir quanto ela dura, abrir as portas no navegador e apagar.
  */
 export function SandboxMenu({ sandbox, trigger }: { sandbox: SandboxView; trigger: ReactElement }) {
@@ -101,8 +102,8 @@ export function SandboxMenu({ sandbox, trigger }: { sandbox: SandboxView; trigge
           <DropdownMenuGroup>
             {actions.includes("suspend") && (
               <DropdownMenuItem onClick={suspend}>
-                <PauseIcon />
-                Suspender
+                {sandbox.state === "resuming" ? <XIcon /> : <PauseIcon />}
+                {sandbox.state === "resuming" ? "Cancelar retomada" : "Suspender"}
               </DropdownMenuItem>
             )}
             {actions.includes("resume") && (
@@ -144,8 +145,8 @@ export function SandboxMenu({ sandbox, trigger }: { sandbox: SandboxView; trigge
             )}
             {actions.includes("delete") && (
               <DropdownMenuItem variant="destructive" onClick={askDelete}>
-                <Trash2Icon />
-                Apagar sandbox
+                {sandbox.state === "provisioning" ? <XIcon /> : <Trash2Icon />}
+                {sandbox.state === "provisioning" ? "Cancelar criação" : "Apagar sandbox"}
               </DropdownMenuItem>
             )}
             {possible.length === 0 && <DropdownMenuItem disabled>Aguarde a operação em andamento</DropdownMenuItem>}

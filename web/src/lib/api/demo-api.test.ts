@@ -67,6 +67,26 @@ describe("ciclo de vida na demonstração", () => {
     expect(await seen()).toEqual(["running", undefined])
   })
 
+  it("cancela a criação e a retomada", async () => {
+    let t = fixedNow()
+    const api = createDemoApi({ now: () => t, activityRate: 0, startMs: 10_000 })
+    const state = async (id: string) => (await api.listSandboxes()).find((s) => s.id === id)?.state
+    const { id } = await api.createSandbox({ blueprint: "linux-claude" })
+    await expect(api.suspendSandbox(id)).rejects.toMatchObject({ code: "invalid_state" })
+    await api.deleteSandbox(id)
+    expect(await state(id)).toBeUndefined()
+
+    const other = await api.createSandbox({ blueprint: "linux-claude" })
+    t += 10_000
+    expect(await state(other.id)).toBe("running")
+    await api.suspendSandbox(other.id)
+    expect(await state(other.id)).toBe("suspended")
+    await api.resumeSandbox(other.id)
+    expect(await state(other.id)).toBe("resuming")
+    await expect(api.suspendSandbox(other.id)).resolves.toMatchObject({ state: "suspending" })
+    expect(await state(other.id)).toBe("suspended")
+  })
+
   it("cria, assenta, suspende, retoma e apaga sandboxes", async () => {
     const api = createDemoApi({ now: fixedNow, activityRate: 0 })
     await expect(api.me()).resolves.toMatchObject({ role: "admin" })

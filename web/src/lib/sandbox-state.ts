@@ -35,7 +35,10 @@ export function isBusy(state: SandboxState): boolean {
 export function availableActions(state: SandboxState): Array<"suspend" | "resume" | "delete"> {
   switch (state) {
     case "running":
+    case "resuming": // suspender cancela a retomada
       return ["suspend", "delete"]
+    case "provisioning": // apagar cancela a criação
+      return ["delete"]
     case "suspended":
       return ["resume", "delete"]
     case "failed":

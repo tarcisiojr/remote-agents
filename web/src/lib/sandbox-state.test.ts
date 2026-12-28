@@ -14,7 +14,10 @@ describe("sandbox-state", () => {
     expect(availableActions("running")).toEqual(["suspend", "delete"])
     expect(availableActions("suspended")).toEqual(["resume", "delete"])
     expect(availableActions("failed")).toEqual(["resume", "delete"])
-    expect(availableActions("provisioning")).toEqual([])
+    expect(availableActions("provisioning")).toEqual(["delete"])
+    expect(availableActions("resuming")).toEqual(["suspend", "delete"])
+    expect(availableActions("suspending")).toEqual([])
+    expect(availableActions("deleting")).toEqual([])
   })
 
   it("diz a etapa só enquanto a sandbox liga e se a conhece", () => {

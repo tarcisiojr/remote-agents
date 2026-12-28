@@ -81,6 +81,8 @@ export interface SandboxInfo extends Owned, Permitted {
   loss?: SandboxLoss
   /** O que falta para ela ligar, ao ser criada ou retomada; ausente, não se sabe. */
   stage?: SandboxStage
+  /** A sandbox que ela substitui, enquanto a troca não termina. */
+  movedFrom?: string
   /** A tarefa dividida de que ela é uma parte. */
   split?: string
   /** Portas TCP abertas na sandbox, que o dono abre no navegador. */

@@ -26,13 +26,16 @@ import { RunningLimitDialog } from "./running-limit"
 type Action = "suspend" | "resume" | "delete"
 
 /**
- * Suspender, retomar e apagar uma sandbox, com as confirmações. Quem usa põe
+ * Suspender, retomar e apagar uma sandbox, com as confirmações. Na que ainda liga,
+ * suspender cancela a retomada, e apagar, a criação. Quem usa põe
  * `dialogs` na tela, fora do menu que se fecha ao escolher. `after` recebe o
  * foco ao confirmar a recuperação, se quem a pediu some da tela com ela.
  */
 export function useSandboxActions(sandbox: SandboxView, after?: RefObject<HTMLElement | null>) {
   const recovering = useRef(false)
   const [asking, setAsking] = useState<"recover" | "delete" | null>(null)
+  // A confirmação foi aberta para cancelar a criação: se a sandbox liga antes, ela diz isso.
+  const [canceling, setCanceling] = useState(false)
   const queryClient = useQueryClient()
   const handoff = useHandoff(sandbox.id, asking === "delete" && allows(sandbox, "sandbox:handoff"))
   const possible = availableActions(sandbox.state)
@@ -68,6 +71,7 @@ export function useSandboxActions(sandbox: SandboxView, after?: RefObject<HTMLEl
     }
   }
   const close = (open: boolean) => !open && setAsking(null)
+  const creating = sandbox.state === "provisioning"
   const recoverable = sandbox.loss === "container" || sandbox.loss === "home"
 
   return {
@@ -86,7 +90,10 @@ export function useSandboxActions(sandbox: SandboxView, after?: RefObject<HTMLEl
         run.mutate("resume")
       }
     },
-    askDelete: () => setAsking("delete"),
+    askDelete: () => {
+      setCanceling(creating)
+      setAsking("delete")
+    },
     dialogs: (
       <>
         <RunningLimitDialog
@@ -124,16 +131,20 @@ export function useSandboxActions(sandbox: SandboxView, after?: RefObject<HTMLEl
         <AlertDialog open={asking === "delete"} onOpenChange={close}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Apagar {sandbox.label}?</AlertDialogTitle>
-              <AlertDialogDescription>
-                {deleteText(sandbox)} Seu login no Claude Code continua valendo nas outras sandboxes.
+              <AlertDialogTitle>
+                {creating ? `Cancelar a criação de ${sandbox.label}?` : `Apagar ${sandbox.label}?`}
+              </AlertDialogTitle>
+              <AlertDialogDescription aria-live="polite">
+                {creating
+                  ? cancelText(sandbox)
+                  : `${canceling && sandbox.state === "running" ? "A sandbox já está ligada. " : ""}${deleteText(sandbox)} Seu login no Claude Code continua valendo nas outras sandboxes.`}
                 {handoff.data?.offer && ` A oferta do trabalho a ${handoff.data.offer.name} é cancelada.`}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogCancel>{creating ? "Continuar criando" : "Cancelar"}</AlertDialogCancel>
               <AlertDialogAction variant="destructive" onClick={() => run.mutate("delete")}>
-                Apagar sandbox
+                {creating ? "Cancelar criação" : "Apagar sandbox"}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -155,6 +166,12 @@ function recoverText({ loss, lastError }: SandboxView): string {
   return loss === "home"
     ? "O código do workspace volta como estava, mas as conversas se perderam."
     : "O código do workspace e as conversas voltam como estavam."
+}
+
+function cancelText({ movedFrom, repoUrl }: SandboxView): string {
+  const gone = "A sandbox some da lista, com o que já foi preparado nela."
+  if (movedFrom) return `${gone} A anterior continua, com o código e a conversa.`
+  return repoUrl ? `${gone} O repositório não muda.` : gone
 }
 
 function deleteText({ loss, saveWip }: SandboxView): string {

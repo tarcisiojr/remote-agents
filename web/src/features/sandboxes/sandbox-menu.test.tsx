@@ -89,9 +89,72 @@ it("retoma uma suspensa e avisa que guarda o trabalho não commitado", async () 
 })
 
 it("pede para aguardar a operação em andamento", async () => {
-  await open(sandbox({ state: "provisioning" }))
+  await open(sandbox({ state: "suspending" }))
   expect(await screen.findByRole("menuitem", { name: "Aguarde a operação em andamento" })).toBeTruthy()
   expect(screen.queryByRole("menuitem", { name: "Salvar como blueprint" })).toBeNull()
+})
+
+/** O menu com a confirmação aberta; `change` traz o que a consulta seguinte diria da sandbox. */
+async function confirming(s: SandboxView, item: string) {
+  const menu = (now: SandboxView) => <SandboxMenu sandbox={now} trigger={<button>Ações</button>} />
+  const { rerender } = renderWithQuery(menu(s))
+  await userEvent.click(screen.getByRole("button", { name: "Ações" }))
+  await userEvent.click(await screen.findByRole("menuitem", { name: item }))
+  const dialog = await screen.findByRole("alertdialog")
+  return { dialog, change: (p: Partial<SandboxView>) => rerender(menu({ ...s, ...p })) }
+}
+
+it("cancela a criação depois de confirmar", async () => {
+  const { dialog } = await confirming(sandbox({ state: "provisioning", connected: false }), "Cancelar criação")
+  expect(within(dialog).getByRole("heading", { name: "Cancelar a criação de Login?" })).toBeVisible()
+  expect(within(dialog).getByText(/some da lista.*O repositório não muda/)).toBeVisible()
+  expect(within(dialog).getByRole("button", { name: "Continuar criando" })).toBeVisible()
+  await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar criação" }))
+  await waitFor(() => expect(api.deleteSandbox).toHaveBeenCalledWith("sbx-abc"))
+  expect(api.suspendSandbox).not.toHaveBeenCalled()
+})
+
+it("ao cancelar uma troca, diz que a anterior continua", async () => {
+  const moving = sandbox({ state: "provisioning", connected: false, movedFrom: "sbx-antiga" })
+  const { dialog } = await confirming(moving, "Cancelar criação")
+  expect(within(dialog).getByText(/A anterior continua, com o código e a conversa/)).toBeVisible()
+})
+
+it("se ela ligou com a confirmação aberta, diz o que se perde agora", async () => {
+  const { dialog, change } = await confirming(sandbox({ state: "provisioning" }), "Cancelar criação")
+  change({ state: "running" })
+  expect(within(dialog).getByRole("heading", { name: "Apagar Login?" })).toBeVisible()
+  expect(
+    within(dialog).getByText(/já está ligada.*não enviou ao repositório \(git push\) serão perdidos/)
+  ).toBeVisible()
+  expect(within(dialog).queryByRole("button", { name: "Cancelar criação" })).toBeNull()
+  expect(within(dialog).getByRole("button", { name: "Apagar sandbox" })).toBeVisible()
+  expect(api.deleteSandbox).not.toHaveBeenCalled()
+})
+
+it("cancela a retomada sem confirmar, e apaga confirmando", async () => {
+  await open(sandbox({ state: "resuming", connected: false }))
+  expect(screen.queryByRole("menuitem", { name: "Suspender" })).toBeNull()
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Cancelar retomada" }))
+  await waitFor(() => expect(api.suspendSandbox).toHaveBeenCalledWith("sbx-abc"))
+  expect(screen.queryByRole("alertdialog")).toBeNull()
+
+  await userEvent.click(screen.getByRole("button", { name: "Ações" }))
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Apagar sandbox" }))
+  const dialog = await screen.findByRole("alertdialog")
+  expect(within(dialog).queryByText(/já está ligada/)).toBeNull()
+  await userEvent.click(within(dialog).getByRole("button", { name: "Apagar sandbox" }))
+  await waitFor(() => expect(api.deleteSandbox).toHaveBeenCalledWith("sbx-abc"))
+})
+
+it("quem não pode apagar nem suspender não cancela", async () => {
+  await open(sandbox({ state: "provisioning", can: ["sandbox:view"] }))
+  expect(await screen.findByRole("menuitem", { name: "Só o dono altera esta sandbox" })).toBeVisible()
+  expect(screen.queryByRole("menuitem", { name: /Cancelar/ })).toBeNull()
+  cleanup()
+  await open(sandbox({ state: "resuming", can: ["sandbox:view"] }))
+  await screen.findByRole("menuitem", { name: "Só o dono altera esta sandbox" })
+  expect(screen.queryByRole("menuitem", { name: /Cancelar/ })).toBeNull()
 })
 
 it("renomeia a sandbox", async () => {
