@@ -1,15 +1,6 @@
 import { beforeEach, expect, it } from "vitest"
 
-import {
-  forgetSettings,
-  noteSettings,
-  parseSessionLink,
-  rememberedSettings,
-  rememberLink,
-  rememberPlace,
-  sessionHash,
-  takeLink,
-} from "./session-link"
+import { parseSessionLink, pendingSettings, rememberLink, sessionHash, takeLink } from "./session-link"
 
 beforeEach(() => sessionStorage.clear())
 
@@ -53,14 +44,15 @@ it("lê e escreve o endereço de um trabalho oferecido, também depois do login"
   expect(takeLink()).toEqual(link)
 })
 
-it("guarda a seção das configurações só quando o login acaba", () => {
-  noteSettings("secrets")
-  expect(rememberedSettings()).toBeNull()
-  rememberPlace("")
-  expect(rememberedSettings()).toBe("secrets")
-  forgetSettings()
-  noteSettings(null)
-  rememberPlace("#/sandbox/sbx-1")
-  expect(rememberedSettings()).toBeNull()
-  expect(takeLink()).toEqual({ sandboxId: "sbx-1" })
+it("lê e escreve o endereço de uma seção das configurações, também depois do login", () => {
+  const link = { section: "agent-logins" }
+  expect(sessionHash(link)).toBe("#/configuracoes/agent-logins")
+  expect(parseSessionLink("#/configuracoes/../x")).toBeNull()
+  expect(pendingSettings()).toBeNull()
+  rememberLink("#/sandbox/sbx-1")
+  expect(pendingSettings()).toBeNull()
+  rememberLink(sessionHash(link))
+  expect(pendingSettings()).toBe("agent-logins")
+  expect(takeLink()).toEqual(link)
+  expect(pendingSettings()).toBeNull()
 })

@@ -16,7 +16,7 @@ export function ReturnedAuthorization({ onChooseRepos }: { onChooseRepos: (conne
   const [returned] = useState(() => authorizationReturn(window.location.search))
   // Fora do endereço, recarregar a página não repete o resultado.
   useEffect(() => {
-    if (returned) window.history.replaceState(null, "", window.location.pathname)
+    if (returned) window.history.replaceState(null, "", window.location.pathname + window.location.hash)
   }, [returned])
   const id = returned?.id ?? ""
   const key = queryKeys.authorization(id)

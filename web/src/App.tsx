@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAlertNotices, useBrowserNotices } from "@/features/alerts/use-alert-notices"
+import { useMe } from "@/features/auth/auth-gate"
 import { AgentLoginNotice } from "@/features/settings/agent-login-notice"
 import { AppHeader, type Mode } from "@/features/header/app-header"
 import { AcceptDialog } from "@/features/handoff/accept-dialog"
@@ -17,11 +18,11 @@ import { alertedSessions, navigationOrder, neighborSession, type SessionView } f
 import { Overview } from "@/features/sessions/overview"
 import type { FocusHandle } from "@/features/terminal/focus-view"
 import { SplitsPage, type SplitPlace } from "@/features/splits/splits-page"
-import type { SettingsSectionId } from "@/features/settings/sections"
+import { settingsGroups, visibleSection, type SettingsSectionId } from "@/features/settings/sections"
 import { SettingsPage } from "@/features/settings/settings-page"
 import { useProposals } from "@/features/settings/use-proposals"
 import { isDemo, type Connection } from "@/lib/api"
-import { forgetSettings, noteSettings, rememberedSettings } from "@/lib/session-link"
+import { pendingSettings } from "@/lib/session-link"
 import { sessionKey } from "@/lib/session-status"
 import { matchShortcut, type ShortcutAction } from "@/lib/shortcuts"
 import {
@@ -52,15 +53,14 @@ export function App() {
   useVisibleHeight()
   const { query, sandboxes, now, markSeen } = useSessionViews()
   // De volta de uma autorização, o resultado está nas contas de código ou nos servidores
-  // MCP. Quem estava nas configurações quando o login acabou volta a elas.
+  // MCP. Um endereço das configurações, também o de antes do login, já abre nelas.
   const [returning] = useState(() => {
     if (authorizationReturn(window.location.search)) return "connections"
-    return authorizationReturn(window.location.search, "mcp_login") ? "profiles" : rememberedSettings()
+    return authorizationReturn(window.location.search, "mcp_login") ? "profiles" : pendingSettings()
   })
   const [mode, setMode] = useState<Mode>(returning ? "settings" : "overview")
-  const [settingsSection, setSettingsSection] = useState((returning ?? "connections") as SettingsSectionId)
-  useEffect(() => forgetSettings(), [])
-  useEffect(() => noteSettings(mode === "settings" ? settingsSection : null), [mode, settingsSection])
+  const [wantedSection, setSettingsSection] = useState((returning ?? "connections") as SettingsSectionId)
+  const settingsSection = visibleSection(settingsGroups(useMe()), wantedSection)
   // Nome pedido pelo agente, para o formulário de variáveis já abrir com ele.
   const [secretDraft, setSecretDraft] = useState("")
   const [selection, setSelection] = useState<Selection | null>(null)
@@ -127,17 +127,21 @@ export function App() {
     sandboxes,
     focused: receiving
       ? { handoffId: receiving }
-      : watched
-        ? { shareId: watched }
-        : divided
-          ? { splitId: divided }
-          : focused
-            ? selection
-            : null,
+      : mode === "settings"
+        ? { section: settingsSection }
+        : watched
+          ? { shareId: watched }
+          : divided
+            ? { splitId: divided }
+            : focused
+              ? selection
+              : null,
     onOpen: (s) => void open(s),
     onWatch: watch,
     onReceive: setReceiving,
     onDivided: openSplit,
+    onSettings: (section) => showSection(section as SettingsSectionId),
+    onHome: () => show("overview"),
   })
 
   const notices = useBrowserNotices()

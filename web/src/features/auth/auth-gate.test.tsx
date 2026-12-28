@@ -7,7 +7,7 @@ import { afterAll, beforeEach, expect, it, vi } from "vitest"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { reread } from "@/test/drafts"
 import { renderWithQuery } from "@/test/render"
-import { rememberedSettings, noteSettings, takeLink } from "@/lib/session-link"
+import { takeLink } from "@/lib/session-link"
 import { AuthGate, useMe } from "./auth-gate"
 
 const { api } = vi.hoisted(() => ({
@@ -140,7 +140,6 @@ function Polling({ read }: { read: () => Promise<string> }) {
 
 it("quando o login acaba, pede para entrar de novo, volta ao lugar e esquece o que foi lido", async () => {
   window.history.replaceState(null, "", "/#/sandbox/sbx-1/main")
-  noteSettings("secrets")
   api.me.mockResolvedValue({ id: "u", name: "Ana" })
   api.getLoginOptions.mockResolvedValue({ local: true, sso: false, providers: [] })
   api.loginWithPassword.mockResolvedValue(undefined)
@@ -156,7 +155,6 @@ it("quando o login acaba, pede para entrar de novo, volta ao lugar e esquece o q
   api.me.mockRejectedValue(ended())
   await userEvent.click(screen.getByRole("button", { name: "Consultar" }))
   expect(await screen.findByText("Seu login acabou")).toBeTruthy()
-  expect(rememberedSettings()).toBe("secrets")
   expect(takeLink()).toEqual({ sandboxId: "sbx-1", name: "main" })
 
   api.me.mockResolvedValue({ id: "v", name: "Bia" })
@@ -165,7 +163,6 @@ it("quando o login acaba, pede para entrar de novo, volta ao lugar e esquece o q
   await userEvent.type(screen.getByLabelText("Senha"), "uma-senha{Enter}")
   expect(await screen.findByRole("button", { name: "Consultar" })).toBeTruthy()
   expect(screen.queryByText("de Ana")).toBeNull()
-  noteSettings(null)
 })
 
 it("um erro que não é do login não tira a pessoa da tela", async () => {

@@ -14,7 +14,7 @@ export function ReturnedMcpLogin({ onServer }: { onServer: (of: McpAuthorization
   const [returned] = useState(() => authorizationReturn(window.location.search, "mcp_login"))
   // Fora do endereço, recarregar a página não repete o resultado.
   useEffect(() => {
-    if (returned) window.history.replaceState(null, "", window.location.pathname)
+    if (returned) window.history.replaceState(null, "", window.location.pathname + window.location.hash)
   }, [returned])
   const id = returned?.id ?? ""
   const result = useQuery({

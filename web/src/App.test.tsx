@@ -8,6 +8,7 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { AuthGate } from "@/features/auth/auth-gate"
 import type { FocusViewProps } from "@/features/terminal/focus-view"
 import { ApiError, type SandboxInfo } from "@/lib/api"
+import { rememberLink } from "@/lib/session-link"
 import { OWNER_CAN, renderWithQuery } from "@/test/render"
 
 const { api } = vi.hoisted(() => ({ api: {} as Record<string, unknown> }))
@@ -314,12 +315,61 @@ it("desistir de sair pelo endereço devolve o da tela em que se ficou", async ()
     })
   visit()
   await answer("Cancelar")
-  expect(window.location.hash).toBe("")
+  expect(window.location.hash).toBe("#/configuracoes/limits")
   expect(count).toHaveValue(7)
   visit()
   await answer("Descartar")
   expect(await screen.findByRole("textbox", { name: "terminal fix" })).toBeInTheDocument()
   await waitFor(() => expect(window.location.hash).toBe("#/sandbox/sbx-1/fix"))
+})
+
+async function arrive(hash: string) {
+  window.history.replaceState(null, "", `/${hash}`)
+  rememberLink(hash) // como o main.tsx
+  renderWithQuery(
+    <ThemeProvider>
+      <AuthGate>
+        <App />
+      </AuthGate>
+    </ThemeProvider>
+  )
+  await screen.findByRole("navigation", { name: "Seções das configurações" })
+}
+const section = (name: string) => screen.getByRole("button", { name, current: "page" })
+
+it("abre a seção do endereço, e o Voltar do navegador passa pelas anteriores", async () => {
+  await arrive("#/configuracoes/security")
+  expect(section("Segurança")).toBeInTheDocument()
+  expect(window.location.hash).toBe("#/configuracoes/security")
+  await userEvent.click(screen.getByRole("button", { name: "Tempos e limites" }))
+  await userEvent.click(screen.getByRole("button", { name: "Avisos" }))
+  expect(window.location.hash).toBe("#/configuracoes/notifications")
+  act(() => window.history.back())
+  await waitFor(() => expect(section("Tempos e limites")).toBeInTheDocument())
+  expect(window.location.hash).toBe("#/configuracoes/limits")
+  act(() => window.history.back())
+  await waitFor(() => expect(section("Segurança")).toBeInTheDocument())
+  act(() => window.history.forward())
+  await waitFor(() => expect(section("Tempos e limites")).toBeInTheDocument())
+})
+
+it("voltar das configurações para o começo leva à visão geral", async () => {
+  await openTerminal()
+  goTo({ key: "O" })
+  await waitFor(() => expect(window.location.hash).toBe(""))
+  await userEvent.click(screen.getByRole("button", { name: /^Configurações/ }))
+  await waitFor(() => expect(window.location.hash).toMatch(/^#\/configuracoes\//))
+  act(() => window.history.back())
+  await waitFor(() => expect(screen.queryByRole("navigation", { name: "Seções das configurações" })).toBeNull())
+  expect(window.location.hash).toBe("")
+})
+
+it.each(["password", "nao-existe"])("a seção %s, que a pessoa não vê, cai na primeira", async (id) => {
+  const me = await (api.me as () => Promise<object>)()
+  api.me = vi.fn().mockResolvedValue({ ...me, local: false })
+  await arrive(`#/configuracoes/${id}`)
+  expect(section("Contas de código")).toBeInTheDocument()
+  await waitFor(() => expect(window.location.hash).toBe("#/configuracoes/connections"))
 })
 
 it("sair da conta pergunta antes de encerrar o login", async () => {

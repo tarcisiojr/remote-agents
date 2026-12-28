@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { api, ApiError, type LoginOptions } from "@/lib/api"
 import { API_BASE } from "@/lib/api/http-api"
-import { rememberPlace } from "@/lib/session-link"
+import { rememberLink } from "@/lib/session-link"
 import { enterWithPassword, FactorLogin, type LoginStep } from "./factor-login"
 import { loginErrorMessage } from "./login-error"
 import { MIN_PASSWORD, PasswordInput } from "./password-input"
@@ -27,7 +27,7 @@ export function LoginScreen({
   ended?: boolean
   onHold?: (held: boolean) => void
 }) {
-  useEffect(() => rememberPlace(window.location.hash), [])
+  useEffect(() => rememberLink(window.location.hash), [])
   const productName = useProductName()
   const [error] = useState(() => loginErrorMessage(window.location.search))
   // Sem isso, recarregar a página repetiria um erro antigo.

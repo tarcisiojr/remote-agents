@@ -2,14 +2,14 @@ import { useEffect, useRef } from "react"
 import { toast } from "sonner"
 
 import { allows } from "@/lib/permissions"
-import { rememberLink, sessionHash, takeLink, type AppLink } from "@/lib/session-link"
+import { pendingSettings, rememberLink, sessionHash, takeLink, type AppLink } from "@/lib/session-link"
 import type { SandboxView, SessionView } from "./model"
 
 interface Options {
   /** A lista de sandboxes já chegou. */
   ready: boolean
   sandboxes: SandboxView[]
-  /** Sessão em foco, refletida no endereço. */
+  /** O que está na tela, refletido no endereço. */
   focused: AppLink | null
   onOpen: (session: SessionView) => void
   /** O endereço é o de um convite. */
@@ -18,20 +18,42 @@ interface Options {
   onReceive: (handoffId: string) => void
   /** O endereço é o de uma tarefa dividida. */
   onDivided: (splitId: string) => void
+  /** O endereço é o de uma seção das configurações. */
+  onSettings: (section: string) => void
+  /** A pessoa voltou, no navegador, a antes de qualquer endereço. */
+  onHome: () => void
 }
 
-function showHash(hash: string) {
-  if (window.location.hash !== hash) window.history.replaceState(null, "", hash || window.location.pathname)
+function showHash(hash: string, { keep = false } = {}) {
+  if (window.location.hash === hash) return
+  const url = hash || window.location.pathname
+  if (keep) window.history.pushState(null, "", url)
+  else window.history.replaceState(null, "", url)
 }
 
-/** Abre a sessão do endereço e mantém o endereço na sessão em foco. */
-export function useSessionLink({ ready, sandboxes, focused, onOpen, onWatch, onReceive, onDivided }: Options) {
+/** Abre o que o endereço pede e mantém nele o que está na tela. */
+export function useSessionLink({
+  ready,
+  sandboxes,
+  focused,
+  onOpen,
+  onWatch,
+  onReceive,
+  onDivided,
+  onSettings,
+  onHome,
+}: Options) {
   const hash = focused ? sessionHash(focused) : ""
+  const settings = focused !== null && "section" in focused
+  // A tela vai mudar porque o endereço mudou: ele já está no histórico.
+  const following = useRef(false)
   const follow = useRef(() => {})
   useEffect(() => {
     follow.current = () => {
-      const link = ready ? takeLink() : null
+      // As configurações não dependem das sandboxes.
+      const link = ready || pendingSettings() ? takeLink() : null
       if (!link) return
+      following.current = sessionHash(link) !== hash
       // O endereço é sempre o da tela: se a pessoa desiste de sair dela, continua certo.
       showHash(hash)
       if ("shareId" in link) {
@@ -46,10 +68,18 @@ export function useSessionLink({ ready, sandboxes, focused, onOpen, onWatch, onR
         onDivided(link.splitId)
         return
       }
+      if ("section" in link) {
+        onSettings(link.section)
+        return
+      }
       const sandbox = sandboxes.find((s) => s.id === link.sandboxId)
       const session = sandbox?.sessions.find((s) => s.name === link.name) ?? sandbox?.sessions[0]
-      if (session) onOpen(session)
-      else if (sandbox && !allows(sandbox, "sandbox:open"))
+      if (session) {
+        onOpen(session)
+        return
+      }
+      following.current = false
+      if (sandbox && !allows(sandbox, "sandbox:open"))
         toast.info(`Só ${sandbox.ownerName || "o dono"} abre ${sandbox.label}`, {
           description: "O terminal usa a conta e as variáveis de quem criou a sandbox.",
         })
@@ -61,8 +91,21 @@ export function useSessionLink({ ready, sandboxes, focused, onOpen, onWatch, onR
     }
   })
   useEffect(() => follow.current(), [ready])
+  const leave = useRef(() => {})
+  useEffect(() => {
+    leave.current = () => {
+      if (!hash) return
+      following.current = true
+      showHash(hash)
+      onHome()
+    }
+  })
   useEffect(() => {
     const onHash = () => {
+      if (!window.location.hash) {
+        leave.current()
+        return
+      }
       rememberLink(window.location.hash)
       follow.current()
     }
@@ -70,7 +113,13 @@ export function useSessionLink({ ready, sandboxes, focused, onOpen, onWatch, onR
     return () => window.removeEventListener("hashchange", onHash)
   }, [])
 
+  // Entrar nas configurações, trocar de seção e sair delas ficam no histórico, para o Voltar do navegador.
+  const last = useRef<{ settings: boolean } | null>(null)
   useEffect(() => {
-    if (ready) showHash(hash)
-  }, [ready, hash])
+    if (!ready && !settings) return
+    const keep = last.current !== null && !following.current && (settings || last.current.settings)
+    last.current = { settings }
+    following.current = false
+    showHash(hash, { keep })
+  }, [ready, hash, settings])
 }

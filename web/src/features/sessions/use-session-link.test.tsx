@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react"
 import { beforeEach, expect, it, vi } from "vitest"
 
-import { rememberLink } from "@/lib/session-link"
+import { rememberLink, type AppLink } from "@/lib/session-link"
 import { OWNER_CAN } from "@/test/render"
 import { toSandboxViews } from "./model"
 import { useSessionLink } from "./use-session-link"
@@ -12,6 +12,9 @@ vi.mock("sonner", () => ({ toast }))
 const onWatch = vi.fn()
 const onReceive = vi.fn()
 const onDivided = vi.fn()
+const onSettings = vi.fn()
+const onHome = vi.fn()
+const others = { onWatch, onReceive, onDivided, onSettings, onHome }
 const session = (name: string) => ({ name, lastActivity: "2026-01-01T00:00:00Z", attached: 0 })
 const sandboxes = toSandboxViews(
   [
@@ -32,7 +35,7 @@ beforeEach(() => {
 function open(hash: string) {
   rememberLink(hash)
   const onOpen = vi.fn()
-  const props = { sandboxes, focused: null, onOpen, onWatch, onReceive, onDivided }
+  const props = { sandboxes, focused: null, onOpen, ...others }
   const view = renderHook((p: { ready: boolean }) => useSessionLink({ ...props, ...p }), {
     initialProps: { ready: false },
   })
@@ -67,7 +70,7 @@ it("segue um endereço novo e mostra o da sessão em foco", () => {
   expect(onOpen).toHaveBeenCalledOnce()
   const { rerender } = renderHook(
     ({ focused }: { focused: { sandboxId: string; name: string } | null }) =>
-      useSessionLink({ ready: true, sandboxes, focused, onOpen, onWatch, onReceive, onDivided }),
+      useSessionLink({ ready: true, sandboxes, focused, onOpen, ...others }),
     { initialProps: { focused: { sandboxId: "sbx-1", name: "a" } as { sandboxId: string; name: string } | null } }
   )
   expect(window.location.hash).toBe("#/sandbox/sbx-1/a")
@@ -95,11 +98,33 @@ it("abre o trabalho oferecido do endereço", () => {
 it("quem desiste de sair fica com o endereço da tela em que está", () => {
   const onOpen = vi.fn()
   const focused = { sandboxId: "sbx-1", name: "a" }
-  renderHook(() => useSessionLink({ ready: true, sandboxes, focused, onOpen, onWatch, onReceive, onDivided }))
+  renderHook(() => useSessionLink({ ready: true, sandboxes, focused, onOpen, ...others }))
   act(() => {
     window.history.replaceState(null, "", "#/sandbox/sbx-1/b")
     window.dispatchEvent(new HashChangeEvent("hashchange"))
   })
   expect(onOpen).toHaveBeenCalledOnce()
   expect(window.location.hash).toBe("#/sandbox/sbx-1/a")
+})
+
+it("abre a seção do endereço sem esperar as sandboxes", () => {
+  rememberLink("#/configuracoes/security")
+  renderHook(() => useSessionLink({ ready: false, sandboxes: [], focused: null, onOpen: vi.fn(), ...others }))
+  expect(onSettings).toHaveBeenCalledExactlyOnceWith("security")
+})
+
+it("só o que passa pelas configurações fica no histórico", () => {
+  const push = vi.spyOn(window.history, "pushState")
+  const { rerender } = renderHook(
+    ({ focused }: { focused: AppLink | null }) =>
+      useSessionLink({ ready: true, sandboxes, focused, onOpen: vi.fn(), ...others }),
+    { initialProps: { focused: { sandboxId: "sbx-1", name: "a" } as AppLink | null } }
+  )
+  rerender({ focused: { sandboxId: "sbx-1", name: "b" } })
+  expect(push).not.toHaveBeenCalled()
+  rerender({ focused: { section: "teams" } })
+  rerender({ focused: { section: "security" } })
+  rerender({ focused: null })
+  expect(push.mock.calls.map((c) => c[2])).toEqual(["#/configuracoes/teams", "#/configuracoes/security", "/"])
+  push.mockRestore()
 })

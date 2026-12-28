@@ -19,7 +19,12 @@ export interface SplitLink {
   splitId: string
 }
 
-export type AppLink = SessionLink | SharedLink | HandoffLink | SplitLink
+/** Seção das configurações que um endereço da interface abre; pode não existir, ou não ser para a pessoa. */
+export interface SettingsLink {
+  section: string
+}
+
+export type AppLink = SessionLink | SharedLink | HandoffLink | SplitLink | SettingsLink
 
 const PENDING = "remote-agents:link"
 const PATTERN = /^#\/sandbox\/([a-z0-9-]{1,64})(?:\/([^/]{1,200}))?$/
@@ -27,6 +32,7 @@ const PATTERN = /^#\/sandbox\/([a-z0-9-]{1,64})(?:\/([^/]{1,200}))?$/
 const SHARED = /^#\/compartilhada\/([a-z0-9]{1,64})$/
 const DIVIDED = /^#\/dividida\/([a-z0-9-]{1,64})$/
 const RECEIVED = /^#\/recebida\/([a-z0-9-]{1,64})$/
+const SETTINGS = /^#\/configuracoes\/([a-z-]{1,40})$/
 
 export function parseSessionLink(hash: string): AppLink | null {
   const shared = SHARED.exec(hash)
@@ -35,6 +41,8 @@ export function parseSessionLink(hash: string): AppLink | null {
   if (received) return { handoffId: received[1] }
   const divided = DIVIDED.exec(hash)
   if (divided) return { splitId: divided[1] }
+  const settings = SETTINGS.exec(hash)
+  if (settings) return { section: settings[1] }
   const match = PATTERN.exec(hash)
   if (!match) return null
   try {
@@ -48,6 +56,8 @@ export function sessionHash(link: AppLink): string {
   if ("handoffId" in link) return `#/recebida/${link.handoffId}`
   if ("splitId" in link) return `#/dividida/${link.splitId}`
   if ("shareId" in link) return `#/compartilhada/${link.shareId}`
+  // O control plane monta este mesmo endereço (internal/controlplane/screens).
+  if ("section" in link) return `#/configuracoes/${link.section}`
   return `#/sandbox/${link.sandboxId}${link.name ? `/${encodeURIComponent(link.name)}` : ""}`
 }
 
@@ -56,23 +66,11 @@ export function rememberLink(hash: string, storage: Storage = sessionStorage) {
   if (parseSessionLink(hash)) storage.setItem(PENDING, hash)
 }
 
-const SETTINGS = "remote-agents:settings"
-let openSettings: string | null = null
-
-/** A seção das configurações que está na tela; elas não têm endereço próprio. */
-export function noteSettings(section: string | null) {
-  openSettings = section
+/** A seção das configurações do endereço guardado, sem gastá-lo. */
+export function pendingSettings(storage: Storage = sessionStorage): string | null {
+  const link = parseSessionLink(storage.getItem(PENDING) ?? "")
+  return link && "section" in link ? link.section : null
 }
-
-/** O login acabou: guarda onde a pessoa estava, porque entrar de novo pode passar por outro site. */
-export function rememberPlace(hash: string, storage: Storage = sessionStorage) {
-  rememberLink(hash, storage)
-  if (openSettings) storage.setItem(SETTINGS, openSettings)
-}
-
-/** A seção guardada; fica até `forgetSettings`. */
-export const rememberedSettings = (storage: Storage = sessionStorage) => storage.getItem(SETTINGS)
-export const forgetSettings = (storage: Storage = sessionStorage) => storage.removeItem(SETTINGS)
 
 /** Devolve o endereço guardado, uma vez só. */
 export function takeLink(storage: Storage = sessionStorage): AppLink | null {
