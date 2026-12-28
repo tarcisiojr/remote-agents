@@ -208,6 +208,12 @@ func resumeCanceled(sb Sandbox) (Sandbox, bool) {
 // resumeCanceledNote é a da sandbox que nunca chegou a existir e cuja retomada foi cancelada.
 const resumeCanceledNote = "Retomada cancelada. O ambiente desta sandbox ainda não foi criado: retome-a para tentar de novo."
 
+// ResumeCanceled informa se alguém cancelou a retomada da sandbox, ou a suspendeu. A que a plataforma
+// não conseguiu ligar diz o motivo em LastError.
+func (sb Sandbox) ResumeCanceled() bool {
+	return sb.State == StateSuspended && sb.LastError == "" || sb.State == StateFailed && sb.LastError == resumeCanceledNote
+}
+
 // settleCanceled deixa suspensa a sandbox cuja retomada foi cancelada. Procura o ambiente em vez de
 // confiar na referência guardada: a operação pode ter criado outro sem chegar a gravá-lo. Os volumes
 // não são tocados.

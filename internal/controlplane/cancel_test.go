@@ -2,6 +2,7 @@ package controlplane_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -280,41 +281,82 @@ func TestCancelarACriacaoQueNaoPara(t *testing.T) {
 	})
 }
 
-// Se ela ligou entre ler e gravar, apagar segue pelo caminho comum.
+// Se ela ligou entre ler e gravar, o pedido era de cancelar, e uma ligada pode ter trabalho: apagar é
+// recusado. Suspender não perde nada, e segue.
 func TestCancelarAQueAcabouDeLigar(t *testing.T) {
 	ctx := context.Background()
-	for _, resumed := range []bool{false, true} {
-		e := setupCancel(t)
-		release := make(chan struct{})
-		var sb cp.Sandbox
-		var err error
-		if resumed {
-			sb = e.suspended()
-			e.at.set("start", func() { <-release })
-			_, err = e.Svc.Resume(ctx, e.Ana, sb.ID)
-		} else {
-			e.at.set("create", func() { <-release })
-			sb, err = e.starting()
-		}
-		e.must(err)
-		e.query.set("InterruptSandbox", func() {
-			close(release)
-			e.Svc.Wait()
-		})
-		if resumed {
-			_, err = e.Svc.Suspend(ctx, e.Ana, sb.ID)
-			e.must(err)
-			cptest.WaitState(t, e.Env, sb.ID, cp.StateSuspended)
-			if got := e.audited(sb.ID); slices.Contains(got, "sandbox.suspend: enquanto era retomada") {
-				t.Errorf("ela já estava ligada: %v", got)
+	for name, c := range map[string]struct{ resumed, suspend bool }{
+		"apagar a criada":      {},
+		"apagar a retomada":    {resumed: true},
+		"suspender a retomada": {resumed: true, suspend: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := setupCancel(t)
+			release := make(chan struct{})
+			var sb cp.Sandbox
+			var err error
+			if c.resumed {
+				sb = e.suspended()
+				e.at.set("start", func() { <-release })
+				_, err = e.Svc.Resume(ctx, e.Ana, sb.ID)
+			} else {
+				e.at.set("create", func() { <-release })
+				sb, err = e.starting()
 			}
-		} else {
-			e.must(e.Svc.Delete(ctx, e.Ana, sb.ID))
-			e.Svc.Wait()
-			e.gone("ligou antes", sb.ID)
-		}
-		e.quiet("ligou antes")
+			e.must(err)
+			e.query.set("InterruptSandbox", func() {
+				close(release)
+				e.Svc.Wait()
+			})
+			if c.suspend {
+				_, err = e.Svc.Suspend(ctx, e.Ana, sb.ID)
+				e.must(err)
+				cptest.WaitState(t, e.Env, sb.ID, cp.StateSuspended)
+				if got := e.audited(sb.ID); slices.Contains(got, "sandbox.suspend: enquanto era retomada") {
+					t.Errorf("ela já estava ligada: %v", got)
+				}
+			} else {
+				err = e.Svc.Delete(ctx, e.Ana, sb.ID)
+				e.Svc.Wait()
+				if changed, ok := errors.AsType[*cp.StateChangedError](err); !ok || changed.Now != cp.StateRunning || !strings.Contains(err.Error(), "agora está ligada") {
+					t.Errorf("%v", err)
+				}
+				if got := e.audited(sb.ID); e.state(sb.ID) != cp.StateRunning || slices.ContainsFunc(got, func(a string) bool { return strings.HasPrefix(a, "sandbox.delete") }) {
+					t.Errorf("%s %v", e.state(sb.ID), got)
+				}
+				// Quem pede de novo já sabe que ela está ligada.
+				e.must(e.Svc.Delete(ctx, e.Ana, sb.ID))
+				e.Svc.Wait()
+				e.gone("de novo", sb.ID)
+			}
+			e.quiet("ligou antes")
+		})
 	}
+}
+
+// Quem diz em que estado viu a sandbox só age se ela ainda está nele.
+func TestPedidoComOEstadoQueAPessoaViu(t *testing.T) {
+	ctx := context.Background()
+	e := setupCancel(t)
+	sb := cptest.RunningSandbox(t, e.Env)
+	changed := func(what string, err error) {
+		t.Helper()
+		if _, ok := errors.AsType[*cp.StateChangedError](err); !ok || e.state(sb.ID) != cp.StateRunning {
+			t.Errorf("%s: %v, %s", what, err, e.state(sb.ID))
+		}
+	}
+	changed("apagar", e.Svc.DeleteSeen(ctx, e.Ana, sb.ID, cp.StateProvisioning))
+	_, err := e.Svc.SuspendSeen(ctx, e.Ana, sb.ID, cp.StateResuming)
+	changed("suspender", err)
+	if err := e.Svc.DeleteSeen(ctx, e.Person(t, "vera", cp.RoleDev), sb.ID, cp.StateProvisioning); !errors.Is(err, cp.ErrNotFound) {
+		t.Errorf("quem não a vê não descobre o estado dela: %v", err)
+	}
+	_, err = e.Svc.SuspendSeen(ctx, e.Ana, sb.ID, cp.StateRunning)
+	e.must(err)
+	cptest.WaitState(t, e.Env, sb.ID, cp.StateSuspended)
+	e.must(e.Svc.DeleteSeen(ctx, e.Ana, sb.ID, cp.StateSuspended))
+	e.Svc.Wait()
+	e.gone("como foi vista", sb.ID)
 }
 
 func TestCancelarARetomada(t *testing.T) {
@@ -521,6 +563,153 @@ func TestFimDaTrocaNuncaPerdeAsDuas(t *testing.T) {
 	}
 }
 
+// Quem pediu para cancelar viu a nova ligando. Se a troca termina antes de o pedido valer, o trabalho
+// já é só da nova, e ela fica.
+func TestCancelarDepoisDaTrocaNaoApagaANova(t *testing.T) {
+	ctx := context.Background()
+	e := setupCancel(t)
+	old := e.suspended()
+	release := make(chan struct{})
+	e.at.set("create", func() { <-release })
+	var r result
+	moved, err := e.Svc.MoveSandbox(ctx, e.Ana, old.ID, "maior", true, r.done)
+	e.must(err)
+	e.query.set("InterruptSandbox", func() {
+		close(release)
+		e.Svc.Wait()
+	})
+	err = e.Svc.Delete(ctx, e.Ana, moved.ID)
+	e.Svc.Wait()
+	if !errors.Is(err, cp.ErrInvalidTransition) {
+		t.Errorf("%v", err)
+	}
+	if got := e.state(moved.ID); r.err != nil || got != cp.StateRunning || e.state(old.ID) != "" {
+		t.Errorf("a nova %q, a anterior %q, %v", got, e.state(old.ID), r.err)
+	}
+	if slices.Contains(e.Prov.Calls, "delvol "+cp.WorkspaceVolume(moved.ID)) {
+		t.Error("apagou o único workspace que restava")
+	}
+}
+
+// strict é um provider que, como os de verdade, recusa o pedido de uma operação cancelada.
+type strict struct{ *cptest.Provider }
+
+func (p strict) Stop(ctx context.Context, ref string) error {
+	return cmp.Or(ctx.Err(), p.Provider.Stop(ctx, ref))
+}
+
+func (p strict) Delete(ctx context.Context, ref string) error {
+	return cmp.Or(ctx.Err(), p.Provider.Delete(ctx, ref))
+}
+
+func (p strict) DeleteVolume(ctx context.Context, name string) error {
+	return cmp.Or(ctx.Err(), p.Provider.DeleteVolume(ctx, name))
+}
+
+// Suspender a nova no fim da troca, como faz a plataforma se o acesso dela foi cortado, não interrompe
+// a exclusão da anterior.
+func TestSuspenderANovaNoFimDaTroca(t *testing.T) {
+	ctx := context.Background()
+	e := setupCancel(t)
+	e.Build(cptest.Config(), e.db, strict{e.Prov}, nil, nil)
+	old := e.suspended()
+	ready := make(chan struct{})
+	var moved cp.Sandbox
+	e.at.set("create", func() {
+		<-ready
+		e.must(e.Store.UpdateAgentCredential(ctx, moved.ID, func(c cp.AgentCredential) cp.AgentCredential { c.Revoked = true; return c }))
+	})
+	var r result
+	moved, err := e.Svc.MoveSandbox(ctx, e.Ana, old.ID, "maior", true, r.done)
+	e.must(err)
+	close(ready)
+	e.Svc.Wait()
+	before, _ := e.Store.GetSandbox(ctx, old.ID)
+	if r.err != nil || before.State != "" || e.state(moved.ID) != cp.StateSuspended {
+		t.Errorf("a anterior %q %q, a nova %q, %v", before.State, before.LastError, e.state(moved.ID), r.err)
+	}
+}
+
+// Se o banco não grava que a nova ligou, a plataforma insiste. Se ele não volta, a nova para antes de
+// a anterior religar.
+func TestTrocaQueOBancoNaoGrava(t *testing.T) {
+	for name, back := range map[string]bool{"volta logo": true, "não volta": false} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx := context.Background()
+				e := setupCancel(t)
+				old := e.suspended()
+				ready := make(chan struct{})
+				e.at.set("create", func() {
+					<-ready
+					e.query.set("UpdateSandbox", func() {
+						e.db.Fail("UpdateSandbox")
+						if back {
+							time.AfterFunc(2*time.Second, func() { e.db.Fail() })
+						}
+					})
+				})
+				var moved cp.Sandbox
+				var got error
+				up := true
+				moved, err := e.Svc.MoveSandbox(ctx, e.Ana, old.ID, "maior", true, func(ctx context.Context, _ cp.Sandbox, err error) {
+					stopped, stopErr := e.Prov.Stopped(ctx, "ref-"+moved.ID)
+					got, up = err, stopErr == nil && !stopped
+				})
+				e.must(err)
+				close(ready)
+				e.Svc.Wait()
+				if back {
+					if got != nil || !up || e.state(moved.ID) != cp.StateRunning || e.state(old.ID) != "" {
+						t.Errorf("%v %v, a nova %q, a anterior %q", got, up, e.state(moved.ID), e.state(old.ID))
+					}
+					return
+				}
+				if got == nil || up || e.state(old.ID) != cp.StateSuspended {
+					t.Errorf("%v, a nova de pé: %v, a anterior %q", got, up, e.state(old.ID))
+				}
+				e.db.Fail()
+				e.restart()
+				e.must(e.Svc.Reconcile(ctx))
+				if state := e.state(moved.ID); state != cp.StateFailed {
+					t.Errorf("depois de reiniciar: %s", state)
+				}
+			})
+		})
+	}
+}
+
+// lostReply grava que a sandbox ligou, mas a resposta não chega na primeira vez.
+type lostReply struct {
+	cp.Store
+	once sync.Once
+}
+
+func (l *lostReply) UpdateSandbox(ctx context.Context, id string, from, to cp.SandboxState, ref, msg string) error {
+	err := l.Store.UpdateSandbox(ctx, id, from, to, ref, msg)
+	if to == cp.StateRunning {
+		l.once.Do(func() { err = errors.New("a conexão caiu") })
+	}
+	return err
+}
+
+// A gravação que valeu sem que a resposta chegasse não é um cancelamento.
+func TestRespostaPerdidaAoGravarQueLigou(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.Background()
+		e := setupCancel(t)
+		old := e.suspended()
+		e.db.Store = &lostReply{Store: e.Store}
+		var r result
+		moved, err := e.Svc.MoveSandbox(ctx, e.Ana, old.ID, "maior", true, r.done)
+		e.must(err)
+		e.Svc.Wait()
+		if r.err != nil || e.state(moved.ID) != cp.StateRunning || e.state(old.ID) != "" {
+			t.Errorf("%v, a nova %q, a anterior %q", r.err, e.state(moved.ID), e.state(old.ID))
+		}
+	})
+}
+
 // Cancelar não prova que a base do repositório é ruim.
 func TestCancelarNaoApagaABase(t *testing.T) {
 	ctx := context.Background()
@@ -632,7 +821,6 @@ func TestReinicioTerminaOCancelamento(t *testing.T) {
 	}
 }
 
-// Quem não pode apagar nem suspender uma ligada também não a cancela.
 // Os volumes só saem depois do que os prende: se a limpeza falha, apagar de novo a termina.
 func TestLimpezaQueFalhaNaoApagaOsVolumes(t *testing.T) {
 	ctx := context.Background()
@@ -695,6 +883,7 @@ func TestCancelarAParteQueAcabouDeLigar(t *testing.T) {
 	}
 }
 
+// Quem não pode apagar nem suspender uma ligada também não a cancela.
 func TestQuemNaoPodeNaoCancela(t *testing.T) {
 	ctx := context.Background()
 	e := setupCancel(t)

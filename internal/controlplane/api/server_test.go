@@ -389,7 +389,22 @@ func TestCicloDeVidaPelaAPI(t *testing.T) {
 	if status != http.StatusConflict || !strings.Contains(body, "invalid_state") {
 		t.Fatalf("retomar rodando: %d %s", status, body)
 	}
-	status, _ = do(t, c, http.MethodDelete, h.ts.URL+"/api/v1/sandboxes/"+sb.ID, "", csrf)
+	// Quem viu a sandbox noutro estado não age sobre o de agora.
+	for _, r := range []struct {
+		method, path, code string
+		status             int
+	}{
+		{http.MethodDelete, "?state=provisioning", "state_changed", http.StatusConflict},
+		{http.MethodPost, "/suspend?state=resuming", "state_changed", http.StatusConflict},
+		{http.MethodDelete, "?state=dormindo", "invalid_parameter", http.StatusBadRequest},
+		{http.MethodPost, "/suspend?state=dormindo", "invalid_parameter", http.StatusBadRequest},
+	} {
+		status, body := do(t, c, r.method, h.ts.URL+"/api/v1/sandboxes/"+sb.ID+r.path, "", csrf)
+		if status != r.status || !strings.Contains(body, r.code) {
+			t.Errorf("%s %s: %d %s", r.method, r.path, status, body)
+		}
+	}
+	status, _ = do(t, c, http.MethodDelete, h.ts.URL+"/api/v1/sandboxes/"+sb.ID+"?state=running", "", csrf)
 	if status != http.StatusAccepted {
 		t.Fatalf("apagar: %d", status)
 	}

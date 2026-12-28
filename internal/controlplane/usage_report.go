@@ -111,7 +111,7 @@ type UsageTasks struct {
 	Done    int `json:"done"`
 	Failed  int `json:"failed"`
 	Stopped int `json:"stopped"`
-	// Canceled são as que saíram da fila sem começar.
+	// Canceled são as que alguém cancelou, ou que saíram da fila, antes de o agente começar.
 	Canceled int `json:"canceled"`
 	Active   int `json:"active"`
 }

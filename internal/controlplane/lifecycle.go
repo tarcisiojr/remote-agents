@@ -88,6 +88,31 @@ func StaleStateError(from SandboxState) error {
 	return fmt.Errorf("%w: a sandbox não está mais em %s; outra operação chegou antes", ErrConflict, from)
 }
 
+// StateChangedError é a recusa de um pedido feito para uma sandbox noutro estado: quem o fez decide de
+// novo, com o que ela é agora. É um ErrInvalidTransition.
+type StateChangedError struct{ Seen, Now SandboxState }
+
+func (e *StateChangedError) Error() string {
+	return fmt.Sprintf("a sandbox %s, e agora %s. Nada foi feito: confira e peça de novo", stateWas[e.Seen], stateIs[e.Now])
+}
+
+func (e *StateChangedError) Unwrap() error { return ErrInvalidTransition }
+
+// Como se conta a uma pessoa o estado que ela viu e o de agora.
+var (
+	stateWas = map[SandboxState]string{
+		StateProvisioning: "estava sendo criada", StateRunning: "estava ligada", StateSuspending: "estava sendo suspensa", StateSuspended: "estava suspensa",
+		StateResuming: "estava sendo retomada", StateDeleting: "estava sendo apagada", StateFailed: "estava com falha",
+	}
+	stateIs = map[SandboxState]string{
+		StateProvisioning: "está sendo criada", StateRunning: "está ligada", StateSuspending: "está sendo suspensa", StateSuspended: "está suspensa",
+		StateResuming: "está sendo retomada", StateDeleting: "está sendo apagada", StateFailed: "está com falha",
+	}
+)
+
+// Known informa se o estado existe.
+func (s SandboxState) Known() bool { return stateIs[s] != "" }
+
 // SandboxLimitError é a recusa de criar além do limite da pessoa. É um
 // ErrConflict.
 type SandboxLimitError struct{ Limit int }

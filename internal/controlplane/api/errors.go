@@ -180,6 +180,8 @@ func writeDomainError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusForbidden, "forbidden", "sem permissão")
 	case errors.Is(err, cp.ErrInvalidInput):
 		writeError(w, http.StatusUnprocessableEntity, "validation_failed", err.Error())
+	case errors.As(err, new(*cp.StateChangedError)):
+		writeError(w, http.StatusConflict, "state_changed", err.Error())
 	case errors.Is(err, cp.ErrInvalidTransition):
 		writeError(w, http.StatusConflict, "invalid_state", err.Error())
 	case errors.As(err, new(cp.OwnFactorNeededError)):

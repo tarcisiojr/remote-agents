@@ -649,7 +649,9 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSuspend(w http.ResponseWriter, r *http.Request) {
-	s.respondState(w)(s.svc.Suspend(r.Context(), UserFrom(r), r.PathValue("id")))
+	if seen, ok := seenState(w, r); ok {
+		s.respondState(w)(s.svc.SuspendSeen(r.Context(), UserFrom(r), r.PathValue("id"), seen))
+	}
 }
 
 func (s *Server) handleResume(w http.ResponseWriter, r *http.Request) {
@@ -667,11 +669,25 @@ func (s *Server) respondState(w http.ResponseWriter) func(cp.Sandbox, error) {
 }
 
 func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
-	if err := s.svc.Delete(r.Context(), UserFrom(r), r.PathValue("id")); err != nil {
+	seen, ok := seenState(w, r)
+	if !ok {
+		return
+	}
+	if err := s.svc.DeleteSeen(r.Context(), UserFrom(r), r.PathValue("id"), seen); err != nil {
 		writeDomainError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
+}
+
+// seenState é o estado em que quem pediu viu a sandbox; vazio, quem pediu não o disse.
+func seenState(w http.ResponseWriter, r *http.Request) (cp.SandboxState, bool) {
+	seen := cp.SandboxState(r.URL.Query().Get(paramState))
+	if seen != "" && !seen.Known() {
+		writeDomainError(w, queryError(paramState, "não é um estado de sandbox"))
+		return "", false
+	}
+	return seen, true
 }
 
 // handleOpenMergeRequest abre um MR ou PR com a conta de quem pediu.

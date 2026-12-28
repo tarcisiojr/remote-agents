@@ -34,6 +34,18 @@ const OperationTimeout = 11 * time.Minute
 // endingTimeout é o prazo para gravar como uma operação terminou.
 const endingTimeout = 30 * time.Second
 
+// Quanto se insiste em gravar como uma operação terminou, dentro de endingTimeout.
+const (
+	recordTimeout  = 5 * time.Second
+	recordInterval = 500 * time.Millisecond
+)
+
+// finishing é o contexto do que não pode parar no meio, mesmo que a operação que o pediu seja
+// cancelada ou vença. Tem o próprio prazo.
+func finishing(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), OperationTimeout)
+}
+
 // ending é o contexto do fim de uma operação. O dela pode ter vencido, e é justamente aí que
 // o desfecho precisa ser gravado: sem ele, a sandbox ficaria no meio do caminho, sem erro e
 // sem poder ser apagada, até a plataforma reiniciar.

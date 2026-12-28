@@ -73,10 +73,15 @@ func TestFatosDasSandboxes(t *testing.T) {
 	at := func(state cp.SandboxState, pool string) *cp.Sandbox {
 		return &cp.Sandbox{ID: "sbx-1", State: state, Pool: pool}
 	}
+	failed := func(why string) *cp.Sandbox {
+		return &cp.Sandbox{ID: "sbx-1", State: cp.StateFailed, LastError: why}
+	}
 	for name, c := range map[string]struct {
 		before, after *cp.Sandbox
 		want          string
 	}{
+		"retomada cancelada":         {at(cp.StateSuspending, ""), failed("Retomada cancelada. O ambiente desta sandbox ainda não foi criado: retome-a para tentar de novo."), "[]"},
+		"cancelar que falha":         {at(cp.StateSuspending, ""), failed("procurando o ambiente da sandbox: fora do ar"), "[sandbox.failed]"},
 		"nasce provisionando":        {nil, at(cp.StateProvisioning, ""), "[sandbox.created]"},
 		"nasce pronta":               {nil, at(cp.StateRunning, ""), "[sandbox.created sandbox.ready]"},
 		"reserva nasce":              {nil, at(cp.StateProvisioning, "p"), "[]"},

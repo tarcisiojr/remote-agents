@@ -475,8 +475,8 @@ const (
 	TaskRunning  = "running"  // o agente está trabalhando
 	TaskFailed   = "failed"
 	TaskDone     = "done" // o MR foi aceito
-	// TaskCanceled saiu da fila sem começar: alguém a cancelou, o prazo venceu ou o pedido
-	// deixou de valer.
+	// TaskCanceled saiu da fila sem começar, porque alguém a cancelou, o prazo venceu ou o pedido
+	// deixou de valer, ou teve a sandbox cancelada antes de o agente começar.
 	TaskCanceled = "canceled"
 	// TaskStopped não é gravado: a sandbox da tarefa foi apagada.
 	TaskStopped = "stopped"

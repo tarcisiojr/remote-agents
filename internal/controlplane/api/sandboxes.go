@@ -9,6 +9,11 @@ import (
 	"remote-agents/internal/protocol"
 )
 
+// paramState é o estado em que quem pede viu a sandbox.
+const paramState = "state"
+
+var seenParam = []param{{name: paramState, about: "O estado em que você viu a sandbox. Se ela já não está nele, nada é feito, e a resposta é `409`, com o código `state_changed`"}}
+
 // sandboxRoutes expõe as sandboxes, as sessões delas e o que passa pelo Relay.
 func (s *Server) sandboxRoutes(mux *http.ServeMux) {
 	read, write := []cp.Scope{cp.SandboxesRead}, []cp.Scope{cp.SandboxesWrite}
@@ -31,10 +36,12 @@ func (s *Server) sandboxRoutes(mux *http.ServeMux) {
 		route{pattern: "PATCH /api/v1/sandboxes/{id}", summary: "Muda o título, a conta de código, o tamanho ou o ciclo de vida",
 			note: "Trocar a conta (`connectionId`) é só pelo navegador. `size` vale quando a sandbox for retomada; `pinned` impede a exclusão automática, e `keepOnSeconds`, a suspensão por falta de uso.", handler: s.handlePatchSandbox, scopes: write, body: sandboxPatch{}, out: cp.SandboxView{}},
 		route{pattern: "POST /api/v1/sandboxes/{id}/suspend", summary: "Suspende",
-			note: "Também cancela uma retomada (`resuming`): a sandbox volta a `suspended`, com o workspace e a conversa como estavam. A que ainda é criada (`provisioning`) não suspende: apague-a.", handler: s.handleSuspend, scopes: write, status: http.StatusAccepted, out: cp.Sandbox{}},
+			note:  "Também cancela uma retomada (`resuming`): a sandbox volta a `suspended`, com o workspace e a conversa como estavam. A que ainda é criada (`provisioning`) não suspende: apague-a.",
+			query: seenParam, handler: s.handleSuspend, scopes: write, status: http.StatusAccepted, out: cp.Sandbox{}},
 		route{pattern: "POST /api/v1/sandboxes/{id}/resume", summary: "Retoma", handler: s.handleResume, scopes: write, status: http.StatusAccepted, out: cp.Sandbox{}},
 		route{pattern: "DELETE /api/v1/sandboxes/{id}", summary: "Apaga a sandbox e o workspace dela",
-			note: "Vale também enquanto ela é criada (`provisioning`) ou retomada (`resuming`): a operação é cancelada, e o que já existia é apagado. Se ela substituía outra (`movedFrom`), a outra continua.", handler: s.handleDelete, scopes: write, status: http.StatusAccepted},
+			note:  "Vale também enquanto ela é criada (`provisioning`) ou retomada (`resuming`): a operação é cancelada, e o que já existia é apagado. Se ela substituía outra (`movedFrom`), a outra continua. A que termina de ligar enquanto se pede o cancelamento não é apagada: a resposta é `409`, com o código `state_changed`.",
+			query: seenParam, handler: s.handleDelete, scopes: write, status: http.StatusAccepted},
 		route{
 			pattern: "POST /api/v1/sandboxes/{id}/blueprints", summary: "Salva a sandbox como blueprint", handler: s.handleSaveBlueprint,
 			scopes: []cp.Scope{cp.SandboxesWrite, cp.BlueprintsWrite},

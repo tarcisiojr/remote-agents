@@ -27550,13 +27550,22 @@
     },
     "/api/v1/sandboxes/{id}": {
       "delete": {
-        "description": "Vale também enquanto ela é criada (`provisioning`) ou retomada (`resuming`): a operação é cancelada, e o que já existia é apagado. Se ela substituía outra (`movedFrom`), a outra continua.\n\nToken de API com `sandboxes:write`.",
+        "description": "Vale também enquanto ela é criada (`provisioning`) ou retomada (`resuming`): a operação é cancelada, e o que já existia é apagado. Se ela substituía outra (`movedFrom`), a outra continua. A que termina de ligar enquanto se pede o cancelamento não é apagada: a resposta é `409`, com o código `state_changed`.\n\nToken de API com `sandboxes:write`.",
         "operationId": "deleteSandboxesById",
         "parameters": [
           {
             "in": "path",
             "name": "id",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "O estado em que você viu a sandbox. Se ela já não está nele, nada é feito, e a resposta é `409`, com o código `state_changed`",
+            "in": "query",
+            "name": "state",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -29852,6 +29861,15 @@
             "in": "path",
             "name": "id",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "O estado em que você viu a sandbox. Se ela já não está nele, nada é feito, e a resposta é `409`, com o código `state_changed`",
+            "in": "query",
+            "name": "state",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -38917,7 +38935,7 @@
             "description": "Recebido"
           }
         },
-        "summary": "Uma tarefa autônoma saiu da fila sem começar",
+        "summary": "Uma tarefa autônoma foi cancelada ou saiu da fila sem começar",
         "tags": [
           "events"
         ]

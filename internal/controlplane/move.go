@@ -173,6 +173,9 @@ func (s *Service) move(ctx context.Context, op *startOp, user User, old, moved S
 		ref, err = s.create(watched, spec)
 	}
 	recorded := s.finish(ctx, moved.ID, StateProvisioning, start, ref, err)
+	if err == nil && !recorded && canceled(ctx) == nil {
+		s.stopUnrecorded(ctx, moved, ref)
+	}
 	op.end()
 	if refused != nil {
 		return &MoveRefusedError{Err: refused}
@@ -183,6 +186,10 @@ func (s *Service) move(ctx context.Context, op *startOp, user User, old, moved S
 	if !recorded { // a nova não vale como ligada: o trabalho continua só na anterior
 		return cmp.Or(canceled(ctx), errMoveUnrecorded)
 	}
+	// Daqui em diante, cancelar a nova não para mais nada: a anterior, apagada pela metade, ficaria
+	// como falha.
+	ctx, cancel := finishing(ctx)
+	defer cancel()
 	if err := s.dropMoved(ctx, user, old, moved); err != nil {
 		return err
 	}
@@ -195,6 +202,17 @@ func (s *Service) move(ctx context.Context, op *startOp, user User, old, moved S
 
 // errMoveUnrecorded é a sandbox nova que subiu sem que a plataforma conseguisse gravá-lo.
 var errMoveUnrecorded = errors.New("a sandbox nova não foi registrada como ligada; a anterior continua guardada")
+
+// stopUnrecorded para a sandbox nova que subiu sem ficar registrada: a anterior volta a ligar, e as
+// duas não podem fazer o mesmo trabalho.
+func (s *Service) stopUnrecorded(ctx context.Context, moved Sandbox, ref string) {
+	ctx, cancel := finishing(ctx)
+	defer cancel()
+	moved.ProviderRef = ref
+	if err := s.stop(ctx, moved); err != nil && !errors.Is(err, provider.ErrNotFound) {
+		s.log.ErrorContext(ctx, "a sandbox nova não foi registrada, e também não parou", "sandbox", moved.ID, "erro", err)
+	}
+}
 
 // rememberBigger faz o modo automático do repositório começar no blueprint da
 // troca, para a próxima tarefa não esbarrar no mesmo limite. Uma escolha que

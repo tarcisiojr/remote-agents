@@ -179,6 +179,7 @@ pode mudar. `details` aparece quando se sabe qual campo foi recusado.
 | 404 | `not_found` | Não existe, ou é de outra pessoa |
 | 409 | `agent_missing`, `session_exists` | A sandbox não tem o agente da sessão, com o que fazer na mensagem; ou já existe uma sessão com esse nome |
 | 409 | `conflict`, `invalid_state`, `not_running` | O estado atual não permite, ou mudou desde que se leu |
+| 409 | `state_changed` | A sandbox não está mais no estado em que você a viu, informado em `state`, ou terminou de ligar enquanto você a cancelava. Nada foi feito: leia-a de novo antes de repetir |
 | 409 | `second_factor_needed` | A regra nova exigiria de você um segundo fator que você ainda não tem: ligue o seu antes |
 | 403, 429 | `suggest_not_allowed`, `too_many_suggestions` | O convite é só para ver; ou há 3 sugestões suas esperando, 10 na sessão ou 20 na última hora |
 | 409 | `agent_busy`, `agent_waiting`, `agent_unknown`, `draft` | A sugestão não foi digitada e continua esperando: o agente trabalha, pede uma resposta, não se sabe o que ele faz, ou o dono digitou algo na linha |
