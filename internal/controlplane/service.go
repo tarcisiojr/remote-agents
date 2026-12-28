@@ -146,6 +146,8 @@ type SandboxView struct {
 	Split string `json:"split,omitempty"`
 	// Stage é o que falta para ela ligar, enquanto é criada ou retomada; ausente, não se sabe.
 	Stage provider.Stage `json:"stage,omitempty"`
+	// MovedFrom é a sandbox que ela substitui, enquanto a troca não termina.
+	MovedFrom string `json:"movedFrom,omitempty"`
 }
 
 // CreateSandboxRequest é o pedido de uma nova sandbox.
@@ -264,7 +266,7 @@ type Service struct {
 	lastBeat time.Time
 	sumMu    sync.Mutex
 	slots    readySlots
-	stages   startStages
+	starts   starts
 	sum      *teamSum // a soma do gasto em andamento; nil, nenhuma
 }
 
@@ -418,9 +420,15 @@ func (s *Service) CreateSandbox(ctx context.Context, user User, req CreateSandbo
 		p.inherit(&sb)
 		save = func(ctx context.Context) error { return s.store.StartPart(ctx, p.Place(id), sb, quota) }
 	}
+	// Antes de gravar: quem a vir no banco já pode cancelá-la.
+	op, err := s.starts.begin(ctx, id, "")
+	if err != nil {
+		return Sandbox{}, err
+	}
 	saving, cancel := context.WithTimeout(ctx, slotClaim)
 	defer cancel()
 	if err := save(saving); err != nil {
+		op.end()
 		if slotted {
 			s.returnSlot(ctx, id, err)
 		}
@@ -445,16 +453,20 @@ func (s *Service) CreateSandbox(ctx context.Context, user User, req CreateSandbo
 		created.CreatedAt = s.now().UTC()
 		created.UpdatedAt = created.CreatedAt
 	}
-	s.asyncStart(ctx, func(ctx context.Context) { s.provision(ctx, user, sb, bp, slotted) })
+	s.asyncStart(ctx, op, func(ctx context.Context) { s.provision(ctx, op, user, sb, bp, slotted) })
 	return created, nil
 }
 
 // provision cria a sandbox no provider. slotted diz que ela tomou uma vaga pronta: clonar de novo
 // num disco já conectado leva menos que conectar o da cópia, que fica para quando não há vaga.
-func (s *Service) provision(ctx context.Context, user User, sb Sandbox, bp Blueprint, slotted bool) {
+func (s *Service) provision(ctx context.Context, op *startOp, user User, sb Sandbox, bp Blueprint, slotted bool) {
 	start := time.Now()
-	watched, unwatch := s.stages.watch(ctx, sb.ID)
-	spec, err := s.newSpec(ctx, user, sb, bp)
+	watched := op.watch(ctx)
+	var spec provider.Spec
+	err := canceled(ctx)
+	if err == nil {
+		spec, err = s.newSpec(ctx, user, sb, bp)
+	}
 	if err == nil && spec.LoginVolume != "" {
 		spec.LoginCheck, err = s.guardLogins(watched, sb)
 	}
@@ -474,10 +486,10 @@ func (s *Service) provision(ctx context.Context, user User, sb Sandbox, bp Bluep
 		s.reserveResources(ctx, sb.ID, spec.CPUs, spec.MemoryMB)
 		ref, err = s.createChecked(watched, sb, spec)
 	}
-	unwatch()
-	s.measure(StateProvisioning, start, err)
-	s.finish(ctx, sb.ID, StateProvisioning, ref, err)
+	recorded := s.finish(ctx, sb.ID, StateProvisioning, start, ref, err)
+	op.end()
 	switch {
+	case !recorded: // cancelada: a cópia não é ruim por isso, nem há o que guardar
 	case err != nil && known && !refusedByLogin(err):
 		// Na dúvida, a próxima tentativa clona de novo.
 		ctx, cancel := ending(ctx)
@@ -490,34 +502,50 @@ func (s *Service) provision(ctx context.Context, user User, sb Sandbox, bp Bluep
 	}
 }
 
-// finish aplica o resultado de uma operação assíncrona na máquina de estados.
-func (s *Service) finish(ctx context.Context, id string, from SandboxState, ref string, opErr error) {
-	s.settle(ctx, id, from, outcome{ref: ref}, opErr)
+// finish aplica o resultado de uma operação assíncrona, começada em start, na máquina de estados.
+func (s *Service) finish(ctx context.Context, id string, from SandboxState, start time.Time, ref string, opErr error) (recorded bool) {
+	return s.settle(ctx, id, from, start, outcome{ref: ref}, opErr)
 }
 
-func (s *Service) settle(ctx context.Context, id string, from SandboxState, done outcome, opErr error) {
+// settle é finish com o desfecho inteiro. recorded é falso se ele não foi gravado, e então nada do
+// que viria depois pode acontecer: a sandbox não está como a operação a deixaria. A que ligava uma e
+// perdeu a vez foi cancelada, e isso não é falha nem conta nas medidas.
+func (s *Service) settle(ctx context.Context, id string, from SandboxState, start time.Time, done outcome, opErr error) (recorded bool) {
 	ctx, cancel := ending(ctx)
 	defer cancel()
+	took := time.Since(start)
 	ev, msg := EventSucceeded, done.note
-	if opErr != nil {
+	switch {
+	case opErr != nil && done.refused:
+		ev, msg = EventRefused, opErr.Error()
+	case opErr != nil:
 		ev, msg = EventFailed, opErr.Error()
-		if done.refused {
-			ev = EventRefused
-		}
-		s.log.ErrorContext(ctx, "operação de sandbox falhou", "sandbox", id, "estado", from, "erro", opErr)
+	case done.neverBorn:
+		ev = EventFailed
 	}
 	next, err := Transition(from, ev)
 	if err != nil {
 		s.log.ErrorContext(ctx, "transição inesperada", "sandbox", id, "erro", err)
-		return
+		return false
 	}
-	if err := s.store.UpdateSandbox(ctx, id, from, next, done.ref, msg); err != nil {
+	err = s.store.UpdateSandbox(ctx, id, from, next, done.ref, msg)
+	if from.Starting() && (errors.Is(err, ErrConflict) || errors.Is(err, ErrNotFound)) {
+		s.log.InfoContext(ctx, "a sandbox foi cancelada enquanto ligava", "sandbox", id, "estado", from)
+		return false
+	}
+	s.meter.SandboxOperation(operationOf[from], took, opErr)
+	if opErr != nil {
+		s.log.ErrorContext(ctx, "operação de sandbox falhou", "sandbox", id, "estado", from, "erro", opErr)
+	}
+	if err != nil {
 		s.log.ErrorContext(ctx, "falha ao atualizar sandbox", "sandbox", id, "erro", err)
+		return false
 	}
 	// O acesso pode ter sido cortado enquanto ela ligava.
 	if next == StateRunning && s.revoked(ctx, id) {
 		s.suspendRevoked(ctx, id)
 	}
+	return true
 }
 
 // Get devolve a sandbox se a pessoa puder fazer a ação nela.
@@ -573,7 +601,8 @@ func (s *Service) views(ctx context.Context, user User, sbs []Sandbox) []Sandbox
 	names := s.OwnerNames(ctx)
 	out := make([]SandboxView, 0, len(sbs))
 	for _, sb := range sbs {
-		v := SandboxView{Sandbox: sb, OwnerName: names(sb.OwnerID), Loss: LossOf(sb), Stage: s.stages.of(sb), Can: Allowed(user, "sandbox:", sb.Resource()), Sessions: []protocol.SessionInfo{}, Ports: []int{}}
+		v := SandboxView{Sandbox: sb, OwnerName: names(sb.OwnerID), Loss: LossOf(sb), Can: Allowed(user, "sandbox:", sb.Resource()), Sessions: []protocol.SessionInfo{}, Ports: []int{}}
+		v.Stage, v.MovedFrom = s.starts.of(sb)
 		if part, ok := sb.Part(); ok {
 			v.Split = part.Split
 		}
@@ -785,52 +814,103 @@ func (s *Service) StartingSandbox(ctx context.Context, sandboxID string) (Sandbo
 	return sb, owner, err
 }
 
-// changeState aplica o evento e roda a operação do provider em segundo plano.
-// enter grava o estado novo; nil é UpdateSandbox.
-func (s *Service) changeState(ctx context.Context, user User, id string, ev Event, can Action, action string, enter func(sb Sandbox) error, op func(ctx context.Context, sb Sandbox) (outcome, error)) (Sandbox, error) {
-	sb, err := s.Get(ctx, user, can, id)
-	if err != nil {
-		return Sandbox{}, err
+// stateChange é uma operação pedida sobre uma sandbox.
+type stateChange struct {
+	event   Event
+	can     Action
+	auditAs string // a ação, na auditoria
+	// cancels deixa interromper a sandbox que ainda está ligando. Só com uma decisão de alguém: as
+	// rotinas da plataforma esperam ela ligar.
+	cancels bool
+	// only recusa a sandbox que não está neste estado; vazio, vale o que a máquina de estados deixa.
+	only SandboxState
+	// enter grava o estado novo; nil é UpdateSandbox. A que ainda está ligando não passa por ele.
+	enter func(sb Sandbox, next SandboxState) error
+	// keepError mantém LastError: se a operação não terminar, o que se sabe dela ainda vale.
+	keepError bool
+}
+
+// enterState confere a pessoa e grava o estado novo. sb é a sandbox como estava.
+//
+// Se ela ligava, a operação que a ligava ainda está viva: quem chama a interrompe e espera antes de
+// mexer no provider. Se ela terminou de ligar entre ler e gravar, vale o caminho comum, uma vez.
+func (s *Service) enterState(ctx context.Context, user User, id string, c stateChange) (sb Sandbox, next SandboxState, err error) {
+	for try := 1; ; try++ {
+		if sb, err = s.Get(ctx, user, c.can, id); err != nil {
+			return Sandbox{}, "", err
+		}
+		next, err = Transition(sb.State, c.event)
+		starting := sb.State.Starting()
+		if err == nil && c.only != "" && sb.State != c.only {
+			err = fmt.Errorf("%w: a sandbox não está mais em %s", ErrInvalidTransition, c.only)
+		}
+		if err == nil && starting && !c.cancels {
+			err = fmt.Errorf("%w: a sandbox ainda está ligando", ErrInvalidTransition)
+		}
+		if err != nil {
+			return Sandbox{}, "", err
+		}
+		switch {
+		case starting:
+			// A que se refaz escreve em LastError enquanto liga: só o banco sabe o de agora.
+			var was Sandbox
+			mark := ""
+			if next == StateSuspending {
+				mark = resumeCanceledMark
+			}
+			if was, err = s.store.InterruptSandbox(ctx, id, sb.State, next, mark); err == nil {
+				sb = was
+			}
+		case c.enter != nil:
+			err = c.enter(sb, next)
+		case c.keepError:
+			err = s.store.UpdateSandbox(ctx, id, sb.State, next, "", sb.LastError)
+		default:
+			err = s.store.UpdateSandbox(ctx, id, sb.State, next, "", "")
+		}
+		if starting && try == 1 && errors.Is(err, ErrConflict) {
+			continue
+		}
+		if err != nil {
+			return Sandbox{}, "", err
+		}
+		s.Audit(ctx, user, c.auditAs, id, canceledWhile[sb.State])
+		return sb, next, nil
 	}
-	next, err := Transition(sb.State, ev)
-	if err != nil {
-		return Sandbox{}, err
-	}
-	if enter == nil {
-		enter = func(sb Sandbox) error { return s.store.UpdateSandbox(ctx, id, sb.State, next, "", "") }
-	}
-	if err := enter(sb); err != nil {
-		return Sandbox{}, err
-	}
-	s.Audit(ctx, user, action, id, "")
-	current := sb // cópia: a goroutine não compartilha a variável devolvida
-	run := s.async
-	if next == StateResuming {
-		run = s.asyncStart
-	}
-	run(ctx, func(ctx context.Context) {
-		start := time.Now()
-		done, err := op(ctx, current)
-		s.measure(next, start, err)
-		s.settle(ctx, id, next, done, err)
-	})
-	sb.State = next
-	return sb, nil
 }
 
 // Suspend para a sandbox, mantendo os volumes. O agentd salva o WIP ao receber o sinal, se a
-// sandbox foi criada com SaveWIP.
+// sandbox foi criada com SaveWIP. A que está sendo retomada tem a retomada cancelada.
 func (s *Service) Suspend(ctx context.Context, user User, id string) (Sandbox, error) {
-	return s.suspend(ctx, user, id, "sandbox.suspend", "", nil)
+	return s.suspend(ctx, user, id, "", stateChange{auditAs: "sandbox.suspend", cancels: true})
 }
 
 // suspend para a sandbox; note é o que a pessoa precisa saber dela.
-func (s *Service) suspend(ctx context.Context, user User, id, action, note string, enter func(sb Sandbox) error) (Sandbox, error) {
-	return s.changeState(ctx, user, id, EventSuspend, SuspendSandbox, action, enter, func(ctx context.Context, sb Sandbox) (outcome, error) {
-		s.endSessions(ctx, sb.ID, "") // antes de parar, que demora
-		s.saveWork(ctx, sb)
-		return outcome{note: note}, s.stop(ctx, sb)
+func (s *Service) suspend(ctx context.Context, user User, id, note string, c stateChange) (Sandbox, error) {
+	c.event, c.can = EventSuspend, SuspendSandbox
+	sb, next, err := s.enterState(ctx, user, id, c)
+	if err != nil {
+		return Sandbox{}, err
+	}
+	stopped := s.starts.interrupt(id)
+	s.async(ctx, func(ctx context.Context) {
+		start := time.Now()
+		done, err := outcome{note: note}, error(nil)
+		if sb.State.Starting() {
+			if err = stopped(ctx); err == nil {
+				done, err = s.settleCanceled(ctx, sb)
+			}
+			err = keepLoss(sb, err)
+		} else {
+			s.endSessions(ctx, sb.ID, "") // antes de parar, que demora
+			s.saveWork(ctx, sb)
+			err = s.stop(ctx, sb)
+		}
+		s.settle(ctx, id, next, start, done, err)
 	})
+	now := sb
+	now.State = next
+	return now, nil
 }
 
 // Resume religa a sandbox suspensa (ou tenta de novo uma que falhou).
@@ -853,16 +933,25 @@ func (s *Service) Resume(ctx context.Context, user User, id string) (Sandbox, er
 	if err != nil {
 		return Sandbox{}, err
 	}
-	enter := func(sb Sandbox) error {
+	if _, err := Transition(sb.State, EventResume); err != nil {
+		return Sandbox{}, err
+	}
+	op, err := s.starts.begin(ctx, id, "") // antes de gravar, como ao criar
+	if err != nil {
+		return Sandbox{}, err
+	}
+	sb, next, err := s.enterState(ctx, user, id, stateChange{event: EventResume, can: ResumeSandbox, auditAs: "sandbox.resume", enter: func(sb Sandbox, _ SandboxState) error {
 		if err := s.store.ResumeSandbox(ctx, id, sb.State, limits.RunningPerUser); err != nil {
 			return s.nameRunning(ctx, user, sb.OwnerID, sb.TeamID, err)
 		}
 		s.yieldReserves(ctx, sb)
 		return nil
+	}})
+	if err != nil {
+		op.end()
+		return Sandbox{}, err
 	}
-	return s.changeState(ctx, user, id, EventResume, ResumeSandbox, "sandbox.resume", enter, func(ctx context.Context, sb Sandbox) (done outcome, err error) {
-		ctx, unwatch := s.stages.watch(ctx, sb.ID)
-		defer unwatch()
+	turnOn := func(ctx context.Context) (done outcome, err error) {
 		defer func() {
 			// Recusada depois de o ambiente sair, ela não volta a ser só uma suspensa.
 			_, lost := errors.AsType[*LossError](err)
@@ -871,6 +960,9 @@ func (s *Service) Resume(ctx context.Context, user User, id string) (Sandbox, er
 			_, image := errors.AsType[*ImageError](err)
 			done.refused = sb.State == StateSuspended && (image || login)
 		}()
+		if err := canceled(ctx); err != nil {
+			return outcome{}, err
+		}
 		check, err := s.guardLogins(ctx, sb)
 		if err != nil {
 			return outcome{}, err
@@ -913,45 +1005,54 @@ func (s *Service) Resume(ctx context.Context, user User, id string) (Sandbox, er
 			return s.replace(ctx, user, owner, sb, check)
 		}
 		return s.turnOn(ctx, user, owner, sb, size, check)
+	}
+	s.asyncStart(ctx, op, func(ctx context.Context) {
+		start := time.Now()
+		done, err := turnOn(op.watch(ctx))
+		s.settle(ctx, id, next, start, done, err)
 	})
+	now := sb
+	now.State = next
+	return now, nil
 }
 
-// Delete remove container e workspace da sandbox. A home do usuário fica.
+// Delete remove container e workspace da sandbox. A home do usuário fica. A que ainda está sendo
+// criada ou retomada é cancelada.
 func (s *Service) Delete(ctx context.Context, user User, id string) error {
-	return s.remove(ctx, user, id, func(sb Sandbox) error {
-		// LastError fica: se a exclusão não terminar, o que se sabe dela ainda vale.
-		return s.store.UpdateSandbox(ctx, id, sb.State, StateDeleting, "", sb.LastError)
-	})
+	return s.remove(ctx, user, id, stateChange{cancels: true, keepError: true})
 }
 
-// remove apaga a sandbox depois que enter a passa a StateDeleting.
-func (s *Service) remove(ctx context.Context, user User, id string, enter func(sb Sandbox) error) error {
-	sb, err := s.Get(ctx, user, DeleteSandbox, id)
-	if err != nil {
-		return err
-	}
-	if _, err := Transition(sb.State, EventDelete); err != nil {
-		return err
-	}
-	if err := enter(sb); err != nil {
-		return err
-	}
-	s.Audit(ctx, user, "sandbox.delete", id, "")
-	s.erase(ctx, sb)
-	return nil
+// Discard é Delete para a plataforma: a que ainda está ligando devolve ErrInvalidTransition.
+func (s *Service) Discard(ctx context.Context, user User, id string) error {
+	return s.remove(ctx, user, id, stateChange{keepError: true})
 }
 
-// erase apaga em segundo plano a sandbox que já está em StateDeleting.
+func (s *Service) remove(ctx context.Context, user User, id string, c stateChange) error {
+	c.event, c.can, c.auditAs = EventDelete, DeleteSandbox, "sandbox.delete"
+	sb, _, err := s.enterState(ctx, user, id, c)
+	if err == nil {
+		s.erase(ctx, sb)
+	}
+	return err
+}
+
+// erase apaga em segundo plano a sandbox que já está em StateDeleting. Se algo ainda a ligava, também
+// numa exclusão anterior que desistiu de esperar, só apaga depois que isso parar: o que fosse criado
+// depois de procurar o ambiente dela ficaria para trás.
 func (s *Service) erase(ctx context.Context, sb Sandbox) {
+	stopped := s.starts.interrupt(sb.ID)
 	s.async(ctx, func(ctx context.Context) {
 		start := time.Now()
 		s.endSessions(ctx, sb.ID, "")
-		err := s.destroy(ctx, sb)
-		s.measure(StateDeleting, start, err)
+		err := stopped(ctx)
+		if err == nil {
+			err = s.destroy(ctx, sb)
+		}
 		if err != nil {
-			s.finish(ctx, sb.ID, StateDeleting, "", keepLoss(sb, err))
+			s.finish(ctx, sb.ID, StateDeleting, start, "", keepLoss(sb, err))
 			return
 		}
+		s.measure(StateDeleting, start, nil)
 		ctx, cancel := ending(ctx)
 		defer cancel()
 		if err := s.store.DeleteSandbox(ctx, sb.ID); err != nil {
@@ -988,6 +1089,15 @@ func (s *Service) destroy(ctx context.Context, sb Sandbox) error {
 			return err
 		}
 	}
+	// O que uma criação cortada no meio deixou também prende os volumes.
+	if err := s.prov.DeleteLeftovers(ctx, sb.ID, sandboxVolumes(sb.ID)); err != nil {
+		return err
+	}
+	if s.slots.runner != nil {
+		if err := s.releaseSlot(ctx, sb.ID); err != nil {
+			return fmt.Errorf("soltando a vaga pronta da sandbox: %w", err)
+		}
+	}
 	for _, volume := range sandboxVolumes(sb.ID) {
 		if err := s.prov.DeleteVolume(ctx, volume); err != nil && !errors.Is(err, provider.ErrNotFound) {
 			return err
@@ -1016,6 +1126,23 @@ func (s *Service) Reconcile(ctx context.Context) error {
 				_ = s.store.DeleteSandbox(ctx, sb.ID)
 				continue
 			}
+		}
+		if was, canceled := resumeCanceled(sb); canceled {
+			sb = was
+			// Quem pediu já recebeu que sim, e ela não pode ficar de pé: ninguém conferiu o login.
+			done, err := s.settleCanceled(ctx, sb)
+			state, msg := StateSuspended, done.note
+			switch {
+			case err != nil:
+				state, msg = StateFailed, keepLoss(sb, err).Error()
+			case done.neverBorn:
+				state = StateFailed
+			}
+			if err := s.store.UpdateSandbox(ctx, sb.ID, sb.State, state, done.ref, msg); err != nil {
+				return err
+			}
+			s.log.InfoContext(ctx, "sandbox reconciliada", "sandbox", sb.ID, "de", sb.State, "para", state)
+			continue
 		}
 		running := false
 		if sb.ProviderRef != "" {

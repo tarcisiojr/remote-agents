@@ -281,6 +281,14 @@ func (f *Faulty) ListSandboxes(ctx context.Context, reach cp.Reach) ([]cp.Sandbo
 	return query(f, "ListSandboxes", func() ([]cp.Sandbox, error) { return f.Store.ListSandboxes(ctx, reach) })
 }
 
+func (f *Faulty) InterruptSandbox(ctx context.Context, id string, from, to cp.SandboxState, mark string) (was cp.Sandbox, err error) {
+	err = run(f, "InterruptSandbox", func() (err error) {
+		was, err = f.Store.InterruptSandbox(ctx, id, from, to, mark)
+		return err
+	})
+	return was, err
+}
+
 func (f *Faulty) UpdateSandbox(ctx context.Context, id string, from, to cp.SandboxState, ref, msg string) error {
 	return run(f, "UpdateSandbox", func() error { return f.Store.UpdateSandbox(ctx, id, from, to, ref, msg) })
 }
@@ -1031,8 +1039,8 @@ func (f *Faulty) Prints(ctx context.Context, sandboxID string, since time.Time) 
 	return query(f, "Prints", func() ([]cp.Print, error) { return f.Store.Prints(ctx, sandboxID, since) })
 }
 
-func (f *Faulty) MoveWork(ctx context.Context, from, to string) error {
-	return run(f, "MoveWork", func() error { return f.Store.MoveWork(ctx, from, to) })
+func (f *Faulty) ReplaceSandbox(ctx context.Context, from, to string) error {
+	return run(f, "ReplaceSandbox", func() error { return f.Store.ReplaceSandbox(ctx, from, to) })
 }
 
 func (f *Faulty) PrunePrints(ctx context.Context, teamID string, before time.Time) error {

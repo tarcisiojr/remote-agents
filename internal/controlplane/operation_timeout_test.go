@@ -44,11 +44,11 @@ func (p punctual) AgentCredential(ctx context.Context, id string) (cp.AgentCrede
 	return p.Store.AgentCredential(ctx, id)
 }
 
-func (p punctual) MoveWork(ctx context.Context, from, to string) error {
+func (p punctual) ReplaceSandbox(ctx context.Context, from, to string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return p.Store.MoveWork(ctx, from, to)
+	return p.Store.ReplaceSandbox(ctx, from, to)
 }
 
 func (p punctual) DeleteRepoBase(ctx context.Context, volume string) error {

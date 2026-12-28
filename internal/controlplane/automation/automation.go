@@ -336,9 +336,10 @@ func (a *Service) assign(ctx context.Context, t cp.Trigger, task cp.Task, sb cp.
 }
 
 // discard apaga a sandbox em que o agente nem começou: ela não tem trabalho a
-// perder, ocuparia o limite da pessoa e impediria a tarefa de recomeçar.
+// perder, ocuparia o limite da pessoa e impediria a tarefa de recomeçar. A que ainda está
+// ligando fica: cancelá-la é decisão de uma pessoa.
 func (a *Service) discard(ctx context.Context, owner cp.User, sandboxID string) {
-	if err := a.svc.Delete(ctx, owner, sandboxID); err != nil {
+	if err := a.svc.Discard(ctx, owner, sandboxID); err != nil {
 		a.log.Warn("não foi possível apagar a sandbox que falhou", "sandbox", sandboxID, "erro", err)
 	}
 }

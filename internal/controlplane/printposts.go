@@ -52,7 +52,7 @@ var (
 )
 
 // PrintPostStore guarda o que foi publicado. Some com a sandbox e a acompanha na troca
-// (MoveWork).
+// (ReplaceSandbox).
 type PrintPostStore interface {
 	// SetTriggerPrints liga, muda ou, com nil, desliga a publicação pelo agente.
 	SetTriggerPrints(ctx context.Context, id string, p *TriggerPrints) error

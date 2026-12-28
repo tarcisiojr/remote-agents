@@ -234,6 +234,9 @@ type outcome struct {
 	// refused diz que a operação foi recusada antes de mexer em qualquer coisa: a
 	// sandbox volta a ficar suspensa, em vez de falhar.
 	refused bool
+	// neverBorn diz que a retomada cancelada era de uma sandbox que nunca existiu: ela volta a
+	// StateFailed, sem que nada tenha falhado.
+	neverBorn bool
 }
 
 // recoveredNote é o que a pessoa lê na sandbox recuperada.

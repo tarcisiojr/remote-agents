@@ -145,16 +145,21 @@ func (s *Service) fail(ctx context.Context, sp cp.Split, p cp.SplitPart, reason 
 	return err
 }
 
-// release desliga a sandbox de quem terminou, também a que ainda estava nascendo quando a
-// pessoa cancelou. A de quem falhou ou concluiu espera a pessoa sair dela.
+// release desliga a sandbox de quem terminou. A que ainda está ligando quando a pessoa cancela a
+// divisão é cancelada. A de quem falhou ou concluiu espera a pessoa sair dela.
 func (s *Service) release(ctx context.Context, sp cp.Split, p cp.SplitPart, now view) error {
 	sb, err := s.store.GetSandbox(ctx, p.SandboxID)
 	switch {
 	case errors.Is(err, cp.ErrNotFound):
 	case err != nil:
 		return err
-	case sb.State == cp.StateProvisioning || sb.State == cp.StateResuming:
-		return nil // só dá para desligá-la depois de ligada
+	case sb.State.Starting():
+		if sp.State != cp.SplitCanceled {
+			return nil // ela pode ser a de uma parte que terminou bem: espera ligar
+		}
+		if err := s.svc.CancelForSplit(ctx, sb); err != nil && !errors.Is(err, cp.ErrNotFound) {
+			return err
+		}
 	case sb.State == cp.StateRunning:
 		if p.State == cp.PartDone && sp.State != cp.SplitCanceled && p.EndedAt != nil && s.now().Sub(*p.EndedAt) < releaseAfter {
 			return nil

@@ -309,7 +309,7 @@ func (s *Service) suspendRevoked(ctx context.Context, sandboxID string) {
 		return
 	}
 	if err == nil {
-		_, err = s.suspend(ctx, platformUser, sandboxID, "sandbox.suspend_access", reusedNote, nil)
+		_, err = s.suspend(ctx, platformUser, sandboxID, reusedNote, stateChange{auditAs: "sandbox.suspend_access"})
 	}
 	if err != nil && !errors.Is(err, ErrConflict) { // no conflito, outra operação começou antes
 		s.log.WarnContext(ctx, "a sandbox sem acesso não foi suspensa", "sandbox", sandboxID, "erro", err)

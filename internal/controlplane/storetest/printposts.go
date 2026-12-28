@@ -95,7 +95,8 @@ func testPrintPosts(t *testing.T, s cp.Store) {
 	link("sbx-1", "https://x/1", "da anterior")
 	link("sbx-1", "https://x/2", "da anterior")
 	link("sbx-2", "https://x/2", "da nova")
-	must(s.MoveWork(ctx, "sbx-1", "sbx-2"))
+	must(s.UpdateSandbox(ctx, "sbx-1", cp.StateRunning, cp.StateSuspended, "", ""))
+	must(s.ReplaceSandbox(ctx, "sbx-1", "sbx-2"))
 	if links, err := s.ListLinks(ctx, "sbx-2"); err != nil || len(links) != 2 || links[0].Title == links[1].Title {
 		t.Errorf("os vínculos vão junto, e o da nova fica: %+v %v", links, err)
 	}

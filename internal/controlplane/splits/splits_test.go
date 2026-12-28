@@ -349,7 +349,7 @@ func TestTrocaDeReplicaNoMeio(t *testing.T) {
 	}
 }
 
-// Cancelar no instante em que a parte nasce: ou ela não nasce, ou é desligada.
+// Cancelar no instante em que a parte nasce: ou ela não nasce, ou some, porque não há trabalho nela.
 func TestCancelarEnquantoNasce(t *testing.T) {
 	h := newScene(t)
 	id := h.create(request("api", "tela"))
@@ -376,16 +376,13 @@ func TestCancelarEnquantoNasce(t *testing.T) {
 	h.must(h.s.Round(ctx)) // a sandbox está nascendo
 	h.must(h.s.Cancel(ctx, h.Ana, id))
 	h.must(h.s.Round(ctx))
-	if sp := h.split(id); !sp.Open() {
-		t.Fatal("ainda há o que desligar")
-	}
-	if err := h.s.Delete(ctx, h.Ana, id); !errors.Is(err, cp.ErrConflict) {
-		t.Errorf("apagar com sandbox nascendo: %v", err)
+	if sb := h.sandboxes(); len(sb) != 1 || sb[0].State != cp.StateDeleting {
+		t.Errorf("não espera ela ligar: %+v", sb)
 	}
 	close(release)
 	h.Svc.Wait()
-	h.rounds(2)
-	if sb := h.sandboxes(); len(sb) != 1 || sb[0].State != cp.StateSuspended || h.split(id).Open() {
+	h.must(h.s.Round(ctx))
+	if sb := h.sandboxes(); len(sb) != 0 || h.split(id).Open() {
 		t.Errorf("a que nascia: %+v", sb)
 	}
 	if len(h.sessions.Created) != 0 {

@@ -3,6 +3,7 @@
 package cptest
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"log/slog"
@@ -40,7 +41,8 @@ type Env struct {
 	Keys    *secrets.Store
 	Store   *memstore.Store
 	Prov    *Provider
-	Builder *Builder // o de WithBuilder
+	Builder *Builder     // o de WithBuilder
+	Log     *slog.Logger // nil, ninguém vê
 	Ana     cp.User
 	Bia     cp.User
 	Admin   cp.User
@@ -90,20 +92,21 @@ func (e *Env) WithBuilder(db cp.Store, build func(provider.BuildRequest, io.Writ
 
 // Build troca os serviços por outros com estas dependências; os dados ficam.
 func (e *Env) Build(cfg cp.Config, db cp.Store, prov provider.Provider, live cp.LiveSource, userSecrets cp.UserSecrets) {
+	log := cmp.Or(e.Log, QuietLog())
 	if cfg.SCM == nil {
 		cfg.SCM = SCM(&Commenter{})
 	}
-	library := blueprints.NewLibrary(db, Builtin, QuietLog())
-	e.Svc = cp.NewService(cfg, db, prov, live, userSecrets, library, QuietLog())
+	library := blueprints.NewLibrary(db, Builtin, log)
+	e.Svc = cp.NewService(cfg, db, prov, live, userSecrets, library, log)
 	if e.Keys == nil {
 		e.Keys = secrets.NewStore(secrets.NewMemory())
 	}
 	e.Images = images.New(images.Deps{
-		Store: db, Library: library, Policies: e.Svc, Keys: e.Keys, Provider: prov, Audit: e.Svc, Notify: e.Svc.Notify, Log: QuietLog(),
+		Store: db, Library: library, Policies: e.Svc, Keys: e.Keys, Provider: prov, Audit: e.Svc, Notify: e.Svc.Notify, Log: log,
 		SandboxImage: cfg.SandboxImage, AgentImages: cfg.PlatformImages(),
 	})
 	e.Svc.UseImages(e.Images)
-	e.Blueprints = blueprints.New(cfg, library, db, prov, e.Svc, userSecrets, QuietLog())
+	e.Blueprints = blueprints.New(cfg, library, db, prov, e.Svc, userSecrets, log)
 	e.Memories = memory.New(db, e.Svc)
 }
 

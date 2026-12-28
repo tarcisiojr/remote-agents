@@ -524,7 +524,21 @@ func (s *Service) LiveSandboxes(ctx context.Context) (map[string]LiveSandbox, er
 // SuspendForSplit desliga uma sandbox para devolver a vaga: a da parte que terminou, ou a
 // de origem, que não pode segurar a vaga que as partes esperam. O trabalho fica no disco.
 func (s *Service) SuspendForSplit(ctx context.Context, sandboxID string) error {
-	_, err := s.suspend(ctx, platformUser, sandboxID, "sandbox.suspend_split", "", nil)
+	_, err := s.suspend(ctx, platformUser, sandboxID, "", stateChange{auditAs: "sandbox.suspend_split"})
+	return err
+}
+
+// CancelForSplit cancela a sandbox de uma parte que ainda está ligando, porque a pessoa cancelou a
+// divisão. A que estava sendo criada some, porque não há trabalho nela; a que era retomada volta a
+// suspensa. A que ligou enquanto isso é desligada.
+func (s *Service) CancelForSplit(ctx context.Context, sb Sandbox) error {
+	if sb.State == StateProvisioning {
+		err := s.remove(ctx, platformUser, sb.ID, stateChange{cancels: true, only: StateProvisioning})
+		if !errors.Is(err, ErrInvalidTransition) {
+			return err
+		}
+	}
+	_, err := s.suspend(ctx, platformUser, sb.ID, "", stateChange{auditAs: "sandbox.suspend_split", cancels: true})
 	return err
 }
 

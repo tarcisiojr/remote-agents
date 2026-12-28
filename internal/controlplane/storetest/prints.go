@@ -95,13 +95,40 @@ func testPrints(t *testing.T, s cp.Store) {
 
 	// Quem troca de sandbox leva os prints, com a data deles.
 	must(add("sbx-2", 2))
-	must(s.MoveWork(ctx, "sbx-1", "sbx-2"))
+	state := func(id string, from, to cp.SandboxState) {
+		t.Helper()
+		must(s.UpdateSandbox(ctx, id, from, to, "", ""))
+	}
+	conflict := func(what string) {
+		t.Helper()
+		if err := s.ReplaceSandbox(ctx, "sbx-1", "sbx-2"); !errors.Is(err, cp.ErrConflict) {
+			t.Errorf("%s: %v", what, err)
+		}
+		expect(what+": nada muda", "sbx-1", time.Time{}, "p3")
+	}
+	conflict("a anterior está ligada")
+	state("sbx-1", cp.StateRunning, cp.StateSuspended)
+	last := cp.StateRunning
+	for _, not := range []cp.SandboxState{cp.StateProvisioning, cp.StateDeleting, cp.StateFailed} {
+		state("sbx-2", last, not)
+		conflict("a nova está " + string(not))
+		last = not
+	}
+	if sb, err := s.GetSandbox(ctx, "sbx-1"); err != nil || sb.State != cp.StateSuspended {
+		t.Errorf("a troca que não vale deixa a anterior suspensa: %+v %v", sb, err)
+	}
+	state("sbx-2", last, cp.StateSuspended) // a pessoa já a suspendeu
+	must(s.ReplaceSandbox(ctx, "sbx-1", "sbx-2"))
+	if sb, err := s.GetSandbox(ctx, "sbx-1"); err != nil || sb.State != cp.StateDeleting {
+		t.Errorf("a anterior sai no mesmo passo: %+v %v", sb, err)
+	}
 	expect("ficaram na anterior", "sbx-1", time.Time{}, "")
 	if list, err := s.Prints(ctx, "sbx-2", time.Time{}); err != nil || len(list) != 2 || list[0].ID != "sbx-1-p3" || list[0].SandboxID != "sbx-2" || list[1].ID != "sbx-2-p2" {
 		t.Errorf("levados: %+v %v", list, err)
 	}
-	must(s.MoveWork(ctx, "sbx-2", "sbx-1"))
-	if err := s.MoveWork(ctx, "sbx-1", "sbx-nada"); err == nil {
+	state("sbx-1", cp.StateDeleting, cp.StateRunning)
+	must(s.ReplaceSandbox(ctx, "sbx-2", "sbx-1"))
+	if err := s.ReplaceSandbox(ctx, "sbx-1", "sbx-nada"); !errors.Is(err, cp.ErrNotFound) {
 		t.Error("levou os prints para uma sandbox que não existe")
 	}
 	if list, _ := s.Prints(ctx, "sbx-1", time.Time{}); len(list) != 2 {

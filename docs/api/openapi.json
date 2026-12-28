@@ -9623,6 +9623,9 @@
               "starting"
             ]
           },
+          "movedFrom": {
+            "type": "string"
+          },
           "links": {
             "type": "array",
             "items": {
@@ -10112,6 +10115,9 @@
               "login",
               "starting"
             ]
+          },
+          "movedFrom": {
+            "type": "string"
           }
         },
         "required": [
@@ -27544,7 +27550,7 @@
     },
     "/api/v1/sandboxes/{id}": {
       "delete": {
-        "description": "Token de API com `sandboxes:write`.",
+        "description": "Vale também enquanto ela é criada (`provisioning`) ou retomada (`resuming`): a operação é cancelada, e o que já existia é apagado. Se ela substituía outra (`movedFrom`), a outra continua.\n\nToken de API com `sandboxes:write`.",
         "operationId": "deleteSandboxesById",
         "parameters": [
           {
@@ -29839,7 +29845,7 @@
     },
     "/api/v1/sandboxes/{id}/suspend": {
       "post": {
-        "description": "Token de API com `sandboxes:write`.",
+        "description": "Também cancela uma retomada (`resuming`): a sandbox volta a `suspended`, com o workspace e a conversa como estavam. A que ainda é criada (`provisioning`) não suspende: apague-a.\n\nToken de API com `sandboxes:write`.",
         "operationId": "postSandboxesByIdSuspend",
         "parameters": [
           {

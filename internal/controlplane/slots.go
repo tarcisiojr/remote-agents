@@ -180,17 +180,20 @@ func (s *Service) yieldOver(ctx context.Context, list []Sandbox, limit int) erro
 // SuspendReserve suspende a reserva; ErrConflict se uma tarefa a pegou depois de
 // sb ser lida.
 func (s *Service) SuspendReserve(ctx context.Context, user User, sb Sandbox) error {
-	_, err := s.suspend(ctx, user, sb.ID, "sandbox.suspend", "", func(now Sandbox) error {
-		return s.store.YieldReserve(ctx, sb.ID, sb.Pool, now.State, StateSuspending)
-	})
+	_, err := s.suspend(ctx, user, sb.ID, "", stateChange{auditAs: "sandbox.suspend", enter: s.yieldTo(ctx, sb)})
 	return err
 }
 
 // DeleteReserve apaga a reserva, com a mesma condição.
 func (s *Service) DeleteReserve(ctx context.Context, user User, sb Sandbox) error {
-	return s.remove(ctx, user, sb.ID, func(now Sandbox) error {
-		return s.store.YieldReserve(ctx, sb.ID, sb.Pool, now.State, StateDeleting)
-	})
+	return s.remove(ctx, user, sb.ID, stateChange{enter: s.yieldTo(ctx, sb)})
+}
+
+// yieldTo muda o estado de sb se ela ainda é a reserva que se leu.
+func (s *Service) yieldTo(ctx context.Context, sb Sandbox) func(now Sandbox, next SandboxState) error {
+	return func(now Sandbox, next SandboxState) error {
+		return s.store.YieldReserve(ctx, sb.ID, sb.Pool, now.State, next)
+	}
 }
 
 // yieldReserves abre espaço, na pessoa e no time, para a que ela acabou de ligar.

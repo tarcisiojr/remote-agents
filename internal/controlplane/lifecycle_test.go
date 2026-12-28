@@ -23,6 +23,9 @@ func TestTransicoesValidas(t *testing.T) {
 		{StateFailed, EventDelete, StateDeleting},
 		{StateFailed, EventResume, StateResuming},
 		{StateDeleting, EventFailed, StateFailed},
+		{StateProvisioning, EventDelete, StateDeleting},
+		{StateResuming, EventDelete, StateDeleting},
+		{StateResuming, EventSuspend, StateSuspending},
 	}
 	for _, tt := range tests {
 		got, err := Transition(tt.from, tt.ev)
@@ -39,7 +42,8 @@ func TestTransicoesInvalidas(t *testing.T) {
 	}{
 		{StateRunning, EventResume},
 		{StateSuspended, EventSuspend},
-		{StateProvisioning, EventDelete},
+		{StateProvisioning, EventSuspend},
+		{StateSuspending, EventDelete},
 		{StateDeleting, EventDelete},
 		{"desconhecido", EventSucceeded},
 	}

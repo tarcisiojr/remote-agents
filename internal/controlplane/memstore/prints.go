@@ -75,13 +75,17 @@ func (s *Store) DeletePrint(_ context.Context, sandboxID, id string) error {
 	return nil
 }
 
-// MoveWork passa os prints de uma sandbox, o que foi publicado deles e os vínculos para a que a
-// substitui.
-func (s *Store) MoveWork(_ context.Context, from, to string) error {
+// ReplaceSandbox passa o trabalho de from para to e deixa from para ser apagada.
+func (s *Store) ReplaceSandbox(_ context.Context, from, to string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.sandboxes[to]; !ok {
+	if sb, ok := s.sandboxes[to]; !ok {
 		return cp.ErrNotFound
+	} else if !sb.State.Replaces() {
+		return cp.ErrConflict
+	}
+	if err := s.changeState(from, cp.StateSuspended, cp.StateDeleting, "", ""); err != nil {
+		return err
 	}
 	for _, p := range s.prints[from] {
 		p.SandboxID = to

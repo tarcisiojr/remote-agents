@@ -172,12 +172,26 @@ func testLifecycle(t *testing.T, s cp.Store) {
 	conflict("ceder a que nunca foi reserva", s.YieldReserve(ctx, "sbx-r1", "", cp.StateRunning, cp.StateDeleting))
 	must(errors.Join(s.DeleteSandbox(ctx, "sbx-r1"), s.DeleteSandbox(ctx, "sbx-d1")))
 
+	// Quem cancela recebe a sandbox como ela estava, com o que quem a liga acabou de escrever.
+	must(s.CreateSandbox(ctx, cp.Sandbox{ID: "sbx-c1", OwnerID: dan.ID, Blueprint: "linux", State: cp.StateResuming}, cp.Quota{}))
+	must(s.UpdateSandbox(ctx, "sbx-c1", cp.StateResuming, cp.StateResuming, "ref-c1", "o que se perdeu"))
+	_, err = s.InterruptSandbox(ctx, "sbx-c1", cp.StateProvisioning, cp.StateDeleting, "")
+	conflict("cancelar a que já mudou", err)
+	was, err := s.InterruptSandbox(ctx, "sbx-c1", cp.StateResuming, cp.StateSuspending, " (marca)")
+	must(err)
+	if now, err := s.GetSandbox(ctx, "sbx-c1"); err != nil || was.State != cp.StateResuming || was.ProviderRef != "ref-c1" || now.State != cp.StateSuspending || was.LastError != "o que se perdeu" || now.LastError != "o que se perdeu (marca)" {
+		t.Errorf("cancelada: era %+v, ficou %+v %v", was, now, err)
+	}
+	must(s.DeleteSandbox(ctx, "sbx-c1"))
+	_, gone := s.InterruptSandbox(ctx, "sbx-c1", cp.StateResuming, cp.StateDeleting, "")
+
 	for what, err := range map[string]error{
 		"retomar": s.ResumeSandbox(ctx, "nao", cp.StateSuspended, 0), "retomar com limite": s.ResumeSandbox(ctx, "nao", cp.StateSuspended, 1),
 		"fixar": s.PinSandbox(ctx, "nao", true, 1), "soltar": s.PinSandbox(ctx, "nao", false, 1), "manter": s.SetSandboxKeepOn(ctx, "nao", since, nil),
 		"tamanho": s.SetSandboxSize(ctx, "nao", ""), "trabalho": s.SetSandboxWork(ctx, "nao", ""), "docker": s.SetSandboxDocker(ctx, "nao", true), "navegador": s.SetSandboxBrowser(ctx, "nao", true),
 		"exclusão": s.SetSandboxRetention(ctx, "nao", r), "apagar": s.ExpireSandbox(ctx, "nao", first), "prazo": s.SetSandboxAgreedKeep(ctx, "nao", 0, 1),
-		"ceder": s.YieldReserve(ctx, "nao", "p", cp.StateRunning, cp.StateDeleting),
+		"cancelar": gone,
+		"ceder":    s.YieldReserve(ctx, "nao", "p", cp.StateRunning, cp.StateDeleting),
 	} {
 		if !errors.Is(err, cp.ErrNotFound) {
 			t.Errorf("%s uma que não existe: %v", what, err)

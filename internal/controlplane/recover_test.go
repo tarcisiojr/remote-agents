@@ -263,9 +263,11 @@ type slow struct {
 func (s *slow) Recreate(ctx context.Context, spec provider.Spec) (string, error) {
 	close(s.entered)
 	<-s.release
-	return s.Provider.Recreate(ctx, spec)
+	return s.Provider.Recreate(context.WithoutCancel(ctx), spec) // o pedido já tinha saído
 }
 
+// Apagar cancela a recriação, mas só mexe no provider depois que ela para: o container que nasce
+// nesse meio-tempo não fica para trás.
 func TestApagarNoMeioDaRecuperacaoEspera(t *testing.T) {
 	ctx := context.Background()
 	l := setupLost(t)
@@ -280,13 +282,19 @@ func TestApagarNoMeioDaRecuperacaoEspera(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("a recriação não começou")
 	}
-	if err := l.Svc.Delete(ctx, l.Ana, l.sb.ID); !errors.Is(err, cp.ErrInvalidTransition) {
-		t.Errorf("apagar no meio deixaria um container sem dono: %v", err)
-	}
-	close(s.release)
-	cptest.WaitState(t, l.Env, l.sb.ID, cp.StateRunning)
 	if err := l.Svc.Delete(ctx, l.Ana, l.sb.ID); err != nil {
 		t.Fatal(err)
+	}
+	if sb, err := l.Store.GetSandbox(ctx, l.sb.ID); err != nil || sb.State != cp.StateDeleting {
+		t.Errorf("a recriação ainda não parou: %+v %v", sb, err)
+	}
+	close(s.release)
+	l.Svc.Wait()
+	if _, err := l.Store.GetSandbox(ctx, l.sb.ID); !errors.Is(err, cp.ErrNotFound) {
+		t.Errorf("%v", err)
+	}
+	if !l.Prov.Gone["ref2-"+l.sb.ID] {
+		t.Error("o container que nasceu no meio ficou")
 	}
 }
 

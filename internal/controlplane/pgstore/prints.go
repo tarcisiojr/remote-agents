@@ -64,10 +64,20 @@ func (s *Store) DeletePrint(ctx context.Context, sandboxID, id string) error {
 	return err
 }
 
-// MoveWork passa os prints de uma sandbox, o que foi publicado deles e os vínculos para a que a
-// substitui.
-func (s *Store) MoveWork(ctx context.Context, from, to string) error {
+// ReplaceSandbox passa o trabalho de from para to e deixa from para ser apagada.
+func (s *Store) ReplaceSandbox(ctx context.Context, from, to string) error {
 	return s.inTx(ctx, func(tx pgx.Tx) error {
+		// Travada até o fim: apagar a nova ao mesmo tempo espera, e então a anterior já não importa.
+		var state string
+		if err := tx.QueryRow(ctx, "SELECT state FROM sandboxes WHERE id = $1 FOR UPDATE", to).Scan(&state); err != nil {
+			return mapErr(err)
+		}
+		if !cp.SandboxState(state).Replaces() {
+			return cp.ErrConflict
+		}
+		if err := s.changeState(ctx, tx, from, cp.StateSuspended, cp.StateDeleting, "", ""); err != nil {
+			return err
+		}
 		for _, table := range []string{"sandbox_prints", "print_posts"} {
 			if _, err := tx.Exec(ctx, "UPDATE "+table+" SET sandbox_id = $2 WHERE sandbox_id = $1", from, to); err != nil {
 				return err

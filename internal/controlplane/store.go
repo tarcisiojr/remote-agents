@@ -181,6 +181,13 @@ type SandboxStore interface {
 	// não estiver mais em from: outra operação chegou antes. Suspender marca
 	// SuspendedAt, encerra KeepOnUntil e esquece o que se sabia do trabalho; retomar desfaz a exclusão marcada.
 	UpdateSandbox(ctx context.Context, id string, from, to SandboxState, providerRef, lastError string) error
+	// InterruptSandbox é UpdateSandbox para a que ainda está ligando: devolve como ela estava e
+	// mantém LastError, que quem a liga pode ter acabado de mudar, com mark no fim.
+	InterruptSandbox(ctx context.Context, id string, from, to SandboxState, mark string) (Sandbox, error)
+	// ReplaceSandbox passa os prints da sandbox old, o que foi publicado deles e os vínculos para a
+	// moved, que a substitui, e deixa old em StateDeleting. É tudo ou nada: se moved não está ligada,
+	// suspendendo ou suspensa, ou se old não está suspensa, devolve ErrConflict, e old fica inteira.
+	ReplaceSandbox(ctx context.Context, old, moved string) error
 	SetSandboxTitle(ctx context.Context, id, title string, byUser bool) error
 	// SetSandboxConnection troca a conta de código de from para to. Não conta
 	// como atividade: UpdatedAt decide quando suspender e apagar. Devolve
@@ -567,9 +574,6 @@ type PrintStore interface {
 	// PrintThumb traz a miniatura; vazia num print anterior a elas.
 	PrintThumb(ctx context.Context, sandboxID, id string, since time.Time) ([]byte, error)
 	DeletePrint(ctx context.Context, sandboxID, id string) error
-	// MoveWork passa os prints de uma sandbox, o que foi publicado deles e os vínculos para a
-	// que a substitui.
-	MoveWork(ctx context.Context, from, to string) error
 	// PrunePrints apaga os tirados até before nas sandboxes do time; vazio, nas pessoais.
 	PrunePrints(ctx context.Context, teamID string, before time.Time) error
 }

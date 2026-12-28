@@ -32,15 +32,17 @@ const (
 //
 //	provisioning ─ok→ running ─suspend→ suspending ─ok→ suspended ─resume→ resuming ─ok→ running
 //	running | suspended | failed ─delete→ deleting
+//	provisioning | resuming ─delete→ deleting (cancela o que a ligava)
+//	resuming ─suspend→ suspending (cancela a retomada)
 //	provisioning | suspending | resuming ─falha→ failed
 //	resuming ─refused→ suspended
 //	running ─lost→ failed
 var transitions = map[SandboxState]map[Event]SandboxState{
-	StateProvisioning: {EventSucceeded: StateRunning, EventFailed: StateFailed},
+	StateProvisioning: {EventSucceeded: StateRunning, EventFailed: StateFailed, EventDelete: StateDeleting},
 	StateRunning:      {EventSuspend: StateSuspending, EventDelete: StateDeleting, EventLost: StateFailed},
 	StateSuspending:   {EventSucceeded: StateSuspended, EventFailed: StateFailed},
 	StateSuspended:    {EventResume: StateResuming, EventDelete: StateDeleting},
-	StateResuming:     {EventSucceeded: StateRunning, EventFailed: StateFailed, EventRefused: StateSuspended},
+	StateResuming:     {EventSucceeded: StateRunning, EventFailed: StateFailed, EventRefused: StateSuspended, EventSuspend: StateSuspending, EventDelete: StateDeleting},
 	StateFailed:       {EventDelete: StateDeleting, EventResume: StateResuming},
 	StateDeleting:     {EventFailed: StateFailed},
 }
@@ -61,6 +63,15 @@ func (s SandboxState) On() bool {
 		return true
 	}
 	return false
+}
+
+// Starting informa se uma operação está ligando a sandbox. Sair daqui a pedido de alguém é
+// cancelar essa operação (ver starting.go).
+func (s SandboxState) Starting() bool { return s == StateProvisioning || s == StateResuming }
+
+// Replaces informa se a sandbox nova de uma troca já guarda o trabalho e a anterior pode sair.
+func (s SandboxState) Replaces() bool {
+	return s == StateRunning || s == StateSuspending || s == StateSuspended
 }
 
 // Busy informa se a sandbox está no meio de uma operação.

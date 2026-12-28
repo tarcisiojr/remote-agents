@@ -272,6 +272,9 @@ func SandboxFacts(before, after *Sandbox) []Fact {
 			out = append(out, fact(EventSandboxSuspended, after))
 		}
 	case StateFailed:
+		if before != nil && before.State == StateSuspending && after.ProviderRef == "" {
+			break // a retomada da que nunca existiu foi cancelada: nada falhou agora
+		}
 		out = append(out, fact(EventSandboxFailed, after))
 	}
 	return out

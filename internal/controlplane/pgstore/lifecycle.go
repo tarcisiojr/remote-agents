@@ -77,6 +77,17 @@ func (s *Store) ResumeSandbox(ctx context.Context, id string, from cp.SandboxSta
 	})
 }
 
+func (s *Store) InterruptSandbox(ctx context.Context, id string, from, to cp.SandboxState, mark string) (was cp.Sandbox, err error) {
+	err = s.inTx(ctx, func(tx pgx.Tx) error {
+		was, err = scanSandbox(tx.QueryRow(ctx, "SELECT "+sandboxCols+" FROM sandboxes WHERE id = $1 FOR UPDATE", id))
+		if err != nil {
+			return err
+		}
+		return s.changeState(ctx, tx, id, from, to, "", was.LastError+mark)
+	})
+	return was, err
+}
+
 // changeState muda o estado, com os eventos, e o que só vale enquanto a sandbox
 // está suspensa ou ligada.
 func (s *Store) changeState(ctx context.Context, tx pgx.Tx, id string, from, to cp.SandboxState, providerRef, lastError string) error {

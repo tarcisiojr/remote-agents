@@ -62,6 +62,14 @@ func (s *Store) ResumeSandbox(_ context.Context, id string, from cp.SandboxState
 	return s.changeState(id, from, cp.StateResuming, "", s.sandboxes[id].LastError)
 }
 
+// InterruptSandbox muda o estado da que ainda está ligando.
+func (s *Store) InterruptSandbox(_ context.Context, id string, from, to cp.SandboxState, mark string) (cp.Sandbox, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	was := s.sandboxes[id]
+	return was, s.changeState(id, from, to, "", was.LastError+mark)
+}
+
 func (s *Store) changeState(id string, from, to cp.SandboxState, providerRef, lastError string) error {
 	sb, ok := s.sandboxes[id]
 	if !ok {

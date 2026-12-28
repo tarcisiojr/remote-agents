@@ -87,11 +87,16 @@ func (s *Service) StartTrial(ctx context.Context, t Trial) (Sandbox, error) {
 		ID: ids.New("sbx-"), OwnerID: t.User.ID, TeamID: teamID, ConnectionID: conn.ID, OriginTeam: bp.Origin(), AccountTeam: bp.AccountTeam,
 		Blueprint: bp.ID, RepoURL: t.RepoURL, Branch: t.Branch, Pool: pool, Docker: &bp.Docker, Browser: bp.Browser, ImageDigest: bp.Proof.Digest, State: StateProvisioning,
 	}
+	op, err := s.starts.begin(ctx, sb.ID, "")
+	if err != nil {
+		return Sandbox{}, err
+	}
 	if err := s.store.CreateSandbox(ctx, sb, quota); err != nil {
+		op.end()
 		return Sandbox{}, err
 	}
 	s.Audit(ctx, platformUser, "sandbox.create", sb.ID, "teste do blueprint="+bp.ID+", com a conta de "+t.User.Name)
-	s.asyncStart(ctx, func(ctx context.Context) { s.provision(ctx, t.User, sb, bp, false) })
+	s.asyncStart(ctx, op, func(ctx context.Context) { s.provision(ctx, op, t.User, sb, bp, false) })
 	return sb, nil
 }
 

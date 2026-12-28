@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -24,8 +25,8 @@ type MoveDone func(ctx context.Context, moved Sandbox, err error)
 
 // MoveSandbox continua o trabalho de uma sandbox noutra, com outro blueprint:
 // para a atual, copia o workspace e o histórico do agente e cria a nova. A
-// anterior só é apagada quando a nova sobe; se ela falhar, a antiga fica
-// suspensa, com tudo dentro, e done recebe o erro.
+// anterior só é apagada quando a nova sobe; se ela falhar ou for cancelada, a
+// antiga fica suspensa, com tudo dentro, e done recebe o erro.
 //
 // Exemplo: o agente percebe que precisa de Docker e pede o blueprint com ele.
 //
@@ -85,14 +86,19 @@ func (s *Service) MoveSandbox(ctx context.Context, user User, id, blueprintID st
 	if !old.State.On() {
 		quota.Running, quota.Extra = limits.RunningPerUser, 0
 	}
+	op, err := s.starts.begin(ctx, moved.ID, old.ID) // antes de gravar, como em CreateSandbox
+	if err != nil {
+		return Sandbox{}, err
+	}
 	if err := s.store.CreateSandbox(ctx, moved, quota); err != nil {
+		op.end()
 		return Sandbox{}, s.nameRunning(ctx, user, old.OwnerID, old.TeamID, err)
 	}
 	s.Audit(ctx, user, "sandbox.move", moved.ID, fmt.Sprintf("de %s para blueprint=%s", old.ID, bp.ID))
 	s.yieldReserves(ctx, moved)
 	created, err := s.store.GetSandbox(ctx, moved.ID)
-	s.asyncStart(ctx, func(ctx context.Context) {
-		err := s.move(ctx, user, old, moved, bp, agentContinues, !widens)
+	s.asyncStart(ctx, op, func(ctx context.Context) {
+		err := s.move(ctx, op, user, old, moved, bp, agentContinues, !widens)
 		if done != nil {
 			// Voltar à anterior e continuar a tarefa é outra operação, com o próprio prazo.
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.startTimeout())
@@ -114,13 +120,19 @@ func (e *MoveRefusedError) Error() string { return e.Err.Error() }
 func (e *MoveRefusedError) Unwrap() error { return e.Err }
 
 // move faz a troca em segundo plano. remember deixa o repositório começar no blueprint novo.
-func (s *Service) move(ctx context.Context, user User, old, moved Sandbox, bp Blueprint, agentContinues, remember bool) error {
+func (s *Service) move(ctx context.Context, op *startOp, user User, old, moved Sandbox, bp Blueprint, agentContinues, remember bool) error {
 	start := time.Now()
 	// Antes de parar a atual: até a pessoa responder, a nova não ligaria.
-	refused := s.checkLogins(ctx, moved)
+	refused := canceled(ctx)
+	if refused == nil {
+		refused = cmp.Or(s.checkLogins(ctx, moved), canceled(ctx))
+	}
 	err := refused
 	if err == nil {
 		err = s.stopForMove(ctx, old)
+	}
+	if err == nil {
+		err = canceled(ctx)
 	}
 	if err == nil { // parada, ninguém mais digita nela
 		err = s.store.CopySandboxDrivers(ctx, old.ID, moved.ID, s.now().UTC())
@@ -143,7 +155,10 @@ func (s *Service) move(ctx context.Context, user User, old, moved Sandbox, bp Bl
 		err = s.prov.CopyVolume(ctx, s.cfg.SandboxImage, HomeVolume(old.ID), HomeVolume(moved.ID))
 	}
 	var ref string
-	watched, unwatch := s.stages.watch(ctx, moved.ID)
+	watched := op.watch(ctx)
+	if err == nil {
+		err = canceled(ctx)
+	}
 	if err == nil {
 		spec.TemplateVolume, spec.Env[MovedEnv] = WorkspaceVolume(old.ID), old.ID
 		if agentContinues {
@@ -157,22 +172,29 @@ func (s *Service) move(ctx context.Context, user User, old, moved Sandbox, bp Bl
 		s.reserveResources(ctx, moved.ID, spec.CPUs, spec.MemoryMB)
 		ref, err = s.create(watched, spec)
 	}
-	unwatch() // antes de finish: depois dele, a etapa pode ser de uma retomada
-	s.measure(StateProvisioning, start, err)
-	s.finish(ctx, moved.ID, StateProvisioning, ref, err)
+	recorded := s.finish(ctx, moved.ID, StateProvisioning, start, ref, err)
+	op.end()
 	if refused != nil {
 		return &MoveRefusedError{Err: refused}
 	}
 	if err != nil {
 		return fmt.Errorf("criando a sandbox nova: %w", err)
 	}
-	s.dropMoved(ctx, user, old, moved)
+	if !recorded { // a nova não vale como ligada: o trabalho continua só na anterior
+		return cmp.Or(canceled(ctx), errMoveUnrecorded)
+	}
+	if err := s.dropMoved(ctx, user, old, moved); err != nil {
+		return err
+	}
 	if remember {
 		s.rememberBigger(ctx, user, moved)
 	}
 	s.notifyMoveLost(ctx, old, moved, s.now())
 	return nil
 }
+
+// errMoveUnrecorded é a sandbox nova que subiu sem que a plataforma conseguisse gravá-lo.
+var errMoveUnrecorded = errors.New("a sandbox nova não foi registrada como ligada; a anterior continua guardada")
 
 // rememberBigger faz o modo automático do repositório começar no blueprint da
 // troca, para a próxima tarefa não esbarrar no mesmo limite. Uma escolha que
@@ -196,7 +218,8 @@ func (s *Service) rememberBigger(ctx context.Context, user User, moved Sandbox) 
 	}
 }
 
-// stopForMove suspende a sandbox anterior: a cópia precisa dela parada.
+// stopForMove suspende a sandbox anterior: a cópia precisa dela parada. Cancelar a troca não a
+// interrompe: pela metade, a anterior ficaria como falha.
 func (s *Service) stopForMove(ctx context.Context, old Sandbox) error {
 	if old.State == StateSuspended {
 		return nil
@@ -204,40 +227,45 @@ func (s *Service) stopForMove(ctx context.Context, old Sandbox) error {
 	if err := s.store.UpdateSandbox(ctx, old.ID, StateRunning, StateSuspending, "", ""); err != nil {
 		return err
 	}
+	if until, ok := ctx.Deadline(); ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(context.WithoutCancel(ctx), until)
+		defer cancel()
+	}
 	start := time.Now()
 	err := s.stop(ctx, old)
-	s.measure(StateSuspending, start, err)
-	s.finish(ctx, old.ID, StateSuspending, "", err)
+	s.finish(ctx, old.ID, StateSuspending, start, "", err)
 	if err != nil {
 		return fmt.Errorf("parando a sandbox anterior: %w", err)
 	}
 	return nil
 }
 
-// dropMoved apaga a sandbox anterior depois que a nova subiu e recebeu os prints dela.
-func (s *Service) dropMoved(ctx context.Context, user User, old, moved Sandbox) {
+// dropMoved apaga a sandbox anterior depois que a nova subiu e recebeu os prints dela. O erro é a
+// nova ter sido apagada nesse meio-tempo: a anterior fica, com tudo.
+func (s *Service) dropMoved(ctx context.Context, user User, old, moved Sandbox) error {
 	end, cancel := ending(ctx)
 	defer cancel()
-	if err := s.store.MoveWork(end, old.ID, moved.ID); err != nil {
+	if err := s.store.ReplaceSandbox(end, old.ID, moved.ID); err != nil {
+		now, getErr := s.store.GetSandbox(end, moved.ID)
+		if errors.Is(getErr, ErrNotFound) || getErr == nil && now.State == StateDeleting {
+			return errStartCanceled
+		}
 		// Apagá-la agora levaria os prints junto: ela fica suspensa, e a pessoa decide.
-		s.log.ErrorContext(ctx, "os prints e os vínculos não foram para a sandbox nova; a anterior não será apagada", "sandbox", old.ID, "nova", moved.ID, "erro", err)
-		return
-	}
-	if err := s.store.UpdateSandbox(end, old.ID, StateSuspended, StateDeleting, "", ""); err != nil {
-		s.log.ErrorContext(ctx, "falha ao marcar a sandbox anterior para apagar", "sandbox", old.ID, "erro", err)
-		return
+		s.log.ErrorContext(ctx, "a sandbox nova não ficou com os prints e os vínculos; a anterior não será apagada", "sandbox", old.ID, "nova", moved.ID, "erro", err)
+		return nil
 	}
 	s.Audit(end, user, "sandbox.delete", old.ID, "substituída por outra sandbox")
 	start := time.Now()
-	err := s.destroy(ctx, old)
-	s.measure(StateDeleting, start, err)
-	if err != nil {
-		s.finish(ctx, old.ID, StateDeleting, "", err)
-		return
+	if err := s.destroy(ctx, old); err != nil {
+		s.finish(ctx, old.ID, StateDeleting, start, "", err)
+		return nil
 	}
+	s.measure(StateDeleting, start, nil)
 	gone, cancel := ending(ctx) // outro: apagar pode ter gastado o de cima
 	defer cancel()
 	if err := s.store.DeleteSandbox(gone, old.ID); err != nil && !errors.Is(err, ErrNotFound) {
 		s.log.ErrorContext(ctx, "falha ao apagar registro da sandbox", "sandbox", old.ID, "erro", err)
 	}
+	return nil
 }
