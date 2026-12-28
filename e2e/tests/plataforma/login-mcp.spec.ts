@@ -83,7 +83,9 @@ test("cada pessoa entra com a própria conta num servidor MCP, e o token não ch
     await app.getByRole("button", { name: "Ir para a autorização" }).click()
     await app.getByRole("link", { name: "Autorizar", exact: true }).click()
     await expect(app.getByText(`Conectado a ${name}`)).toBeVisible()
-    await expect(app).toHaveURL(`${platform.url}/`)
+    // A URL inteira: nenhum parâmetro da autorização ficou nela.
+    await expect(app).toHaveURL(`${platform.url}/#/configuracoes/profiles`)
+    expect(new URL(app.url()).search).toBe("")
     // Mais de um acesso já passou: o de renovação só vale uma vez, e o token novo não se perdeu.
     await expect(async () => {
       expect((await use(id, entry, "buscar", "prazo-de-entrega")).text).toContain("achei: prazo-de-entrega")

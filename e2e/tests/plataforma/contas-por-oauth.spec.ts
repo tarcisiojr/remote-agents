@@ -69,7 +69,9 @@ for (const server of [
       await form.getByRole("button", { name: `Conectar no ${server.name}` }).click()
       await approve(app)
       await expect(app.getByText(`Conectado como @${username}`)).toBeVisible()
-      expect(app.url()).toBe(`${platform.url}/`)
+      // A URL inteira: nenhum parâmetro da autorização ficou nela.
+      await expect(app).toHaveURL(`${platform.url}/#/configuracoes/connections`)
+      expect(new URL(app.url()).search).toBe("")
       expect(await accountsOf(person.api)).toMatchObject([{ username, auth: "oauth" }])
     })
 

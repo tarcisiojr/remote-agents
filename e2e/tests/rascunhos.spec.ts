@@ -41,14 +41,12 @@ test("uma nota comprida não some ao trocar de seção, voltar nem fechar a aba"
     await expect(content).toHaveValue(written)
   })
 
-  await test.step("voltar no navegador também", async () => {
-    const asked = app.waitForEvent("dialog")
-    // O goBack do Playwright espera uma navegação, e a pessoa vai ficar.
-    await app.evaluate(() => setTimeout(() => history.back()))
-    const dialog = await asked
-    expect(dialog.type()).toBe("beforeunload")
-    await dialog.dismiss()
+  await test.step("voltar no navegador pergunta na tela, e ficar mantém o texto e o endereço", async () => {
+    await expect(app).toHaveURL(/#\/configuracoes\/memory$/)
+    await app.goBack()
+    await stay(app)
     await expect(content).toHaveValue(written)
+    await expect(app).toHaveURL(/#\/configuracoes\/memory$/)
   })
 
   await test.step("salva, ninguém pergunta mais", async () => {

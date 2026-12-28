@@ -33,7 +33,8 @@ test("o login que mudou de conta não chega a outra sandbox antes de a pessoa re
   await test.step("uma sandbox troca a conta, e a próxima não liga", async () => {
     await writeLogin(second.id, account(2))
     await refused("Terceira")
-    await app.reload()
+    // Fora da seção, que já faz a pergunta: a faixa é para quem está em outra tela.
+    await app.goto("/")
     await expect(question).toBeVisible()
     await app.getByRole("button", { name: "Conferir", exact: true }).click()
     await expect(app.getByText(account(1))).toBeVisible()
