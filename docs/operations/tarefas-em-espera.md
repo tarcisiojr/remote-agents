@@ -61,6 +61,6 @@ Se ela sair da fila sem confirmação, a issue e o cartão ficam como estão: a 
 
 ## Pela API
 
-As rotas estão em [API REST](../development/api-rest.md), e pedem o escopo `triggers:write`. O [webhook](../development/webhooks.md) `task.waiting` conta que uma tarefa entrou na fila, e `task.canceled`, que saiu sem começar. A auditoria registra `task.cancel`, `task.confirm` e a mudança de prazo.
+As rotas estão em [API REST](../development/api-rest.md), e pedem o escopo `triggers:write`. O [webhook](../development/webhooks.md) `task.waiting` conta que uma tarefa entrou na fila, e `task.canceled`, que saiu sem começar ou teve a sandbox cancelada antes de o agente começar. A auditoria registra `task.cancel`, `task.confirm` e a mudança de prazo.
 
 O porquê do desenho está no [ADR 0046](../adr/0046-tarefas-em-espera.md).

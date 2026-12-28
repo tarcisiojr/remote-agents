@@ -206,7 +206,7 @@ func (s *Service) working(live cp.LiveSandbox) bool {
 func (s *Service) follow(ctx context.Context, sp cp.Split, p cp.SplitPart, now view) error {
 	sb, err := s.store.GetSandbox(ctx, p.SandboxID)
 	if errors.Is(err, cp.ErrNotFound) {
-		return s.fail(ctx, sp, p, "a sandbox dela foi apagada")
+		return s.deleted(ctx, sp, p)
 	}
 	if err != nil {
 		return err
@@ -215,7 +215,7 @@ func (s *Service) follow(ctx context.Context, sp cp.Split, p cp.SplitPart, now v
 	case cp.StateFailed:
 		return s.fail(ctx, sp, p, "a sandbox falhou: "+sb.LastError)
 	case cp.StateDeleting:
-		return s.fail(ctx, sp, p, "a sandbox dela foi apagada")
+		return s.deleted(ctx, sp, p)
 	case cp.StateSuspending, cp.StateSuspended, cp.StateResuming: // religada depressa, só se vê uma delas
 		if p.Paused {
 			return nil
@@ -228,6 +228,17 @@ func (s *Service) follow(ctx context.Context, sp cp.Split, p cp.SplitPart, now v
 		return s.session(ctx, sp, p, sb, now)
 	}
 	return s.late(ctx, sp, p)
+}
+
+// deleted para a parte cuja sandbox alguém apagou. Antes de o agente começar, foi um cancelamento, e
+// não se avisa como falha: a parte espera que a refaçam ou a dispensem.
+func (s *Service) deleted(ctx context.Context, sp cp.Split, p cp.SplitPart) error {
+	if p.State != cp.PartStarting {
+		return s.fail(ctx, sp, p, "a sandbox dela foi apagada")
+	}
+	return s.mark(ctx, sp.ID, p, func(p *cp.SplitPart) {
+		p.End(cp.PartFailed, "a sandbox dela foi cancelada antes de o agente começar", s.now().UTC())
+	})
 }
 
 // late desiste de quem não ficou pronta a tempo.

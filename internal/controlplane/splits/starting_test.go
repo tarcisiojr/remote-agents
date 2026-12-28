@@ -1,6 +1,7 @@
 package splits_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -26,4 +27,28 @@ func TestAParteEsperaOQueOProviderPrecisa(t *testing.T) {
 			t.Errorf("%v: deveria desistir: %+v", budget, p)
 		}
 	}
+}
+
+// Cancelar a sandbox de uma parte que nem começou não é uma falha dela: a parte espera a pessoa, sem
+// aviso.
+func TestCancelarASandboxDeUmaParteNaoAvisaFalha(t *testing.T) {
+	h := newScene(t)
+	box := &inbox{}
+	h.Svc.UseNotifier(box, "")
+	h.relay.silent = true
+	id := h.create(request("api", "tela"))
+	h.round()
+	if p := h.part(id, "p1"); p.State != cp.PartStarting {
+		t.Fatalf("%+v", p)
+	}
+	h.must(h.Svc.Delete(ctx, h.Ana, h.part(id, "p1").SandboxID))
+	h.Svc.Wait()
+	h.round()
+	if p := h.part(id, "p1"); p.State != cp.PartFailed || !strings.Contains(p.Detail, "cancelada antes de o agente começar") {
+		t.Errorf("%+v", p)
+	}
+	if got := box.take(h); got != "" {
+		t.Errorf("avisou: %s", got)
+	}
+	h.must(h.s.Retry(ctx, h.Ana, id, "p1"))
 }

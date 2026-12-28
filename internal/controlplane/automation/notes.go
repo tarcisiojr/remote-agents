@@ -203,7 +203,7 @@ func (a *Service) answer(ctx context.Context, t cp.Trigger, task cp.Task, in Not
 	if t.Listen == cp.ListenAll {
 		return // nem todo comentário é para o agente: ele fala se tiver o que dizer
 	}
-	if err != nil && a.toldFailure(ctx, task) {
+	if err != nil && a.toldFailure(ctx, task, err) {
 		return
 	}
 	reply := "Recebido. O agente está cuidando disso e responde na issue."
@@ -220,6 +220,9 @@ func (a *Service) answer(ctx context.Context, t cp.Trigger, task cp.Task, in Not
 		// O motivo pode ter dados do ambiente, e a issue pode ser pública.
 		reply = "Não consegui levar este comentário ao agente. O motivo está no Remote Agents, em Configurações > Automação."
 	}
+	if dropped, ok := errors.AsType[*droppedError](err); ok {
+		reply = "O agente não recebeu este comentário: " + dropped.reason + ". " + askAgain(t)
+	}
 	// Lida de novo: a entrega pode levar minutos, e a conta pode ter perdido o repositório.
 	account, err := a.accounts.TriggerAccount(ctx, t)
 	if err != nil {
@@ -233,10 +236,13 @@ func (a *Service) answer(ctx context.Context, t cp.Trigger, task cp.Task, in Not
 	a.commentFailed(ctx, t, account, comment(ctx, account.BaseURL, account.Token, in.Project, number, a.signed(ctx, t, account, a.noticeMark(ctx, t, task), reply, "")))
 }
 
-// toldFailure diz se a falha já foi contada na issue, por stageFailed.
-func (a *Service) toldFailure(ctx context.Context, task cp.Task) bool {
+// toldFailure diz se err já foi contado na issue, por stageFailed ou endDropped.
+func (a *Service) toldFailure(ctx context.Context, task cp.Task, err error) bool {
 	if _, ok := a.flowOf(ctx, task); !ok {
 		return false
+	}
+	if isDropped(err) {
+		return true
 	}
 	now, err := a.currentTask(ctx, task)
 	return err == nil && now.State == cp.TaskFailed

@@ -381,7 +381,10 @@ func (a *Service) fire(ctx context.Context, actor cp.User, t cp.Trigger) error {
 	a.countPlaybook(ctx, t)
 	a.RecordEvent(ctx, t.ID, "execução iniciada")
 	a.inBackground(func(ctx context.Context) {
-		if err := a.runScheduled(ctx, owner, t, task); err != nil {
+		err := a.runScheduled(ctx, owner, t, task)
+		if isDropped(err) {
+			a.RecordEvent(ctx, t.ID, "cancelada: "+err.Error())
+		} else if err != nil {
 			a.RecordEvent(ctx, t.ID, "falhou: "+err.Error())
 		}
 	})

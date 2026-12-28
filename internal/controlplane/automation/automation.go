@@ -236,6 +236,10 @@ func (a *Service) launch(owner cp.User, t cp.Trigger, task cp.Task, session, pro
 func (a *Service) inBackground(fn func(ctx context.Context)) { a.Go(a.ReadyTimeout+time.Minute, fn) }
 
 func (a *Service) fail(ctx context.Context, task cp.Task, sandboxID string, err error) error {
+	if dropped, ok := errors.AsType[*droppedError](err); ok {
+		a.endDropped(ctx, task, sandboxID, dropped)
+		return err
+	}
 	a.log.Error("tarefa autônoma falhou", "tarefa", task.ID, "erro", err)
 	if a.endAsked(ctx, task) { // a pessoa já a tinha dado por concluída
 		return err
@@ -248,7 +252,7 @@ func (a *Service) fail(ctx context.Context, task cp.Task, sandboxID string, err 
 
 func (a *Service) run(ctx context.Context, owner cp.User, t cp.Trigger, task cp.Task, session, prompt string) error {
 	sb, err := a.openSandbox(ctx, owner, t, task, t.Blueprint)
-	if err != nil && t.Blueprint == cp.AutoBlueprint && sb.ID != "" {
+	if err != nil && !isDropped(err) && t.Blueprint == cp.AutoBlueprint && sb.ID != "" {
 		// Um blueprint preparado por agente que não sobe não pode parar o repositório.
 		if def, defErr := a.blueprints.Default(ctx); defErr == nil && def.ID != sb.Blueprint {
 			a.log.Warn("o blueprint automático não subiu; usando o padrão", "tarefa", task.ID, "blueprint", sb.Blueprint, "erro", err)
@@ -261,15 +265,19 @@ func (a *Service) run(ctx context.Context, owner cp.User, t cp.Trigger, task cp.
 	if err != nil {
 		return a.fail(ctx, task, sb.ID, err)
 	}
+	giveUp := func(what string, err error) error {
+		if err = a.orDropped(ctx, sb.ID, fmt.Errorf("%s: %w", what, err)); !isDropped(err) {
+			a.discard(ctx, owner, sb.ID)
+		}
+		return a.fail(ctx, task, sb.ID, err)
+	}
 	cmd, err := a.taskCommand(ctx, t, task, sb, false, prompt)
 	if err != nil {
-		a.discard(ctx, owner, sb.ID)
-		return a.fail(ctx, task, sb.ID, fmt.Errorf("escolhendo o agente da tarefa: %w", err))
+		return giveUp("escolhendo o agente da tarefa", err)
 	}
 	a.setStage(ctx, task, cp.StageWorking) // antes: o agente pode perguntar em seguida
 	if _, err := a.svc.OpenSession(ctx, a.sessions, sb, cp.SessionRequest{Name: session, Launch: cmd, Mark: a.svc.TaskMark(ctx, t, task, owner)}); err != nil {
-		a.discard(ctx, owner, sb.ID)
-		return a.fail(ctx, task, sb.ID, fmt.Errorf("abrindo a sessão do agente: %w", err))
+		return giveUp("abrindo a sessão do agente", err)
 	}
 	if err := a.store.UpdateTask(ctx, task.ID, sb.ID, session, cp.TaskRunning, ""); err != nil {
 		return err
@@ -280,27 +288,31 @@ func (a *Service) run(ctx context.Context, owner cp.User, t cp.Trigger, task cp.
 }
 
 // openSandbox cria a sandbox da tarefa e espera por ela. Se ela não subir, é
-// apagada, e o erro vem com a sandbox que falhou.
+// apagada, e o erro vem com a sandbox que falhou. Se alguém a cancelou, o erro é droppedError.
 func (a *Service) openSandbox(ctx context.Context, owner cp.User, t cp.Trigger, task cp.Task, blueprint string) (cp.Sandbox, error) {
 	conn, err := a.accounts.TriggerConnection(ctx, t)
 	if err != nil && !cp.NoAccount(err) { // sem conta, o repositório pode ser público
 		return cp.Sandbox{}, fmt.Errorf("escolhendo a conta de código: %w", err)
 	}
-	if sb, ok := a.claimWarm(ctx, owner, t, task, blueprint, conn.ID); ok {
-		return sb, nil
+	if sb, ok, err := a.claimWarm(ctx, owner, t, task, blueprint, conn.ID); ok || err != nil {
+		return sb, err
 	}
 	sb, err := a.svc.CreateSandbox(ctx, owner, cp.CreateSandboxRequest{Title: taskTitle(task.Title), Auto: true, Agent: t.Agent, Blueprint: blueprint, RepoURL: t.RepoURL, ConnectionID: conn.ID, TeamID: t.TeamID, OwnVariables: t.OwnVariables})
 	if err != nil {
 		return cp.Sandbox{}, fmt.Errorf("criando a sandbox: %w", err)
 	}
-	if err = a.assign(ctx, t, task, sb); err == nil {
-		err = a.waitReady(ctx, sb.ID)
-	}
-	if err != nil {
+	if err = a.settleIn(ctx, t, task, sb); err != nil && !isDropped(err) {
 		a.discard(ctx, owner, sb.ID)
-		return sb, err
 	}
-	return sb, nil
+	return sb, err
+}
+
+// settleIn liga a sandbox à tarefa e espera por ela.
+func (a *Service) settleIn(ctx context.Context, t cp.Trigger, task cp.Task, sb cp.Sandbox) error {
+	if err := a.assign(ctx, t, task, sb); err != nil {
+		return a.orDropped(ctx, sb.ID, err)
+	}
+	return a.waitReady(ctx, sb.ID)
 }
 
 // assign liga a sandbox à tarefa. A partir daí ela segue a conta do gatilho
@@ -344,11 +356,15 @@ func (a *Service) discard(ctx context.Context, owner cp.User, sandboxID string) 
 	}
 }
 
-// waitReady espera a sandbox rodar e o agentd conectar ao Relay.
+// waitReady espera a sandbox rodar e o agentd conectar ao Relay. Se alguém a apagou, ou cancelou a
+// retomada dela, o erro é droppedError.
 func (a *Service) waitReady(ctx context.Context, sandboxID string) error {
 	deadline := time.Now().Add(a.ReadyTimeout)
 	for time.Now().Before(deadline) {
 		sb, err := a.store.GetSandbox(ctx, sandboxID)
+		if dropped := droppedBy(sb, err); dropped != nil {
+			return dropped
+		}
 		if err != nil {
 			return err
 		}

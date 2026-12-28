@@ -10,41 +10,41 @@ import (
 
 // claimWarm tenta começar a tarefa numa sandbox da reserva do gatilho que use a
 // conta connectionID. Se ela não subir, é apagada e a tarefa segue com uma nova.
-func (a *Service) claimWarm(ctx context.Context, owner cp.User, t cp.Trigger, task cp.Task, blueprint, connectionID string) (cp.Sandbox, bool) {
+func (a *Service) claimWarm(ctx context.Context, owner cp.User, t cp.Trigger, task cp.Task, blueprint, connectionID string) (cp.Sandbox, bool, error) {
 	if t.Warm == 0 {
-		return cp.Sandbox{}, false
+		return cp.Sandbox{}, false, nil
 	}
 	if err := a.svc.Room(ctx, owner.ID, t.TeamID, false); err != nil {
-		return cp.Sandbox{}, false // a reserva fica para quando a tarefa tiver vaga
+		return cp.Sandbox{}, false, nil // a reserva fica para quando a tarefa tiver vaga
 	}
 	chosen, err := a.svc.ChooseBlueprint(ctx, owner, blueprint, t.RepoURL)
 	if err == nil {
 		err = a.svc.CheckTeamBlueprint(ctx, t.TeamID, chosen, t.Agent)
 	}
 	if err != nil {
-		return cp.Sandbox{}, false // a criação diz o motivo
+		return cp.Sandbox{}, false, nil // a criação diz o motivo
 	}
 	sb, err := a.svc.ClaimWarm(ctx, owner, t.ID, chosen, connectionID, taskTitle(task.Title), t.OwnVariables)
 	if sb.ID == "" && (errors.Is(err, cp.ErrNotFound) || noRunningRoom(err)) {
-		return cp.Sandbox{}, false // sem reserva, ou sem vaga: a criação faz a tarefa esperar
+		return cp.Sandbox{}, false, nil // sem reserva, ou sem vaga: a criação faz a tarefa esperar
 	}
 	if err == nil {
-		err = a.assign(ctx, t, task, sb)
+		err = a.settleIn(ctx, t, task, sb)
 	}
-	if err == nil {
-		err = a.waitReady(ctx, sb.ID)
+	if isDropped(err) {
+		return sb, false, err
 	}
 	if err != nil {
 		a.log.Warn("a reserva do gatilho não subiu; criando uma sandbox nova", "gatilho", t.ID, "sandbox", sb.ID, "erro", err)
 		if sb.ID != "" {
 			a.discard(ctx, owner, sb.ID)
 		}
-		return cp.Sandbox{}, false
+		return cp.Sandbox{}, false, nil
 	}
 	if a.profiles != nil {
 		a.profiles.Refresh(ctx, sb.ID)
 	}
-	return sb, true
+	return sb, true, nil
 }
 
 // KeepWarm repõe as reservas dos gatilhos: cria as que faltam, desliga as que

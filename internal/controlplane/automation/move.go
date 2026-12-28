@@ -97,10 +97,15 @@ func (a *Service) sandboxTask(ctx context.Context, sb cp.Sandbox) (cp.Task, bool
 func (a *Service) backToOld(ctx context.Context, owner cp.User, old cp.Sandbox, moveErr error) (cp.Sandbox, error) {
 	a.log.Warn("a troca de sandbox falhou; voltando à anterior", "sandbox", old.ID, "erro", moveErr)
 	if _, err := a.svc.Resume(ctx, owner, old.ID); err != nil {
-		return old, errors.Join(moveErr, err)
+		return old, &notBackError{errors.Join(moveErr, err)}
 	}
 	return old, moveErr
 }
+
+// notBackError é a troca que falhou sem que a sandbox anterior pudesse religar.
+type notBackError struct{ error }
+
+func (e *notBackError) Unwrap() error { return e.error }
 
 // stayed avisa o agente de que a troca nem começou. A sandbox não parou, e a sessão dele, a da
 // tarefa inclusive, segue aberta: não há o que religar, nem sessão a abrir. O agente parou à
@@ -168,6 +173,9 @@ func (a *Service) continueMoved(ctx context.Context, owner cp.User, old, target 
 		return
 	}
 	if err := a.waitReady(ctx, target.ID); err != nil {
+		if off, ok := errors.AsType[*notBackError](moveErr); ok && isDropped(err) { // ninguém a suspendeu: ela não religou
+			err = off
+		}
 		a.log.Error("a sandbox da troca não ficou pronta", "sandbox", target.ID, "erro", err)
 		if hasTask {
 			_ = a.fail(ctx, task, target.ID, err)
