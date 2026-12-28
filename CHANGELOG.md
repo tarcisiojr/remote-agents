@@ -4,6 +4,23 @@ O que muda para quem instala e usa o Remote Agents. O formato segue o [Keep a Ch
 
 ## [Não lançado]
 
+No Kubernetes, uma sandbox que demora a iniciar diz o que falta e não é mais dada como falha enquanto o cluster anda. Não há migração do banco.
+
+### Adicionado
+
+- **O que falta para a sandbox ligar**, na lista e na busca, ao criar e ao retomar: esperando um nó, conectando os discos, baixando a imagem, conferindo o login ou ligando. Na API, é o campo `stage`.
+- **`sandboxes.startLimit`** no chart (`CP_KUBE_START_LIMIT`): o máximo da espera inteira, 15 minutos por padrão e até 30.
+
+### Mudado
+
+- **`sandboxes.startTimeout` conta só o tempo sem nada andar.** Cada passo do cluster recomeça a conta: nó pedido ou escolhido, disco conectado, imagem baixada, login conferido. Quem aumentou o prazo por causa de nós criados sob demanda pode voltar ao padrão ([os dois prazos](docs/architecture/08-implantacao.md), [ADR 0072](docs/adr/0072-esperar-enquanto-a-sandbox-anda.md)).
+- **As mensagens de uma sandbox que não iniciou não citam mais o nome do nó, do volume nem o registry.** O texto do cluster fica no log do control plane.
+
+### Corrigido
+
+- **Uma sandbox que passava do prazo mostrava `context deadline exceeded` e o endereço da API do cluster.** Agora diz em que etapa parou e que Retomar segue dali.
+- **Uma falha passageira da API do cluster não encerra mais a criação** nem as outras esperas; uma recusa continua falhando na hora.
+
 ## [0.18.0] - 2026-12-28
 
 Atualizar a plataforma no Kubernetes não deixa mais as sandboxes sem internet. As conexões abertas ainda caem uma vez ao sair da 0.17 ou de uma anterior. Não há migração do banco.

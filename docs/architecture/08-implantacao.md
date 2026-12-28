@@ -66,9 +66,14 @@ Por ora, o que liga um pedido ao que ele causou é o `X-Request-Id`, presente no
 | Endurecimento | Perfil `restricted` imposto pelo namespace, sem token de service account |
 | Rede | Tudo negado, menos Relay e proxy de saída. Sem DNS |
 
-Configuração: `CP_KUBE_NAMESPACE` (`ra-exec`), `CP_KUBE_RUNTIME_CLASS` (ex.: `kata`), `CP_KUBE_STORAGE_CLASS`, `CP_KUBE_WORKSPACE_SIZE` (20Gi), `CP_KUBE_HOME_SIZE` (5Gi), `CP_KUBE_LOGIN_SIZE` (1Gi), `CP_KUBE_LOGIN_ACCESS_MODE` (`ReadWriteOnce`), `CP_KUBE_LOGIN_STORAGE_CLASS` (vazia, vale a `CP_KUBE_STORAGE_CLASS`), `CP_KUBE_START_TIMEOUT` (3m), `CP_KUBE_READY_SLOTS` (0) e `CP_KUBE_READY_SLOT_MEMORY_MB` (2048).
+Configuração: `CP_KUBE_NAMESPACE` (`ra-exec`), `CP_KUBE_RUNTIME_CLASS` (ex.: `kata`), `CP_KUBE_STORAGE_CLASS`, `CP_KUBE_WORKSPACE_SIZE` (20Gi), `CP_KUBE_HOME_SIZE` (5Gi), `CP_KUBE_LOGIN_SIZE` (1Gi), `CP_KUBE_LOGIN_ACCESS_MODE` (`ReadWriteOnce`), `CP_KUBE_LOGIN_STORAGE_CLASS` (vazia, vale a `CP_KUBE_STORAGE_CLASS`), `CP_KUBE_START_TIMEOUT` (3m), `CP_KUBE_START_LIMIT` (15m), `CP_KUBE_READY_SLOTS` (0) e `CP_KUBE_READY_SLOT_MEMORY_MB` (2048).
 
-**Se o cluster cria nós sob demanda**, aumente `sandboxes.startTimeout` (de `1m` a `5m`). Um nó novo pode levar mais de dois minutos só para aceitar sandboxes, fora os discos e as imagens, e a primeira passaria do prazo padrão.
+**A espera por uma sandbox que inicia tem dois prazos** ([ADR 0072](../adr/0072-esperar-enquanto-a-sandbox-anda.md)):
+
+- `sandboxes.startTimeout` (3 minutos, de `1m` a `5m`) é quanto se espera **sem nada andar**. Cada passo que o cluster mostra recomeça a conta: um nó novo pedido ou escolhido, um disco conectado, uma imagem baixada, o login conferido. Com a conferência do login, ele ganha 2 minutos.
+- `sandboxes.startLimit` (15 minutos, até `30m`) é o máximo da espera inteira, mesmo com algo andando.
+
+Enquanto isso, a tela diz o que falta: um nó, os discos, a imagem, a conferência do login ou só ligar. **Se o cluster cria nós sob demanda** e o autoscaler demora a pedir um, aumente `startTimeout`; se a primeira imagem num nó novo leva muitos minutos para baixar, também, porque um download não mostra passos no meio. Uma imagem que não existe ou um contêiner que cai ao ligar continuam falhando na hora. O nome do nó, do volume e da imagem ficam só no log do control plane, para quem administra.
 
 **Se criar uma sandbox demora por causa do nó ou dos discos**, ligue as [vagas prontas](../operations/vagas-prontas.md) (`sandboxes.readySlots`): o cluster guarda o lugar e os discos já conectados da próxima. Cada vaga custa a memória de uma sandbox e dois discos, e pode manter um nó ligado.
 
