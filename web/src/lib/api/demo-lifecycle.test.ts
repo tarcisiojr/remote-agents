@@ -44,7 +44,7 @@ describe("API de demonstração", () => {
       code: "running_limit",
       sandboxes: expect.arrayContaining([{ id: "sbx-web", title: undefined }]),
     })
-    await api.suspendSandbox("sbx-web")
+    await api.suspendSandbox("sbx-web", "running")
     await expect(api.resumeSandbox("sbx-antiga")).resolves.toMatchObject({ state: "resuming" })
   })
 

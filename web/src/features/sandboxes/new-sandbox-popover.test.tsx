@@ -227,7 +227,7 @@ it("no limite de ligadas, suspende uma e cria sem perder o formulário", async (
   await user.click(screen.getByRole("button", { name: "Criar sandbox" }))
   await user.click(await screen.findByRole("button", { name: "Suspender Fila e continuar" }))
   await waitFor(() => expect(onCreated).toHaveBeenCalledWith("sbx-1"))
-  expect(api.suspendSandbox).toHaveBeenCalledWith("sbx-9")
+  expect(api.suspendSandbox).toHaveBeenCalledWith("sbx-9", "running")
   expect(api.createSandbox).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Corrigir o login" }))
   expect(toast.error).not.toHaveBeenCalled()
 })

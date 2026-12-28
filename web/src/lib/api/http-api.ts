@@ -418,9 +418,9 @@ export function createHttpApi(fetcher: typeof fetch = fetch): PlatformApi {
       ),
     rejectProposal: (id) => mutate(`/v1/blueprint-proposals/${encodeURIComponent(id)}`, "DELETE", undefined, fetcher),
     createSandbox: (req) => mutate("/v1/sandboxes", "POST", req, fetcher),
-    suspendSandbox: (id) => mutate(`${sbx(id)}/suspend`, "POST", undefined, fetcher),
+    suspendSandbox: (id, seen) => mutate(`${sbx(id)}/suspend?state=${seen}`, "POST", undefined, fetcher),
     resumeSandbox: (id) => mutate(`${sbx(id)}/resume`, "POST", undefined, fetcher),
-    deleteSandbox: (id) => mutate(sbx(id), "DELETE", undefined, fetcher),
+    deleteSandbox: (id, seen) => mutate(`${sbx(id)}?state=${seen}`, "DELETE", undefined, fetcher),
     listSandboxAgents: (sandboxId) => request(`${sbx(sandboxId)}/agents`, undefined, fetcher),
     createSession: (sandboxId, name, agent, options = {}) =>
       mutate(

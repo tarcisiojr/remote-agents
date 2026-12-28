@@ -158,15 +158,15 @@ describe("operações do control plane", () => {
       )
     const api = createHttpApi(fetcher)
     await api.createSandbox({ blueprint: "linux-claude", repoUrl: "https://gitlab.com/a/b" })
-    await api.suspendSandbox("sbx-1")
+    await api.suspendSandbox("sbx-1", "running")
     await api.resumeSandbox("sbx-1")
-    await expect(api.deleteSandbox("sbx-1")).resolves.toBeUndefined()
+    await expect(api.deleteSandbox("sbx-1", "suspended")).resolves.toBeUndefined()
     const urls = fetcher.mock.calls.map((c) => `${c[1].method} ${c[0]}`)
     expect(urls).toEqual([
       "POST /api/v1/sandboxes",
-      "POST /api/v1/sandboxes/sbx-1/suspend",
+      "POST /api/v1/sandboxes/sbx-1/suspend?state=running",
       "POST /api/v1/sandboxes/sbx-1/resume",
-      "DELETE /api/v1/sandboxes/sbx-1",
+      "DELETE /api/v1/sandboxes/sbx-1?state=suspended",
     ])
     expect(fetcher.mock.calls[0][1].headers["Content-Type"]).toBe("application/json")
   })

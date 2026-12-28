@@ -2148,7 +2148,8 @@ export interface Task extends Permitted {
   branch: string
   /**
    * "waiting": espera uma vaga da pessoa ou do time, ou a verba dele; `detail` diz qual. "done": o MR
-   * foi aceito. "stopped": a sandbox da tarefa foi apagada. "canceled": saiu da fila sem começar.
+   * foi aceito. "stopped": a sandbox da tarefa foi apagada. "canceled": saiu da fila, ou a
+   * sandbox dela foi cancelada, antes de o agente começar.
    */
   state: "waiting" | "starting" | "running" | "failed" | "stopped" | "canceled" | "done"
   detail?: string
@@ -3372,9 +3373,11 @@ export interface PlatformApi {
   approveProposal(id: string, testRepo?: string): Promise<Blueprint>
   rejectProposal(id: string): Promise<void>
   createSandbox(req: CreateSandboxRequest): Promise<SandboxInfo>
-  suspendSandbox(id: string): Promise<SandboxInfo>
+  /** `seen` é o estado em que a pessoa a viu: se ela já não está nele, nada acontece, e o código é "state_changed". */
+  suspendSandbox(id: string, seen: SandboxState): Promise<SandboxInfo>
   resumeSandbox(id: string): Promise<SandboxInfo>
-  deleteSandbox(id: string): Promise<void>
+  /** `seen` é como em `suspendSandbox`. */
+  deleteSandbox(id: string, seen: SandboxState): Promise<void>
   /** Abre uma sessão; sem `agent`, vale o do blueprint, se homologado, ou o padrão. */
   createSession(sandboxId: string, name?: string, agent?: string, options?: SessionOptions): Promise<{ name: string }>
   /** Quais agentes homologados estão na sandbox. */

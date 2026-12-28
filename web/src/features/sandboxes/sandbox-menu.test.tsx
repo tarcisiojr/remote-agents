@@ -68,14 +68,14 @@ it("suspende e apaga depois de confirmar", async () => {
   await open(sandbox())
   expect(await screen.findByText(/github.com\/dono\/api @ main/)).toBeTruthy()
   await userEvent.click(await screen.findByRole("menuitem", { name: "Suspender" }))
-  await waitFor(() => expect(api.suspendSandbox).toHaveBeenCalledWith("sbx-abc"))
+  await waitFor(() => expect(api.suspendSandbox).toHaveBeenCalledWith("sbx-abc", "running"))
 
   await userEvent.click(screen.getByRole("button", { name: "Ações" }))
   await userEvent.click(await screen.findByRole("menuitem", { name: "Apagar sandbox" }))
   const dialog = await screen.findByRole("alertdialog")
   expect(within(dialog).getByText(/serão perdidos/)).toBeTruthy()
   await userEvent.click(within(dialog).getByRole("button", { name: "Apagar sandbox" }))
-  await waitFor(() => expect(api.deleteSandbox).toHaveBeenCalledWith("sbx-abc"))
+  await waitFor(() => expect(api.deleteSandbox).toHaveBeenCalledWith("sbx-abc", "running"))
 })
 
 it("retoma uma suspensa e avisa que guarda o trabalho não commitado", async () => {
@@ -110,7 +110,7 @@ it("cancela a criação depois de confirmar", async () => {
   expect(within(dialog).getByText(/some da lista.*O repositório não muda/)).toBeVisible()
   expect(within(dialog).getByRole("button", { name: "Continuar criando" })).toBeVisible()
   await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar criação" }))
-  await waitFor(() => expect(api.deleteSandbox).toHaveBeenCalledWith("sbx-abc"))
+  await waitFor(() => expect(api.deleteSandbox).toHaveBeenCalledWith("sbx-abc", "provisioning"))
   expect(api.suspendSandbox).not.toHaveBeenCalled()
 })
 
@@ -128,15 +128,54 @@ it("se ela ligou com a confirmação aberta, diz o que se perde agora", async ()
     within(dialog).getByText(/já está ligada.*não enviou ao repositório \(git push\) serão perdidos/)
   ).toBeVisible()
   expect(within(dialog).queryByRole("button", { name: "Cancelar criação" })).toBeNull()
-  expect(within(dialog).getByRole("button", { name: "Apagar sandbox" })).toBeVisible()
+  // O clique que já vinha para "Cancelar criação" não apaga a que acabou de ligar.
+  await userEvent.click(within(dialog).getByRole("button", { name: "Apagar sandbox" }))
+  expect(dialog).toBeVisible()
   expect(api.deleteSandbox).not.toHaveBeenCalled()
+  await new Promise((done) => setTimeout(done, 750))
+  await userEvent.click(within(dialog).getByRole("button", { name: "Apagar sandbox" }))
+  await waitFor(() => expect(api.deleteSandbox).toHaveBeenCalledWith("sbx-abc", "running"))
+})
+
+it("se ela ligou sem a tela saber, nada é apagado, e a confirmação volta com o que se perde", async () => {
+  api.deleteSandbox.mockRejectedValueOnce(Object.assign(new Error("mudou"), { code: "state_changed" }))
+  const { dialog, change } = await confirming(sandbox({ state: "provisioning" }), "Cancelar criação")
+  await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar criação" }))
+  await waitFor(() => expect(api.deleteSandbox).toHaveBeenCalledWith("sbx-abc", "provisioning"))
+  change({ state: "running" })
+  const again = await screen.findByRole("alertdialog", { name: "Apagar Login?" })
+  expect(within(again).getByText(/já está ligada, e nada foi apagado/)).toBeVisible()
+  expect(api.deleteSandbox).toHaveBeenCalledTimes(1)
+  expect(toast.error).not.toHaveBeenCalled()
+})
+
+it("a que mudou por outro motivo também pede outra confirmação", async () => {
+  api.deleteSandbox.mockRejectedValueOnce(Object.assign(new Error("mudou"), { code: "state_changed" }))
+  const { dialog, change } = await confirming(sandbox(), "Apagar sandbox")
+  await userEvent.click(within(dialog).getByRole("button", { name: "Apagar sandbox" }))
+  await waitFor(() => expect(api.deleteSandbox).toHaveBeenCalledTimes(1))
+  change({ state: "failed" })
+  expect(await screen.findByText(/mudou enquanto você confirmava, e nada foi apagado/)).toBeVisible()
+  change({ state: "deleting" })
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+})
+
+it("se a retomada terminou antes do cancelamento, diz que ela mudou", async () => {
+  api.suspendSandbox.mockRejectedValueOnce(Object.assign(new Error("agora está ligada"), { code: "state_changed" }))
+  await open(sandbox({ state: "resuming", connected: false }))
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Cancelar retomada" }))
+  await waitFor(() =>
+    expect(toast.error).toHaveBeenCalledWith("A sandbox mudou antes do seu pedido", {
+      description: "agora está ligada",
+    })
+  )
 })
 
 it("cancela a retomada sem confirmar, e apaga confirmando", async () => {
   await open(sandbox({ state: "resuming", connected: false }))
   expect(screen.queryByRole("menuitem", { name: "Suspender" })).toBeNull()
   await userEvent.click(await screen.findByRole("menuitem", { name: "Cancelar retomada" }))
-  await waitFor(() => expect(api.suspendSandbox).toHaveBeenCalledWith("sbx-abc"))
+  await waitFor(() => expect(api.suspendSandbox).toHaveBeenCalledWith("sbx-abc", "resuming"))
   expect(screen.queryByRole("alertdialog")).toBeNull()
 
   await userEvent.click(screen.getByRole("button", { name: "Ações" }))
@@ -144,7 +183,7 @@ it("cancela a retomada sem confirmar, e apaga confirmando", async () => {
   const dialog = await screen.findByRole("alertdialog")
   expect(within(dialog).queryByText(/já está ligada/)).toBeNull()
   await userEvent.click(within(dialog).getByRole("button", { name: "Apagar sandbox" }))
-  await waitFor(() => expect(api.deleteSandbox).toHaveBeenCalledWith("sbx-abc"))
+  await waitFor(() => expect(api.deleteSandbox).toHaveBeenCalledWith("sbx-abc", "resuming"))
 })
 
 it("quem não pode apagar nem suspender não cancela", async () => {
@@ -442,7 +481,7 @@ it("no limite de ligadas, suspende outra e retoma", async () => {
   expect(toast.error).not.toHaveBeenCalled()
   await userEvent.click(within(dialog).getByRole("button", { name: "Suspender Fila e continuar" }))
   await waitFor(() => expect(api.resumeSandbox).toHaveBeenCalledTimes(2))
-  expect(api.suspendSandbox).toHaveBeenCalledWith("sbx-1")
+  expect(api.suspendSandbox).toHaveBeenCalledWith("sbx-1", "running")
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 })
 
@@ -472,7 +511,7 @@ it("a de outra pessoa diz de quem é e só é suspensa com confirmação", async
   await userEvent.click(suspend)
   await userEvent.click(within(dialog).getByRole("button", { name: "Suspender mesmo assim" }))
   await waitFor(() => expect(api.resumeSandbox).toHaveBeenCalledTimes(2))
-  expect(api.suspendSandbox).toHaveBeenCalledWith("sbx-2")
+  expect(api.suspendSandbox).toHaveBeenCalledWith("sbx-2", "running")
 })
 
 it("retoma mesmo com o time sem verba, e conta que ele já passou", async () => {

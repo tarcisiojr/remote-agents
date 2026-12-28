@@ -80,7 +80,7 @@ it("sem o código, só oferece apagar", async () => {
   const dialog = await screen.findByRole("alertdialog")
   expect(within(dialog).getByText(/não acha o código dela/)).toBeTruthy()
   await userEvent.click(within(dialog).getByRole("button", { name: "Apagar sandbox" }))
-  await waitFor(() => expect(api.deleteSandbox).toHaveBeenCalledWith("sbx-abc"))
+  await waitFor(() => expect(api.deleteSandbox).toHaveBeenCalledWith("sbx-abc", "failed"))
 })
 
 it("quem só vê a sandbox lê o motivo, sem os botões", () => {

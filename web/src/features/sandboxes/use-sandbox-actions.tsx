@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from "react"
+import { useEffect, useRef, useState, type RefObject } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -13,7 +13,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { useHandoff } from "@/features/handoff/use-handoffs"
-import { api } from "@/lib/api"
+import { api, type ApiError } from "@/lib/api"
 import { monthName } from "@/lib/money"
 import { allows } from "@/lib/permissions"
 import { queryKeys } from "@/lib/query-keys"
@@ -24,6 +24,9 @@ import type { SandboxView } from "../sessions/model"
 import { RunningLimitDialog } from "./running-limit"
 
 type Action = "suspend" | "resume" | "delete"
+
+/** Quanto um clique em apagar espera depois de a confirmação mudar: ele era para o texto anterior. */
+const REREAD_MS = 700
 
 /**
  * Suspender, retomar e apagar uma sandbox, com as confirmações. Na que ainda liga,
@@ -36,25 +39,39 @@ export function useSandboxActions(sandbox: SandboxView, after?: RefObject<HTMLEl
   const [asking, setAsking] = useState<"recover" | "delete" | null>(null)
   // A confirmação foi aberta para cancelar a criação: se a sandbox liga antes, ela diz isso.
   const [canceling, setCanceling] = useState(false)
+  // Alguém confirmou, mas a sandbox já era outra: nada foi feito, e a confirmação volta com o que ela é agora.
+  const [changed, setChanged] = useState(false)
+  const seen = useRef({ state: sandbox.state, at: 0 })
   const queryClient = useQueryClient()
   const handoff = useHandoff(sandbox.id, asking === "delete" && allows(sandbox, "sandbox:handoff"))
   const possible = availableActions(sandbox.state)
+  useEffect(() => {
+    if (seen.current.state !== sandbox.state) seen.current = { state: sandbox.state, at: Date.now() }
+  }, [sandbox.state])
   const run = useMutation({
     mutationFn: async (action: Action) => {
       if (action === "suspend") {
-        await api.suspendSandbox(sandbox.id)
+        await api.suspendSandbox(sandbox.id, sandbox.state)
       } else if (action === "resume") {
         await api.resumeSandbox(sandbox.id)
       } else {
-        await api.deleteSandbox(sandbox.id)
+        await api.deleteSandbox(sandbox.id, sandbox.state)
       }
     },
     onSuccess: (_, action) => {
       if (action === "resume" && sandbox.teamId) void warnOverBudget(sandbox.teamId)
       return queryClient.invalidateQueries({ queryKey: queryKeys.sandboxes })
     },
-    onError: (err: Error) => {
-      if (!runningLimit(err)) {
+    onError: async (err: Error, action) => {
+      if ((err as Partial<ApiError>).code === "state_changed") {
+        await queryClient.invalidateQueries({ queryKey: queryKeys.sandboxes })
+        if (action === "delete") {
+          setChanged(true)
+          setAsking("delete")
+        } else {
+          toastError("A sandbox mudou antes do seu pedido")(err)
+        }
+      } else if (!runningLimit(err)) {
         toastError("Não foi possível concluir a ação")(err)
       }
     },
@@ -72,6 +89,13 @@ export function useSandboxActions(sandbox: SandboxView, after?: RefObject<HTMLEl
   }
   const close = (open: boolean) => !open && setAsking(null)
   const creating = sandbox.state === "provisioning"
+  // A que ligou não some mais por um cancelamento: apagá-la pede outra confirmação.
+  const changedText =
+    canceling && sandbox.state === "running"
+      ? "A sandbox já está ligada, e nada foi apagado. "
+      : changed
+        ? "A sandbox mudou enquanto você confirmava, e nada foi apagado. "
+        : ""
   const recoverable = sandbox.loss === "container" || sandbox.loss === "home"
 
   return {
@@ -92,6 +116,7 @@ export function useSandboxActions(sandbox: SandboxView, after?: RefObject<HTMLEl
     },
     askDelete: () => {
       setCanceling(creating)
+      setChanged(false)
       setAsking("delete")
     },
     dialogs: (
@@ -128,7 +153,7 @@ export function useSandboxActions(sandbox: SandboxView, after?: RefObject<HTMLEl
           </AlertDialogContent>
         </AlertDialog>
 
-        <AlertDialog open={asking === "delete"} onOpenChange={close}>
+        <AlertDialog open={asking === "delete" && possible.includes("delete")} onOpenChange={close}>
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>
@@ -137,13 +162,19 @@ export function useSandboxActions(sandbox: SandboxView, after?: RefObject<HTMLEl
               <AlertDialogDescription aria-live="polite">
                 {creating
                   ? cancelText(sandbox)
-                  : `${canceling && sandbox.state === "running" ? "A sandbox já está ligada. " : ""}${deleteText(sandbox)} Seu login no Claude Code continua valendo nas outras sandboxes.`}
+                  : `${changedText}${deleteText(sandbox)} Seu login no Claude Code continua valendo nas outras sandboxes.`}
                 {handoff.data?.offer && ` A oferta do trabalho a ${handoff.data.offer.name} é cancelada.`}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>{creating ? "Continuar criando" : "Cancelar"}</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" onClick={() => run.mutate("delete")}>
+              <AlertDialogAction
+                variant="destructive"
+                onClick={(e) => {
+                  if (Date.now() - seen.current.at < REREAD_MS) e.preventBaseUIHandler()
+                  else run.mutate("delete")
+                }}
+              >
                 {creating ? "Cancelar criação" : "Apagar sandbox"}
               </AlertDialogAction>
             </AlertDialogFooter>

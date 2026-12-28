@@ -1682,6 +1682,12 @@ export function createDemoApi(options: DemoApiOptions = {}): PlatformApi {
     return info(sbx)
   }
 
+  const expectState = (id: string, seen: SandboxState) => {
+    if (find(id).state !== seen) {
+      throw new ApiError(409, "state_changed", "A sandbox mudou de estado. Nada foi feito: confira e peça de novo.")
+    }
+  }
+
   const budgets = demoBudgets(now)
   /** O mês em que o time atingiu a verba, se ela impede. */
   const blockedBudget = async (teamId?: string): Promise<Policy["budget"]> => {
@@ -2647,7 +2653,8 @@ export function createDemoApi(options: DemoApiOptions = {}): PlatformApi {
       countPlaybook(req.playbookId)
       return info(find(id))
     },
-    async suspendSandbox(id) {
+    async suspendSandbox(id, seen) {
+      expectState(id, seen)
       const suspending = transition(id, ["running", "resuming"], "suspending")
       find(id).suspendedAt = now()
       return suspending
@@ -2661,8 +2668,8 @@ export function createDemoApi(options: DemoApiOptions = {}): PlatformApi {
       sbx.loss = undefined
       return resuming
     },
-    async deleteSandbox(id) {
-      find(id)
+    async deleteSandbox(id, seen) {
+      expectState(id, seen)
       sandboxes.delete(id)
     },
     async listSandboxAgents(sandboxId) {

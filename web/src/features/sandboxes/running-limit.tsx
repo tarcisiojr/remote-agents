@@ -39,7 +39,7 @@ function RunningList({
 }) {
   const queryClient = useQueryClient()
   const suspend = useMutation({
-    mutationFn: (id: string) => api.suspendSandbox(id),
+    mutationFn: (id: string) => api.suspendSandbox(id, "running"),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.sandboxes })
       onFreed()
