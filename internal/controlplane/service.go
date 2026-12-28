@@ -16,7 +16,6 @@ import (
 	"remote-agents/internal/agenttoken"
 	"remote-agents/internal/controlplane/provider"
 	"remote-agents/internal/controlplane/scm"
-	"remote-agents/internal/ids"
 	"remote-agents/internal/protocol"
 )
 
@@ -184,6 +183,7 @@ type ServiceStore interface {
 	SandboxStore
 	AgentCredentialStore
 	RepoBaseStore
+	ReadySlotStore
 	LinkStore
 	FirstPromptStore
 	PrintStore
@@ -260,6 +260,7 @@ type Service struct {
 	// lastBeat é a última batida do uso antes de a plataforma subir; ver StartUsage.
 	lastBeat time.Time
 	sumMu    sync.Mutex
+	slots    readySlots
 	sum      *teamSum // a soma do gasto em andamento; nil, nenhuma
 }
 
@@ -387,30 +388,38 @@ func (s *Service) CreateSandbox(ctx context.Context, user User, req CreateSandbo
 	}
 	quota := limits.quota(0)
 	quota.Reserve = req.Pool != ""
-	id := ids.New("sbx-")
-	sb := Sandbox{ID: id, OwnerID: user.ID, TeamID: req.TeamID, ConnectionID: conn.ID, OriginTeam: bp.Origin(), AccountTeam: bp.AccountTeam, Title: title, TitleByUser: title != "" && !req.Auto, Blueprint: bp.ID, RepoURL: req.RepoURL, Branch: req.Branch, SaveWIP: req.SaveWIP && req.RepoURL != "", Pool: req.Pool, Size: req.Size, Docker: &bp.Docker, Browser: bp.Browser, ImageDigest: bp.Proof.Digest, State: StateProvisioning}
+	var own *VariableChoice
+	if req.Auto || req.Pool != "" { // foi a plataforma que a abriu
+		choice, err := req.OwnVariables.Clean()
+		if err != nil {
+			return Sandbox{}, err
+		}
+		own = &choice
+	}
+	id, slotted := s.sandboxID(ctx, user.ID, bp) // daqui a save, nada pode falhar: a vaga ficaria tomada
+	sb := Sandbox{ID: id, OwnerID: user.ID, TeamID: req.TeamID, ConnectionID: conn.ID, OriginTeam: bp.Origin(), AccountTeam: bp.AccountTeam, Title: title, TitleByUser: title != "" && !req.Auto, Blueprint: bp.ID, RepoURL: req.RepoURL, Branch: req.Branch, SaveWIP: req.SaveWIP && req.RepoURL != "", Pool: req.Pool, Size: req.Size, Docker: &bp.Docker, Browser: bp.Browser, ImageDigest: bp.Proof.Digest, OwnVariables: own, State: StateProvisioning}
 	sb.ReadWith(conn.TeamID)
 	if sb.Reviewer() {
 		sb.NetworkLimit = []string{} // só os destinos do agente
 	}
-	if req.Auto || req.Pool != "" { // foi a plataforma que a abriu
-		own, err := req.OwnVariables.Clean()
-		if err != nil {
-			return Sandbox{}, err
-		}
-		sb.OwnVariables = &own
-	}
-	save := func() error { return s.store.CreateSandbox(ctx, sb, quota) }
+	save := func(ctx context.Context) error { return s.store.CreateSandbox(ctx, sb, quota) }
 	if h := req.Handoff; h != nil {
 		sb.OriginTeam, sb.AccountTeam = JoinOrigins(sb.OriginTeam, h.OriginTeam), JoinOrigins(sb.AccountTeam, h.AccountTeam)
 		now := s.now().UTC()
-		save = func() error { return s.store.AcceptHandoff(ctx, h.ID, now, sb, h.brief(id, now), quota) }
+		save = func(ctx context.Context) error {
+			return s.store.AcceptHandoff(ctx, h.ID, now, sb, h.brief(id, now), quota)
+		}
 	}
 	if p := req.Part; p != nil {
 		p.inherit(&sb)
-		save = func() error { return s.store.StartPart(ctx, p.Place(id), sb, quota) }
+		save = func(ctx context.Context) error { return s.store.StartPart(ctx, p.Place(id), sb, quota) }
 	}
-	if err := save(); err != nil {
+	saving, cancel := context.WithTimeout(ctx, slotClaim)
+	defer cancel()
+	if err := save(saving); err != nil {
+		if slotted {
+			s.returnSlot(ctx, id, err)
+		}
 		return Sandbox{}, s.nameRunning(ctx, user, user.ID, sb.TeamID, err)
 	}
 	if prompt != "" { // ela já existe: sem o pedido, a pessoa ainda pode escrevê-lo na sessão
@@ -432,11 +441,13 @@ func (s *Service) CreateSandbox(ctx context.Context, user User, req CreateSandbo
 		created.CreatedAt = s.now().UTC()
 		created.UpdatedAt = created.CreatedAt
 	}
-	s.async(ctx, func(ctx context.Context) { s.provision(ctx, user, sb, bp) })
+	s.async(ctx, func(ctx context.Context) { s.provision(ctx, user, sb, bp, slotted) })
 	return created, nil
 }
 
-func (s *Service) provision(ctx context.Context, user User, sb Sandbox, bp Blueprint) {
+// provision cria a sandbox no provider. slotted diz que ela tomou uma vaga pronta: clonar de novo
+// num disco já conectado leva menos que conectar o da cópia, que fica para quando não há vaga.
+func (s *Service) provision(ctx context.Context, user User, sb Sandbox, bp Blueprint, slotted bool) {
 	start := time.Now()
 	spec, err := s.newSpec(ctx, user, sb, bp)
 	if err == nil && spec.LoginVolume != "" {
@@ -446,8 +457,11 @@ func (s *Service) provision(ctx context.Context, user User, sb Sandbox, bp Bluep
 	known, fresh := false, false
 	if err == nil && s.wantsRepoBase(sb, bp) {
 		if base, known = s.repoBase(ctx, sb); known {
-			spec.TemplateVolume, spec.Env["AGENTD_REPO_BASE"] = base.Volume, "true"
 			fresh = s.now().Sub(base.CreatedAt) < repoBaseAge
+		}
+		known = known && !slotted
+		if known {
+			spec.TemplateVolume, spec.Env["AGENTD_REPO_BASE"] = base.Volume, "true"
 		}
 	}
 	var ref string
@@ -958,7 +972,7 @@ func (s *Service) destroy(ctx context.Context, sb Sandbox) error {
 			return err
 		}
 	}
-	for _, volume := range []string{WorkspaceVolume(sb.ID), HomeVolume(sb.ID)} {
+	for _, volume := range sandboxVolumes(sb.ID) {
 		if err := s.prov.DeleteVolume(ctx, volume); err != nil && !errors.Is(err, provider.ErrNotFound) {
 			return err
 		}

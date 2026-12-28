@@ -19,6 +19,7 @@ import (
 type Store struct {
 	repoBlueprints map[string]string
 	repoBases      []cp.RepoBase
+	readySlots     []cp.ReadySlot
 	mu             sync.Mutex
 	users          map[string]cp.User
 	sessions       map[string]cp.WebLogin

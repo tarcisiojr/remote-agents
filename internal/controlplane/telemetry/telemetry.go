@@ -91,18 +91,25 @@ type Telemetry struct {
 	scanDB    atomic.Int64 // de quando é a base de falhas, em segundos; 0 sem ela
 	// O que Watch dos blueprints contou na última passada.
 	runsWaiting, upkeepPaused atomic.Int64
+	born                      *metrics.Durations
+	slots                     atomic.Pointer[readySlots]
 	renewed                   atomic.Pointer[bool] // a última renovação do token do cofre; nil antes da primeira
 }
 
-var _ cp.Meter = (*Telemetry)(nil)
+var (
+	_ cp.Meter     = (*Telemetry)(nil)
+	_ cp.SlotMeter = (*Telemetry)(nil)
+)
 
 // New cria as medidas em reg.
 func New(reg *metrics.Registry) *Telemetry {
 	operation := metrics.Label{Name: "operation", Values: []string{cp.OperationCreate, cp.OperationResume, cp.OperationSuspend, cp.OperationDelete}}
 	t := &Telemetry{
 		reg:      reg,
-		routines: reg.Routines(cp.RoutineIdle, cp.RoutineRepoBases, cp.RoutineAgentImages, cp.RoutineAlerts, cp.RoutineReclaim, cp.RoutineLost, cp.RoutineUsage, cp.RoutineBudgets, cp.RoutineImages, cp.RoutineImageScans, cp.RoutineImageCleanup, cp.RoutineUpkeep, cp.RoutineNetwork, cp.RoutinePrints, cp.RoutineRetention, cp.RoutineDirectory, cp.RoutineSplits, webhooks.Routine, routineSchedules, routineDoneTasks),
+		routines: reg.Routines(cp.RoutineIdle, cp.RoutineRepoBases, cp.RoutineAgentImages, cp.RoutineAlerts, cp.RoutineReclaim, cp.RoutineLost, cp.RoutineUsage, cp.RoutineBudgets, cp.RoutineImages, cp.RoutineImageScans, cp.RoutineImageCleanup, cp.RoutineUpkeep, cp.RoutineNetwork, cp.RoutinePrints, cp.RoutineRetention, cp.RoutineDirectory, cp.RoutineSplits, cp.RoutineReadySlots, webhooks.Routine, routineSchedules, routineDoneTasks),
 		took:     reg.Durations("sandbox_operation_duration_seconds", "Duração das operações de sandbox que deram certo.", operationBuckets, operation),
+		born: reg.Durations("sandbox_create_duration_seconds", "Quanto o Docker ou o Kubernetes levou para criar cada sandbox, por uso de vaga pronta.", operationBuckets,
+			metrics.Label{Name: "slot", Values: []string{cp.SlotUsed, cp.SlotMissed, cp.SlotNone}}),
 		failures: reg.Counter("sandbox_operation_failures_total", "Operações de sandbox que falharam, por motivo.", operation,
 			metrics.Label{Name: "reason", Values: []string{reasonTimeout, reasonVault, reasonDocker, reasonMissing, reasonProvider, metrics.Other}}),
 		decisions: reg.Counter("lifecycle_decisions_total", "Decisões que a plataforma tomou sozinha.",
@@ -151,6 +158,16 @@ func New(reg *metrics.Registry) *Telemetry {
 		}
 	})
 	reg.Read([]metrics.Family{
+		{Name: "ready_slots", Help: "Vagas prontas para uma sandbox nova; ausente com o recurso desligado."},
+		{Name: "ready_slots_wanted", Help: "Quantas vagas prontas a instalação mantém; ausente com o recurso desligado."},
+	}, func() []metrics.Sample {
+		slots := t.slots.Load()
+		if slots == nil || slots.wanted == 0 {
+			return nil
+		}
+		return []metrics.Sample{{Name: "ready_slots", Value: float64(slots.ready)}, {Name: "ready_slots_wanted", Value: float64(slots.wanted)}}
+	})
+	reg.Read([]metrics.Family{
 		{Name: "vault_token_renewed", Help: "1 se a última renovação do token do cofre deu certo, 0 se falhou; ausente antes da primeira."},
 	}, func() []metrics.Sample {
 		ok := t.renewed.Load()
@@ -174,6 +191,15 @@ func (t *Telemetry) SandboxOperation(operation string, took time.Duration, err e
 	}
 	t.took.Observe(took, operation)
 }
+
+// readySlots são as vagas prontas da última conferência.
+type readySlots struct{ ready, wanted int }
+
+// ReadySlots implementa cp.SlotMeter.
+func (t *Telemetry) ReadySlots(ready, wanted int) { t.slots.Store(&readySlots{ready, wanted}) }
+
+// SandboxBorn implementa cp.SlotMeter.
+func (t *Telemetry) SandboxBorn(slot string, took time.Duration) { t.born.Observe(took, slot) }
 
 // Routine implementa cp.Meter.
 func (t *Telemetry) Routine(name string, err error) { t.routines.Done(name, err) }

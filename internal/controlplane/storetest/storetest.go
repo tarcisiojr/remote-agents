@@ -81,6 +81,8 @@ func Run(t *testing.T, newStore func(t *testing.T) cp.Store) {
 	t.Run("variáveis por escopo", func(t *testing.T) { testVariables(t, newStore(t)) })
 	t.Run("conta dos recursos", func(t *testing.T) { testBoundConnections(t, newStore(t)) })
 	t.Run("conta do time nos recursos", func(t *testing.T) { testFollowTeamAccount(t, newStore(t)) })
+	t.Run("vagas prontas", func(t *testing.T) { testReadySlots(t, newStore(t)) })
+	t.Run("vagas prontas ao mesmo tempo", func(t *testing.T) { testReadySlotRace(t, newStore(t)) })
 	t.Run("reservas", func(t *testing.T) { testWarmSandboxes(t, newStore(t)) })
 	t.Run("credencial do agentd", func(t *testing.T) { testAgentCredential(t, newStore(t)) })
 	t.Run("ciclo de vida", func(t *testing.T) { testLifecycle(t, newStore(t)) })

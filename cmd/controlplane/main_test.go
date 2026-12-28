@@ -170,6 +170,18 @@ func TestPrazoParaIniciarCabeNaOperacao(t *testing.T) {
 	}
 }
 
+func TestQuantidadeDeVagasProntas(t *testing.T) {
+	for value, want := range map[string]int{"": 0, "0": 0, "2": 2, "10": 10, "11": -1, "-1": -1, "x": -1} {
+		t.Setenv("CP_KUBE_READY_SLOTS", value)
+		if got, err := readySlots(true); (err != nil) != (want < 0) || err == nil && got != want {
+			t.Errorf("%q: %d %v", value, got, err)
+		}
+		if got, err := readySlots(false); got != 0 || err != nil {
+			t.Errorf("%q sem Kubernetes: %d %v", value, got, err)
+		}
+	}
+}
+
 func TestLimiteDeRepeticoes(t *testing.T) {
 	for value, want := range map[string]int{"": 3, "1": 1, "100": 100, "0": 0, "101": 0, "-1": 0, "x": 0} {
 		t.Setenv("CP_AGENT_REPEAT_LIMIT", value)

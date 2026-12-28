@@ -67,6 +67,9 @@ SEMPRE = [
     # pessoa pode ter trabalhado nela depois. O dono é avisado de novo.
     ("sandboxes", "delete_at", """UPDATE public.sandboxes SET suspended_at = now(), delete_at = NULL, notice_at = NULL,
         notice_sent = false, keep_on_until = NULL, keep_on_since = NULL, work = 'unknown', agreed_keep = 0"""),
+    # As vagas prontas são discos vazios do cluster de onde a cópia veio. As que ainda
+    # existirem, a plataforma acha e desfaz.
+    ("ready_slots", "id", "DELETE FROM public.ready_slots"),
     # São só cópias para clonar mais rápido, e as trocadas depois não existem mais.
     ("repo_bases", "volume", "DELETE FROM public.repo_bases"),
     # Cada renovação do acesso de uma conta autorizada no servidor de código vale uma

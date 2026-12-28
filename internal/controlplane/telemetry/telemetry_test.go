@@ -233,6 +233,17 @@ func TestOperacoesDasSandboxesComMotivoDeListaFixa(t *testing.T) {
 	f.has(t, lines...)
 }
 
+func TestVagasProntasNaMetrica(t *testing.T) {
+	f := setup()
+	if f.ReadySlots(0, 0); strings.Contains(f.scrape(t), "remote_agents_ready_slots{") {
+		t.Error("com o recurso desligado, a métrica não aparece")
+	}
+	f.ReadySlots(1, 2)
+	f.SandboxBorn(cp.SlotUsed, 8*time.Second)
+	f.SandboxBorn(cp.SlotNone, time.Minute)
+	f.has(t, `ready_slots 1`, `ready_slots_wanted 2`, `sandbox_create_duration_seconds_count{slot="used"} 1`, `sandbox_create_duration_seconds_count{slot="none"} 1`)
+}
+
 func TestRotinasDaAutomacao(t *testing.T) {
 	f, ctx := setup(), context.Background()
 	_, faulty := cptest.SetupFaulty(t, nil)

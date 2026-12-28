@@ -84,6 +84,9 @@ type KubernetesConfig struct {
 	// Hosts são os nomes que a sandbox alcança (Relay e proxy de saída). Eles são
 	// gravados no pod, que fica sem DNS: consultas serviriam para vazar dados.
 	Hosts []string
+	// SlotPriorityClass é a prioridade do lugar de uma vaga pronta, abaixo da de uma sandbox:
+	// é o que o faz ceder. Vazia, ele tem a mesma.
+	SlotPriorityClass string
 	// StartTimeout limita a espera pelo pod pronto. Zero usa DefaultStartTimeout.
 	StartTimeout time.Duration
 }
@@ -96,6 +99,8 @@ type Kubernetes struct {
 	poll   time.Duration
 	// noRoom é quanto o editor espera por espaço no nó.
 	noRoom time.Duration
+	// slotVacated, slotPlaced e slotUndone são os prazos das constantes de mesmo nome.
+	slotVacated, slotPlaced, slotUndone time.Duration
 	// lookup resolve um nome na rede do control plane.
 	lookup func(ctx context.Context, network, host string) ([]netip.Addr, error)
 	// registry é de quem usa o registry; parar o registry o pede só para si.
@@ -116,7 +121,7 @@ func NewKubernetes(cfg KubernetesConfig, client *http.Client) *Kubernetes {
 		cfg.StartTimeout = DefaultStartTimeout
 	}
 	cfg.LoginStorageClass = cmp.Or(cfg.LoginStorageClass, cfg.StorageClass)
-	return &Kubernetes{cfg: cfg, client: client, poll: 500 * time.Millisecond, noRoom: webEditorNoRoom, lookup: net.DefaultResolver.LookupNetIP}
+	return &Kubernetes{cfg: cfg, client: client, poll: 500 * time.Millisecond, noRoom: webEditorNoRoom, slotVacated: slotVacated, slotPlaced: slotPlaced, slotUndone: slotUndone, lookup: net.DefaultResolver.LookupNetIP}
 }
 
 // NewKubernetesInCluster usa a service account do pod do control plane.
@@ -356,8 +361,16 @@ func (k *Kubernetes) memoryRequest(limitMB int) string {
 	return fmt.Sprintf("%dMi", limitMB)
 }
 
+// agentResources é o que o agente reserva e pode usar.
+func (k *Kubernetes) agentResources(size Size) object {
+	cpu, memory, request := k.share(size)
+	return object{
+		"requests": object{"cpu": "250m", "memory": request},
+		"limits":   object{"cpu": cpu, "memory": memory, "ephemeral-storage": agentScratch},
+	}
+}
+
 func (k *Kubernetes) sandbox(ref string, spec Spec, labels map[string]string, aliases []object) object {
-	cpu, memory, request := k.share(spec.size())
 	pod := k.podSpec(object{
 		"name": "agentd", "image": spec.Image, "imagePullPolicy": "IfNotPresent",
 		"envFrom": []object{{"secretRef": object{"name": ref}}},
@@ -365,16 +378,17 @@ func (k *Kubernetes) sandbox(ref string, spec Spec, labels map[string]string, al
 			{"name": "workspace", "mountPath": spec.WorkspaceMount},
 			{"name": "home", "mountPath": spec.HomeMount},
 		},
-		"resources": object{
-			"requests": object{"cpu": "250m", "memory": request},
-			"limits":   object{"cpu": cpu, "memory": memory, "ephemeral-storage": agentScratch},
-		},
+		"resources": k.agentResources(spec.size()),
 	}, []object{claimVolume("workspace", spec.WorkspaceVolume), claimVolume("home", spec.HomeVolume)})
 	if spec.LoginVolume != "" {
 		agent := pod["containers"].([]object)[0]
 		agent["volumeMounts"] = append(agent["volumeMounts"].([]object), object{"name": loginVolume, "mountPath": spec.LoginMount})
 		pod["volumes"] = append(pod["volumes"].([]object), claimVolume(loginVolume, spec.LoginVolume))
 		k.preferLoginNode(pod, spec.OwnerID)
+	}
+	if spec.SlotNode != "" {
+		// Depois de criada, não há mais pod com este rótulo, e a preferência não pesa.
+		preferNodeOf(pod, slotLabel, spec.SandboxID)
 	}
 	addImages(pod, spec.imageMounts())
 	pod["hostname"] = spec.SandboxID
@@ -477,6 +491,9 @@ func (k *Kubernetes) Create(ctx context.Context, spec Spec) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if spec.SlotNode != "" {
+		return k.createOnSlot(ctx, spec, aliases)
+	}
 	labels := sandboxLabels(spec)
 	size := k.cfg.WorkspaceSize
 	if spec.DiskGB > 0 {
@@ -552,15 +569,34 @@ func (k *Kubernetes) ensureHomes(ctx context.Context, spec Spec) error {
 
 // run cria a home e o login, se faltarem, e sobe a sandbox.
 func (k *Kubernetes) run(ctx context.Context, spec Spec, aliases []object) (string, error) {
+	ref, err := k.launch(ctx, spec, aliases)
+	if err != nil {
+		return "", err
+	}
+	return ref, k.waitReady(ctx, ref)
+}
+
+// launch é run sem esperar.
+func (k *Kubernetes) launch(ctx context.Context, spec Spec, aliases []object) (string, error) {
 	ref, labels := containerName(spec.SandboxID), sandboxLabels(spec)
 	if err := k.ensureHomes(ctx, spec); err != nil {
 		return "", err
 	}
 	// As variáveis têm credenciais: ficam num Secret, não na definição do pod.
-	err := k.do(ctx, http.MethodPost, k.core("secrets", ""), object{
+	secret := object{
 		"apiVersion": "v1", "kind": "Secret", "type": "Opaque",
 		"metadata": object{"name": ref, "labels": labels}, "stringData": spec.Env,
-	}, nil)
+	}
+	err := k.do(ctx, http.MethodPost, k.core("secrets", ""), secret, nil)
+	if errors.Is(err, errAlreadyExists) {
+		// Sem o StatefulSet, é o resto de uma criação que uma queda interrompeu, com credenciais
+		// que não valem mais.
+		if _, findErr := k.Find(ctx, spec.SandboxID); errors.Is(findErr, ErrNotFound) {
+			if err = k.do(ctx, http.MethodDelete, k.core("secrets", ref), nil, nil); err == nil {
+				err = k.do(ctx, http.MethodPost, k.core("secrets", ""), secret, nil)
+			}
+		}
+	}
 	if err != nil {
 		return "", err
 	}
@@ -568,11 +604,12 @@ func (k *Kubernetes) run(ctx context.Context, spec Spec, aliases []object) (stri
 		_ = k.do(context.WithoutCancel(ctx), http.MethodDelete, k.core("secrets", ref), nil, nil)
 		return "", err
 	}
-	return ref, k.waitReady(ctx, ref)
+	return ref, nil
 }
 
 type podStatus struct {
 	Metadata struct{ DeletionTimestamp string }
+	Spec     struct{ NodeName string }
 	Status   struct {
 		Phase             string
 		Conditions        []struct{ Type, Reason, Message string }

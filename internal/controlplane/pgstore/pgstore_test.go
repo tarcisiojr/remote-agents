@@ -31,6 +31,21 @@ func TestContrato(t *testing.T) {
 	})
 }
 
+// Duas réplicas do control plane, cada uma com as próprias conexões.
+func TestVagaProntaEntreDuasReplicas(t *testing.T) {
+	url := storetest.NewDatabase(t)
+	var replicas []cp.Store
+	for range 2 {
+		s, err := Open(context.Background(), url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(s.Close)
+		replicas = append(replicas, s)
+	}
+	storetest.RunReadySlotRace(t, replicas[0], replicas[1])
+}
+
 func TestGruposQuandoOSSOMuda(t *testing.T) {
 	s := newStore(t).(*Store)
 	storetest.RunSSOGroups(t, s, func(issuer string) { s.SSOIssuer = issuer })

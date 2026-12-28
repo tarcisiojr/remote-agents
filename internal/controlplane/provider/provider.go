@@ -91,6 +91,9 @@ type Spec struct {
 	// TemplateRoom é quantas cópias do TemplateVolume precisam caber no disco para a
 	// sandbox nascer, onde ele é um só para tudo; zero não confere.
 	TemplateRoom int
+	// SlotNode é o nó da vaga pronta que esta sandbox tomou, com os discos dela já nele; vazio,
+	// não há uma. Create a desfaz e devolve ErrSlotMissed se a sandbox não couber lá.
+	SlotNode string
 	// Agents são os agentes cadastrados instalados, cada um montado só para
 	// leitura em protocol.AgentsDir/<ID>, sem que o blueprint mude.
 	Agents []AgentImage

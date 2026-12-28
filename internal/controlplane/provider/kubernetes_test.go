@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -39,6 +40,9 @@ type fakeKube struct {
 	leaving bool
 	// events são os do namespace; cada um diz de que pod é, em involvedObject.uid.
 	events []map[string]any
+	// node é onde as sandboxes caem, e slotNode, onde estão os pods das vagas prontas; vazio,
+	// eles ainda não têm um.
+	node, slotNode string
 }
 
 func (f *fakeKube) reply(w http.ResponseWriter, status int, v any) {
@@ -167,6 +171,12 @@ func (f *fakeKube) sync() {
 				phase = "Succeeded"
 			}
 			obj["status"] = map[string]any{"phase": phase, "containerStatuses": statuses}
+		} else if isPod && strings.HasPrefix(name, "ra-slot-") {
+			obj["spec"].(map[string]any)["nodeName"] = f.slotNode
+			obj["status"] = map[string]any{"phase": "Pending"}
+			if f.slotNode != "" {
+				obj["status"] = map[string]any{"phase": "Running", "containerStatuses": []any{map[string]any{"ready": f.waiting == ""}}}
+			}
 		} else if isPod && f.objects["statefulsets/"+strings.TrimSuffix(name, "-0")] == nil {
 			delete(f.objects, path)
 		}
@@ -184,7 +194,7 @@ func (f *fakeKube) sync() {
 			}
 			f.objects["pods/"+set+"-0"] = map[string]any{
 				"metadata": map[string]any{"uid": "uid-" + set},
-				"spec":     template["spec"],
+				"spec":     podOn(template["spec"], f.node),
 				"status":   map[string]any{"containerStatuses": []any{status}},
 			}
 			if f.leaving {
@@ -196,6 +206,17 @@ func (f *fakeKube) sync() {
 			}
 		}
 	}
+}
+
+// podOn é a definição de um pod que o cluster pôs em node.
+func podOn(spec any, node string) map[string]any {
+	out, _ := spec.(map[string]any)
+	out = maps.Clone(out)
+	if out == nil {
+		out = map[string]any{}
+	}
+	out["nodeName"] = node
+	return out
 }
 
 func (f *fakeKube) has(path string) bool {

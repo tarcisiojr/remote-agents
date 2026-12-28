@@ -220,6 +220,11 @@ func run(log *slog.Logger) error {
 		}
 	}
 	runner, _ := prov.(provider.WebEditorRunner)
+	slots, _ := prov.(provider.SlotRunner)
+	wantSlots, err := readySlots(slots != nil)
+	if err != nil {
+		return err
+	}
 	prov = measures.Provider(prov) // depois de saber o tipo dele
 	agentImages, err := cp.ParseAgentImages(os.Getenv("CP_AGENT_IMAGES"))
 	if err != nil {
@@ -308,6 +313,7 @@ func run(log *slog.Logger) error {
 		Platform: svc, Runner: runner, Relay: editorRelay{relay, relayAccess}, Keys: cfg.AgentKeys, Login: sessions.Check, Log: log, Now: time.Now, After: time.After,
 	})
 	svc.UseWebEditors(webEditors)
+	svc.UseReadySlots(slots, wantSlots, measures)
 	sweepWebEditors(ctx, webEditors, log)
 	// O uso primeiro: ele precisa ver as sandboxes como a queda as deixou.
 	if err := errors.Join(svc.StartUsage(ctx), blueprints.Reconcile(ctx), svc.Reconcile(ctx), shares.Reconcile(ctx)); err != nil {
@@ -323,6 +329,7 @@ func run(log *slog.Logger) error {
 	go blueprints.Watch(ctx, time.Minute)
 	go svc.WatchIdle(ctx, limits.idleCheck)
 	go svc.WatchReclaim(ctx, time.Minute)
+	go svc.WatchReadySlots(ctx, 10*time.Second)
 	go svc.WatchLost(ctx, limits.lostAfter/4)
 	go svc.WatchUsage(ctx, time.Minute)
 	go svc.WatchRetention(ctx, 10*time.Minute)
@@ -673,6 +680,7 @@ func computeProvider() (provider.Provider, error) {
 			LoginSize:         os.Getenv("CP_KUBE_LOGIN_SIZE"),
 			LoginAccessMode:   os.Getenv("CP_KUBE_LOGIN_ACCESS_MODE"),
 			LoginStorageClass: os.Getenv("CP_KUBE_LOGIN_STORAGE_CLASS"),
+			SlotPriorityClass: os.Getenv("CP_KUBE_SLOT_PRIORITY_CLASS"),
 			StartTimeout:      start,
 			DockerImage:       os.Getenv("CP_KUBE_DOCKER_IMAGE"),
 			DockerSize:        os.Getenv("CP_KUBE_DOCKER_SIZE"),
@@ -686,6 +694,19 @@ func computeProvider() (provider.Provider, error) {
 	default:
 		return nil, fmt.Errorf("CP_PROVIDER precisa ser \"docker\" ou \"kubernetes\", veio %q", name)
 	}
+}
+
+// readySlots lê quantas vagas prontas manter. Só o Kubernetes as tem.
+func readySlots(offered bool) (int, error) {
+	raw := os.Getenv("CP_KUBE_READY_SLOTS")
+	if raw == "" || !offered {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 || n > cp.MaxReadySlots {
+		return 0, fmt.Errorf("CP_KUBE_READY_SLOTS precisa ser um número de 0 a %d", cp.MaxReadySlots)
+	}
+	return n, nil
 }
 
 // maxStartTimeout deixa o início e a conferência do login, que cresce com ele, caberem em

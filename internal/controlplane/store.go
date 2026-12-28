@@ -289,6 +289,25 @@ type RepoBaseStore interface {
 	DeleteRepoBase(ctx context.Context, volume string) error
 }
 
+// ReadySlotStore guarda as vagas prontas. É o que garante cada uma a uma criação só.
+type ReadySlotStore interface {
+	// ReadySlots são todas, da mais antiga para a mais nova.
+	ReadySlots(ctx context.Context) ([]ReadySlot, error)
+	ReadySlot(ctx context.Context, id string) (ReadySlot, error)
+	AddReadySlot(ctx context.Context, slot ReadySlot) error
+	// FinishReadySlot diz que a que se preparava ficou pronta em node.
+	FinishReadySlot(ctx context.Context, id, node string, at time.Time) error
+	// TakeReadySlot toma a pronta mais antiga, só de node se ele não é vazio. ErrNotFound se
+	// não há.
+	TakeReadySlot(ctx context.Context, node string, at time.Time) (ReadySlot, error)
+	// ReturnReadySlot devolve a tomada cuja sandbox não chegou a existir; ErrNotFound se existe.
+	ReturnReadySlot(ctx context.Context, id string) error
+	// DropReadySlot começa a desfazer a que ainda está em from. ErrNotFound se ela mudou ou se
+	// já é de uma sandbox.
+	DropReadySlot(ctx context.Context, id string, from ReadySlotState) error
+	DeleteReadySlot(ctx context.Context, id string) error
+}
+
 // BlueprintStore guarda os blueprints salvos, as edições e as propostas.
 type BlueprintStore interface {
 	CreateBlueprint(ctx context.Context, b Blueprint) error
@@ -580,6 +599,7 @@ type Store interface {
 	LinkStore
 	AuthorshipStore
 	RepoBaseStore
+	ReadySlotStore
 	BlueprintStore
 	UpkeepStore
 	MemoryStore

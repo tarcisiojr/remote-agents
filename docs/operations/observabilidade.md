@@ -75,6 +75,9 @@ Todas têm o rótulo `component`. Nenhuma leva e-mail, id, título, repositório
 | `remote_agents_standby_replicas` | Quantas reservas podem assumir agora; 0 dispara `RemoteAgentsSemReserva` |
 | `remote_agents_sandboxes` | Sandboxes por `state` |
 | `remote_agents_sandbox_operation_duration_seconds` | Quanto levou cada `operation` (`create`, `resume`, `suspend`, `delete`) que deu certo |
+| `remote_agents_sandbox_create_duration_seconds` | Quanto o Docker ou o Kubernetes levou para criar cada sandbox, por `slot`: numa [vaga pronta](vagas-prontas.md) (`used`), tomando uma e não cabendo no nó dela (`missed`) ou sem vaga (`none`) |
+| `remote_agents_ready_slots` | [Vagas prontas](vagas-prontas.md) para uma sandbox nova; ausente com o recurso desligado |
+| `remote_agents_ready_slots_wanted` | Quantas vagas a instalação mantém; ausente com o recurso desligado |
 | `remote_agents_sandbox_operation_failures_total` | Operações que falharam, por `reason` (`timeout`, `vault`, `docker_unavailable`, `missing_resource`, `provider`, `other`) |
 | `remote_agents_lifecycle_decisions_total` | O que a plataforma decidiu sozinha, por `decision`: suspender por falta de uso (`suspend_idle`) ou com a tarefa concluída (`suspend_done`), avisar que vai apagar (`delete_notice`), guardar por causa de trabalho não enviado (`delete_hold`), apagar uma esquecida (`delete_forgotten`) ou de tarefa concluída (`delete_done`), pôr uma tarefa à espera de vaga (`task_wait`) e perceber um container removido (`container_lost`) ou parado (`container_stopped`) por fora. `container_recovered` conta as recuperadas, `budget_notice`, os avisos de [orçamento](orcamento.md) de um time, e `budget_block`, o que a automação adiou ou pulou porque o time atingiu o dele |
 | `remote_agents_tasks` | Tarefas autônomas por `state` e `source` (`gitlab`, `github`, `schedule`, `grafana`…) |
@@ -118,6 +121,7 @@ Em `result`, `refused` é a recusa esperada (o token da pessoa não pode, a issu
 | `routine` | O que faz |
 |---|---|
 | `idle_suspend`, `repo_bases`, `agent_images` | Suspende as ociosas e apaga bases de repositório e imagens que sobraram |
+| `ready_slots` | Prepara, confere e desfaz as [vagas prontas](vagas-prontas.md). Falhando, as sandboxes são criadas sem elas |
 | `scim` | Avisa quem administra que o [SCIM](contas-pelo-provedor.md#trocar-o-token) de um provedor está sem token que valha, vai ficar ou parou, apaga os registros antigos e termina o que faltou mudar nos times pelos grupos. Falhando, os avisos atrasam, e quem saiu de um grupo pode continuar no time |
 | `network` | Vence pedidos e liberações de rede e avisa as que estão para vencer |
 | `images`, `image_scans` | Assina as imagens, encerra as exceções vencidas e decide as versões que esperam; baixa a base de falhas e verifica as imagens |

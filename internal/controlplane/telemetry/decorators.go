@@ -83,7 +83,7 @@ func (p *prov) done(operation string, err error) error {
 		return nil
 	}
 	result := resultError
-	for _, expected := range []error{provider.ErrNotFound, provider.ErrInUse, provider.ErrDockerUnavailable, provider.ErrCredentialsFound, provider.ErrNoSpace, provider.ErrVolumeMissing, provider.ErrVolumeDoubt, provider.ErrRemoving, provider.ErrNameTaken, provider.ErrRegistryBusy, context.Canceled} {
+	for _, expected := range []error{provider.ErrNotFound, provider.ErrInUse, provider.ErrDockerUnavailable, provider.ErrCredentialsFound, provider.ErrNoSpace, provider.ErrVolumeMissing, provider.ErrVolumeDoubt, provider.ErrRemoving, provider.ErrNameTaken, provider.ErrSlotMissed, provider.ErrRegistryBusy, context.Canceled} {
 		if errors.Is(err, expected) {
 			result = resultRefused
 		}

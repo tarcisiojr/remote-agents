@@ -33,6 +33,7 @@ const (
 	RoutineRetention    = "retention"
 	RoutineDirectory    = "scim"
 	RoutineSplits       = "splits"
+	RoutineReadySlots   = "ready_slots"
 )
 
 // Meter recebe as medidas do domínio. Os nomes são os das constantes acima:

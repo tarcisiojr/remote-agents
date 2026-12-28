@@ -31,13 +31,25 @@ func (k *Kubernetes) preferLoginNode(pod object, ownerID string) {
 	if ownerID == "" || k.cfg.LoginAccessMode != accessOnce {
 		return
 	}
-	pod["affinity"] = object{"podAffinity": object{"preferredDuringSchedulingIgnoredDuringExecution": []object{{
+	preferNodeOf(pod, labelPrefix+"owner", ownerID)
+}
+
+const nodeTopology = "kubernetes.io/hostname"
+
+// preferNodeOf faz o pod preferir o nó dos que têm o rótulo, sem exigir.
+func preferNodeOf(pod object, label, value string) {
+	const rule = "preferredDuringSchedulingIgnoredDuringExecution"
+	if pod["affinity"] == nil {
+		pod["affinity"] = object{"podAffinity": object{rule: []object{}}}
+	}
+	near := pod["affinity"].(object)["podAffinity"].(object)
+	near[rule] = append(near[rule].([]object), object{
 		"weight": 100,
 		"podAffinityTerm": object{
-			"topologyKey":   "kubernetes.io/hostname",
-			"labelSelector": object{"matchLabels": map[string]string{labelPrefix + "owner": ownerID}},
+			"topologyKey":   nodeTopology,
+			"labelSelector": object{"matchLabels": map[string]string{label: value}},
 		},
-	}}}}
+	})
 }
 
 // explainHeld troca o prazo esgotado de um pod pelo motivo, se ele esperava um volume
@@ -129,9 +141,9 @@ func (k *Kubernetes) loginOwner(ctx context.Context, volume string) (owner strin
 }
 
 // StartBudget é o máximo que conferir o login e iniciar a sandbox gastam, com esse prazo de
-// início. Precisa caber no da operação inteira, que é de quem chama o provider.
+// início e uma vaga pronta em que ela não coube. Precisa caber no da operação inteira, que é de quem chama o provider.
 func StartBudget(start time.Duration) time.Duration {
-	return NewKubernetes(KubernetesConfig{StartTimeout: start}, nil).loginsWait() + start
+	return NewKubernetes(KubernetesConfig{StartTimeout: start}, nil).loginsWait() + slotVacated + slotPlaced + slotUndone + start
 }
 
 // loginsWait é quanto o pod auxiliar espera. Ele também pode ser o primeiro num nó recém
