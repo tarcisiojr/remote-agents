@@ -3,6 +3,7 @@ package automation_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -89,6 +90,18 @@ func TestAgenteMoveParaAColunaQueLeu(t *testing.T) {
 	}
 	if _, boards, err := a.Auto.MoveIssue(ctx, task.SandboxID, task.Session, read); err != nil || len(boards) != 1 || !strings.HasSuffix(a.Commenter.Comments[0], "coluna "+real) {
 		t.Errorf("mover: %v %v %+q", boards, err, a.Commenter.Comments)
+	}
+
+	// O nome do quadro também vem limpo, e o mesmo nome em dois quadros move nos dois.
+	a.Commenter.Columns, a.Commenter.Moved = []string{real, real}, []string{"Quadro\u3164 A", "B\u200b"}
+	if _, boards, err := a.Auto.MoveIssue(ctx, task.SandboxID, task.Session, read); err != nil || !slices.Equal(boards, []string{"Quadro A", "B"}) {
+		t.Errorf("em dois quadros: %q %v", boards, err)
+	}
+	// Dois nomes que se leem igual: o agente não teria como dizer qual.
+	a.Commenter.Columns = []string{real, real + "\u200b"}
+	before := len(a.Commenter.Comments)
+	if _, _, err := a.Auto.MoveIssue(ctx, task.SandboxID, task.Session, read); !errors.Is(err, cp.ErrConflict) || !strings.Contains(err.Error(), "nomes iguais") || len(a.Commenter.Comments) != before {
+		t.Errorf("colunas com nomes iguais: %v %q", err, a.Commenter.Comments)
 	}
 }
 

@@ -108,12 +108,19 @@ func (a *Service) MoveIssue(ctx context.Context, sandboxID, session, column stri
 			moved, err = move(column)
 			if missing, is := errors.AsType[*scm.ColumnError](err); is {
 				// O agente lê os nomes sem o que não se vê, como o que junta emojis: vale o nome lido.
+				var real []string
 				for i, name := range missing.Available {
 					missing.Available[i] = cp.StripHiddenLine(name)
-					if missing.Available[i] != name && scm.SameColumn(missing.Available[i], column) {
-						moved, err = move(name)
-						return err
+					if scm.SameColumn(missing.Available[i], column) && !slices.Contains(real, name) {
+						real = append(real, name)
 					}
+				}
+				switch len(real) {
+				case 0:
+				case 1:
+					moved, err = move(real[0])
+				default:
+					err = fmt.Errorf("%w: há %d colunas com nomes iguais a %q, que só diferem no que não se vê; peça a quem cuida do quadro para mudar um deles", cp.ErrConflict, len(real), column)
 				}
 			}
 			return err

@@ -2,6 +2,7 @@ package automation_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -55,11 +56,11 @@ func TestRevisorLeAMudancaSemOQueNaoSeVe(t *testing.T) {
 
 	// A revisão guardada antes de a plataforma limpar também é lida limpa.
 	r = e.review() // a leitura a mudou
-	r.Change.Title, r.Change.Description = "a\u3164b", "c\ufe01d"
+	r.Change.Title, r.Change.Description, r.Change.TargetBranch = "a\u3164b", "c\ufe01d", "ma\u3164in"
 	if _, err := e.Store.PutReview(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
-	if got := e.read("", 0); got.Title != "ab" || got.Description != "cd" {
+	if got := e.read("", 0); got.Title != "ab" || got.Description != "cd" || got.TargetBranch != "main" {
 		t.Errorf("a guardada antes: %+v", got)
 	}
 }
@@ -75,8 +76,8 @@ func TestRevisorSabeOQueNaoSeVeNoDiff(t *testing.T) {
 	if !strings.Contains(got.Diff, "3 +x := \"\u3164\u200b\u200b\"\n") || !strings.Contains(got.Diff, " com\u200btexto\n") {
 		t.Errorf("o diff mudou: %q", got.Diff)
 	}
-	if got.Hidden == nil || got.Hidden.More != 0 || got.Hidden.Notice == "" ||
-		fmt.Sprint(got.Hidden.Lines) != "[{3 [U+3164 U+200B] false} {5 [U+FEFF] false} {30 [U+E0100] false}]" {
+	if got.Hidden == nil || got.Hidden.Others != "" || got.Hidden.Notice == "" ||
+		fmt.Sprint(got.Hidden.Lines) != "[{3 [U+3164 U+200B] 0 1} {5 [U+FEFF] 0 1} {30 [U+E0100] 0 1}]" {
 		t.Errorf("aviso: %+v", got.Hidden)
 	}
 	e.submit("ok", finding(3, "A linha esconde U+3164."))
@@ -85,21 +86,95 @@ func TestRevisorSabeOQueNaoSeVeNoDiff(t *testing.T) {
 	}
 }
 
-func TestAvisoDoDiffTemLimite(t *testing.T) {
+// Muitas linhas com emoji composto não tiram do aviso a que destoa, esteja onde estiver.
+func TestAvisoDoDiffMostraOQueDestoa(t *testing.T) {
 	var patch strings.Builder
-	patch.WriteString("@@ -0,0 +1,70 @@\n+")
-	for r := '\ue000'; r < '\ue00b'; r++ { // onze códigos numa linha
-		patch.WriteRune(r)
+	patch.WriteString("@@ -0,0 +1,2100 @@\n")
+	for n := 1; n <= 2100; n++ {
+		switch {
+		case n <= 60 || n == 72:
+			patch.WriteString("+// 👨\u200d💻 pronto\n")
+		case n == 80 || n == 2000:
+			patch.WriteString("+x := \"\u3164\" // 👨\u200d💻\n")
+		default:
+			patch.WriteString("+" + strings.Repeat("a", 60) + "\n")
+		}
 	}
-	patch.WriteString("\n" + strings.Repeat("+a\u200b\n", 69))
 	e := startReview(t, func(*scm.Change) {}, scm.FileDiff{Path: "a.go", OldPath: "a.go", Patch: patch.String()})
-	got := e.read("a.go", 0).Hidden
-	if got == nil || len(got.Lines) != 50 || got.More != 20 || len(got.Lines[0].Codes) != 10 || !got.Lines[0].More || got.Lines[1].More {
-		t.Errorf("aviso: %+v", got)
-	}
-	if files := e.read("", 0).Files; files[0].HiddenLines != 70 {
+	if files := e.read("", 0).Files; files[0].HiddenLines != 63 {
 		t.Errorf("a contagem é de todas: %+v", files)
 	}
+	first := e.read("a.go", 1)
+	if first.Parts < 3 || first.Hidden == nil || len(first.Hidden.Lines) != 50 || first.Hidden.Others != "50-60, 72" {
+		t.Fatalf("a primeira de %d partes: %+v", first.Parts, first.Hidden)
+	}
+	if last := first.Hidden.Lines[49]; last.Line != 80 || last.Codes[0] != "U+3164" {
+		t.Errorf("a linha que destoa: %+v", last)
+	}
+	for part := 2; part <= first.Parts; part++ {
+		got := e.read("a.go", part)
+		if !strings.Contains(got.Diff, "\n2000 +") {
+			if got.Hidden != nil {
+				t.Errorf("a parte %d não tem nada: %+v", part, got.Hidden)
+			}
+			continue
+		}
+		if got.Hidden == nil || len(got.Hidden.Lines) != 1 || got.Hidden.Lines[0].Line != 2000 || got.Hidden.Lines[0].Codes[0] != "U+3164" {
+			t.Errorf("a parte %d, com a linha 2000: %+v", part, got.Hidden)
+		}
+	}
+}
+
+// Dez códigos comuns numa linha não escondem o que só ela tem.
+func TestAvisoDoDiffMostraOCodigoMaisRaro(t *testing.T) {
+	var common strings.Builder
+	for r := '\ue000'; r < '\ue00c'; r++ {
+		common.WriteRune(r)
+	}
+	patch := "@@ -0,0 +1,3 @@\n+" + common.String() + "\n+" + common.String() + "\u3164\n+ok\n"
+	e := startReview(t, func(*scm.Change) {}, scm.FileDiff{Path: "a.go", OldPath: "a.go", Patch: patch})
+	got := e.read("a.go", 0).Hidden
+	if got == nil || len(got.Lines) != 2 || len(got.Lines[1].Codes) != 10 || got.Lines[1].Codes[0] != "U+3164" || got.Lines[1].More != 3 || got.Lines[0].More != 2 {
+		t.Errorf("aviso: %+v", got)
+	}
+}
+
+// Uma linha maior que a parte é avisada em cada parte por onde passa, e as partes juntas são
+// o diff, sem perder letras.
+func TestAvisoDeUmaLinhaMaiorQueAParte(t *testing.T) {
+	long := strings.Repeat("ção", 20_000) + "\u200b"
+	e := startReview(t, func(*scm.Change) {}, scm.FileDiff{Path: "a.go", OldPath: "a.go", Patch: "@@ -0,0 +1,2 @@\n+" + long + "\n+ok\n"})
+	diff, parts := "", e.read("a.go", 1).Parts
+	for part := 1; part <= parts; part++ {
+		got := e.read("a.go", part)
+		diff += got.Diff
+		if crosses := strings.Contains(got.Diff, "ção"); crosses != (got.Hidden != nil) {
+			t.Errorf("parte %d de %d: %+v", part, parts, got.Hidden)
+		}
+	}
+	if parts < 3 || !strings.Contains(diff, "1 +"+long+"\n2 +ok\n") {
+		t.Errorf("%d partes não formam o diff", parts)
+	}
+}
+
+// Um segredo partido por algo que não se vê não passa por ser outro texto.
+func TestRevisaoRecusaOQueNaoSeVe(t *testing.T) {
+	e := startReview(t, func(*scm.Change) {}, scm.FileDiff{Path: "a.go", OldPath: "a.go", Patch: reviewPatch})
+	send := func(summary, text string) error {
+		return e.Auto.SubmitReview(context.Background(), e.review().SandboxID, cp.ReviewResult{Summary: summary, Findings: []cp.Finding{finding(2, text)}})
+	}
+	const split = "glpat-abcde\u3164fghijklmnop"
+	for name, err := range map[string]error{
+		"no resumo": send(split, "x"), "no comentário": send("ok", split), "braile": send("ok", "a\u2800b"), "uso privado": send("ok", "a\ue000b"), "variação": send("ok", "a\ufe01b"),
+	} {
+		if !errors.Is(err, cp.ErrInvalidInput) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := send("Pronto ❤\ufe0f 1\ufe0f\u20e3", "Atenção ⚠\ufe0f"); err != nil {
+		t.Errorf("emoji colorido: %v", err)
+	}
+	e.wait()
 }
 
 // O que se esconde no nome do arquivo aparece, e o revisor lê e comenta com o nome que viu.
@@ -140,7 +215,12 @@ func TestRevisorUsaOCaminhoQueVe(t *testing.T) {
 	e.head("c2222222bbbb")
 	e.comment("ana", "/agent revisar")
 	e.state(cp.ReviewRunning, "")
-	if got := e.read("", 0).Previous; len(got) != 1 || got[0].Path != paths[0] {
+	r := e.review() // guardada antes de a plataforma recusar isto
+	r.Comments[0].Text = "a\u3164b\u2028c"
+	if _, err := e.Store.PutReview(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.read("", 0).Previous; len(got) != 1 || got[0].Path != paths[0] || got[0].Text != "ab\nc" {
 		t.Errorf("comentário anterior: %+v", got)
 	}
 }

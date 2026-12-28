@@ -114,6 +114,7 @@ func TestMensagensSemOQueNaoSeVe(t *testing.T) {
 		"comentário":      note,
 		"título da caixa": taskTitle(in.Title),
 		"quadro":          resumedPrompt(board, 7, "ana"+hidden),
+		"novo comentário": new(Service).notePrompt(cp.Trigger{}, NoteInput{IssueIID: 7, Author: "ana" + hidden, Location: "a.go" + hidden + ":3"}, cp.Task{}, note),
 		"fechado":         rejectedPrompt(CloseInput{Author: "ana" + hidden}, cp.Task{}),
 	} {
 		if cp.StripHidden(out) != out {

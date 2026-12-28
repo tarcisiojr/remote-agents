@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	cp "remote-agents/internal/controlplane"
 	"remote-agents/internal/controlplane/authorship"
@@ -171,7 +173,7 @@ type ReviewChange struct {
 	Diff  string `json:"diff,omitempty"`
 	Part  int    `json:"part,omitempty"`
 	Parts int    `json:"parts,omitempty"`
-	// Hidden é o que o diff do arquivo pedido tem e não se vê.
+	// Hidden é o que a parte pedida do diff tem e não se vê.
 	Hidden *HiddenReport `json:"hiddenCharacters,omitempty"`
 }
 
@@ -245,13 +247,16 @@ func (a *Service) ReadChange(ctx context.Context, sandboxID, path string, part i
 	if i < 0 {
 		return ReviewChange{}, fmt.Errorf("%w: %q não está na mudança; chame read_change sem path para ver os arquivos", cp.ErrInvalidInput, path)
 	}
-	parts := splitLines(numbered(r.Files[i].Patch), diffPart)
+	added := scm.AddedLines(r.Files[i].Patch)
+	diff, spans := numbered(r.Files[i].Patch, added)
+	parts := splitLines(diff, diffPart)
 	out.Part, out.Parts = cmp.Or(part, 1), len(parts)
 	if out.Part < 1 || out.Part > len(parts) {
 		return ReviewChange{}, fmt.Errorf("%w: o diff deste arquivo tem %d partes", cp.ErrInvalidInput, len(parts))
 	}
 	out.Diff = parts[out.Part-1]
-	out.Hidden = hiddenReport(hiddenLines(scm.AddedLines(r.Files[i].Patch)))
+	begin := len(strings.Join(parts[:out.Part-1], ""))
+	out.Hidden = hiddenReport(hiddenLines(added), linesIn(spans, begin, begin+len(out.Diff)))
 	return out, nil
 }
 
@@ -262,36 +267,58 @@ func shortText(text string, limit int) string {
 	return text
 }
 
-// numbered põe o número, no arquivo novo, antes de cada linha acrescentada.
-func numbered(patch string) string {
-	var b strings.Builder
-	added := scm.AddedLines(patch)
-	numbers := make([]int, 0, len(added))
-	for n := range added {
-		numbers = append(numbers, n)
-	}
-	slices.Sort(numbers)
-	next := 0
-	for line := range strings.Lines(patch) {
-		// Na ordem do diff, as linhas acrescentadas são as próximas da lista.
-		if next < len(numbers) && strings.HasPrefix(line, "+") && strings.TrimRight(line[1:], "\r\n") == added[numbers[next]] {
-			fmt.Fprintf(&b, "%d ", numbers[next])
-			next++
+// lineSpan é o trecho de uma linha acrescentada no texto de numbered.
+type lineSpan struct{ line, begin, end int }
+
+// linesIn são as linhas acrescentadas com algum pedaço entre begin e end.
+func linesIn(spans []lineSpan, begin, end int) map[int]bool {
+	out := map[int]bool{}
+	for _, s := range spans {
+		if s.begin < end && s.end > begin {
+			out[s.line] = true
 		}
-		b.WriteString(line)
 	}
-	return b.String()
+	return out
 }
 
-// splitLines divide o texto em partes de até limit bytes, sem cortar linhas menores que isso.
+// numbered põe o número, no arquivo novo, antes de cada linha acrescentada, e diz onde ela
+// ficou.
+func numbered(patch string, added map[int]string) (string, []lineSpan) {
+	var b strings.Builder
+	var spans []lineSpan
+	numbers := slices.Sorted(maps.Keys(added))
+	for line := range strings.Lines(patch) {
+		begin := b.Len()
+		// Na ordem do diff, as linhas acrescentadas são as próximas da lista.
+		next := len(spans)
+		found := next < len(numbers) && strings.HasPrefix(line, "+") && strings.TrimRight(line[1:], "\r\n") == added[numbers[next]]
+		if found {
+			fmt.Fprintf(&b, "%d ", numbers[next])
+		}
+		b.WriteString(line)
+		if found {
+			spans = append(spans, lineSpan{numbers[next], begin, b.Len()})
+		}
+	}
+	for _, n := range numbers[len(spans):] { // sem saber onde ficou, conta em todas as partes
+		spans = append(spans, lineSpan{n, 0, b.Len()})
+	}
+	return b.String(), spans
+}
+
+// splitLines divide o texto em partes de até limit bytes, sem cortar letras nem linhas
+// menores que isso. Juntas, elas são o texto.
 func splitLines(text string, limit int) []string {
 	out := []string{}
 	for len(text) > limit {
 		cut := strings.LastIndexByte(text[:limit], '\n') + 1
 		if cut == 0 {
 			cut = limit
+			for cut > limit-utf8.UTFMax && !utf8.RuneStart(text[cut]) {
+				cut--
+			}
 		}
-		out = append(out, strings.ToValidUTF8(text[:cut], ""))
+		out = append(out, text[:cut])
 		text = text[cut:]
 	}
 	return append(out, text)

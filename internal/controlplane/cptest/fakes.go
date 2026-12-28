@@ -784,6 +784,8 @@ type Commenter struct {
 	Closing []scm.ClosingChange
 	// Columns são outras colunas que MoveIssue aceita.
 	Columns []string
+	// Moved são os quadros onde MoveIssue diz que mexeu; vazio, "Quadro".
+	Moved []string
 }
 
 func (f *Commenter) CommentMergeRequest(_ context.Context, _, _, project string, _ int, text string) error {
@@ -853,7 +855,11 @@ func (f *Commenter) MoveIssue(ctx context.Context, _, _, project string, iid int
 		return nil, scm.ErrUnauthorized
 	case slices.Contains(columns, column):
 		f.moved(iid, column)
-		return []string{"Quadro"}, f.CommentIssue(ctx, "", "", project, iid, "coluna "+column)
+		boards := []string{"Quadro"}
+		if len(f.Moved) > 0 {
+			boards = slices.Clone(f.Moved)
+		}
+		return boards, f.CommentIssue(ctx, "", "", project, iid, "coluna "+column)
 	}
 	return nil, &scm.ColumnError{Column: column, Available: columns}
 }
