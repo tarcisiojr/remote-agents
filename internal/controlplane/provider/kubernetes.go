@@ -101,6 +101,8 @@ type Kubernetes struct {
 	noRoom time.Duration
 	// slotVacated, slotPlaced e slotUndone são os prazos das constantes de mesmo nome.
 	slotVacated, slotPlaced, slotUndone time.Duration
+	// loginCheck é quanto a conferência do login soma ao prazo de iniciar.
+	loginCheck time.Duration
 	// lookup resolve um nome na rede do control plane.
 	lookup func(ctx context.Context, network, host string) ([]netip.Addr, error)
 	// registry é de quem usa o registry; parar o registry o pede só para si.
@@ -121,7 +123,7 @@ func NewKubernetes(cfg KubernetesConfig, client *http.Client) *Kubernetes {
 		cfg.StartTimeout = DefaultStartTimeout
 	}
 	cfg.LoginStorageClass = cmp.Or(cfg.LoginStorageClass, cfg.StorageClass)
-	return &Kubernetes{cfg: cfg, client: client, poll: 500 * time.Millisecond, noRoom: webEditorNoRoom, slotVacated: slotVacated, slotPlaced: slotPlaced, slotUndone: slotUndone, lookup: net.DefaultResolver.LookupNetIP}
+	return &Kubernetes{cfg: cfg, client: client, poll: 500 * time.Millisecond, noRoom: webEditorNoRoom, slotVacated: slotVacated, slotPlaced: slotPlaced, slotUndone: slotUndone, loginCheck: loginsTimeout, lookup: net.DefaultResolver.LookupNetIP}
 }
 
 // NewKubernetesInCluster usa a service account do pod do control plane.
@@ -300,12 +302,14 @@ func (k *Kubernetes) claim(ctx context.Context, name string) (size string, snaps
 	return claim.Spec.Resources.Requests.Storage, snapshots, err
 }
 
+// unprivileged são as travas de todo contêiner da plataforma, menos o dockerd.
+func unprivileged() object {
+	return object{"allowPrivilegeEscalation": false, "capabilities": object{"drop": []string{"ALL"}}}
+}
+
 // podSpec é a base endurecida (perfil "restricted") de todo pod da plataforma.
 func (k *Kubernetes) podSpec(container object, volumes []object) object {
-	container["securityContext"] = object{
-		"allowPrivilegeEscalation": false,
-		"capabilities":             object{"drop": []string{"ALL"}},
-	}
+	container["securityContext"] = unprivileged()
 	spec := object{
 		"containers": []object{container}, "volumes": volumes,
 		"automountServiceAccountToken": false,
@@ -400,9 +404,10 @@ func (k *Kubernetes) sandbox(ref string, spec Spec, labels map[string]string, al
 	// O processo "pause" vira o PID 1 e recolhe os processos órfãos do agente.
 	pod["shareProcessNamespace"] = true
 	selector := map[string]string{labelPrefix + "sandbox": spec.SandboxID}
+	template := object{"metadata": object{"labels": labels}, "spec": pod}
+	addLoginCheck(template, ref, spec.LoginCheck)
 	set := object{
-		"replicas": 1, "serviceName": ref, "selector": object{"matchLabels": selector},
-		"template": object{"metadata": object{"labels": labels}, "spec": pod},
+		"replicas": 1, "serviceName": ref, "selector": object{"matchLabels": selector}, "template": template,
 	}
 	if spec.Docker {
 		k.addDocker(set, pod, spec)
@@ -487,6 +492,7 @@ func (k *Kubernetes) Create(ctx context.Context, spec Spec) (string, error) {
 	if spec.Docker && (k.cfg.DockerImage == "" || k.cfg.RuntimeClass == "") {
 		return "", ErrDockerUnavailable
 	}
+	spec = spec.stamped()
 	aliases, err := k.hostAliases(ctx)
 	if err != nil {
 		return "", err
@@ -515,6 +521,7 @@ func (k *Kubernetes) Recreate(ctx context.Context, spec Spec) (string, error) {
 	if spec.Docker && (k.cfg.DockerImage == "" || k.cfg.RuntimeClass == "") {
 		return "", ErrDockerUnavailable
 	}
+	spec = spec.stamped()
 	if err := requireVolume(ctx, k, spec.WorkspaceVolume); err != nil {
 		return "", err
 	}
@@ -524,7 +531,7 @@ func (k *Kubernetes) Recreate(ctx context.Context, spec Spec) (string, error) {
 		if err := k.ensureHomes(ctx, spec); err != nil {
 			return ref, err
 		}
-		return ref, k.Start(ctx, ref, spec.size())
+		return ref, k.start(ctx, ref, spec.size(), spec.LoginCheck)
 	case !errors.Is(err, ErrNotFound):
 		return "", err
 	}
@@ -569,18 +576,18 @@ func (k *Kubernetes) ensureHomes(ctx context.Context, spec Spec) error {
 
 // run cria a home e o login, se faltarem, e sobe a sandbox.
 func (k *Kubernetes) run(ctx context.Context, spec Spec, aliases []object) (string, error) {
-	ref, err := k.launch(ctx, spec, aliases)
+	ref, born, err := k.launch(ctx, spec, aliases)
 	if err != nil {
 		return "", err
 	}
-	return ref, k.waitReady(ctx, ref)
+	return k.settle(ctx, ref, false, k.waitReady(ctx, ref, born))
 }
 
 // launch é run sem esperar.
-func (k *Kubernetes) launch(ctx context.Context, spec Spec, aliases []object) (string, error) {
+func (k *Kubernetes) launch(ctx context.Context, spec Spec, aliases []object) (string, birth, error) {
 	ref, labels := containerName(spec.SandboxID), sandboxLabels(spec)
 	if err := k.ensureHomes(ctx, spec); err != nil {
-		return "", err
+		return "", birth{}, err
 	}
 	// As variáveis têm credenciais: ficam num Secret, não na definição do pod.
 	secret := object{
@@ -598,31 +605,51 @@ func (k *Kubernetes) launch(ctx context.Context, spec Spec, aliases []object) (s
 		}
 	}
 	if err != nil {
-		return "", err
+		return "", birth{}, err
 	}
-	if err := k.do(ctx, http.MethodPost, k.statefulSet(""), k.sandbox(ref, spec, labels, aliases), nil); err != nil {
-		_ = k.do(context.WithoutCancel(ctx), http.MethodDelete, k.core("secrets", ref), nil, nil)
-		return "", err
+	var set setState
+	if spec.LoginCheck != nil {
+		err = k.putLoginSecret(ctx, ref, labels, spec.LoginCheck)
 	}
-	return ref, nil
+	if err == nil {
+		err = k.do(ctx, http.MethodPost, k.statefulSet(""), k.sandbox(ref, spec, labels, aliases), &set)
+	}
+	if err != nil {
+		undo := context.WithoutCancel(ctx)
+		_ = k.do(undo, http.MethodDelete, k.core("secrets", ref), nil, nil)
+		_ = k.dropLoginSecret(undo, ref)
+		return "", birth{}, err
+	}
+	return ref, birth{check: spec.LoginCheck, uid: set.Metadata.UID}, nil
+}
+
+type terminated struct {
+	ExitCode int
+	Message  string
+}
+
+type containerState struct {
+	Waiting    *struct{ Reason, Message string }
+	Terminated *terminated
+}
+
+type containerStatus struct {
+	Name             string
+	Ready            bool
+	State, LastState containerState
 }
 
 type podStatus struct {
-	Metadata struct{ DeletionTimestamp string }
-	Spec     struct{ NodeName string }
-	Status   struct {
-		Phase             string
-		Conditions        []struct{ Type, Status, Reason, Message string }
-		ContainerStatuses []struct {
-			Ready bool
-			State struct {
-				Waiting    *struct{ Reason, Message string }
-				Terminated *struct {
-					ExitCode int
-					Message  string
-				}
-			}
-		}
+	Metadata struct {
+		DeletionTimestamp string
+		Annotations       map[string]string
+	}
+	Spec   struct{ NodeName string }
+	Status struct {
+		Phase                 string
+		Conditions            []struct{ Type, Status, Reason, Message string }
+		InitContainerStatuses []containerStatus
+		ContainerStatuses     []containerStatus
 	}
 }
 
@@ -636,15 +663,22 @@ func fatalWait(reason string) bool {
 }
 
 // waitReady espera o pod; erros que não se resolvem sozinhos falham na hora.
-func (k *Kubernetes) waitReady(ctx context.Context, ref string) error {
-	ctx, cancel := context.WithTimeout(ctx, k.cfg.StartTimeout)
+//
+// Com a conferência do login, só vale o pod que nasceu dela. O StatefulSet não troca sozinho um
+// que está parado numa conferência antiga: por isso ele é apagado aqui.
+func (k *Kubernetes) waitReady(ctx context.Context, ref string, born birth) error {
+	limit := k.cfg.StartTimeout
+	if born.check != nil {
+		limit += k.loginCheck
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	noRoom := ""
 	err := k.waitFor(ctx, "a sandbox iniciar", func() (bool, error) {
 		var pod podStatus
 		err := k.do(ctx, http.MethodGet, k.core("pods", ref+"-0"), nil, &pod)
 		if errors.Is(err, ErrNotFound) {
-			return false, nil
+			return false, k.deniedNow(ctx, born)
 		}
 		if err != nil {
 			return false, err
@@ -652,6 +686,18 @@ func (k *Kubernetes) waitReady(ctx context.Context, ref string) error {
 		noRoom = ""
 		if pod.Metadata.DeletionTimestamp != "" {
 			return false, nil // é o anterior, que ainda está saindo
+		}
+		if born.check != nil {
+			if pod.Metadata.Annotations[loginCheckStamp] != born.check.stamp {
+				err := k.do(ctx, http.MethodDelete, k.core("pods", ref+"-0"), nil, nil)
+				if errors.Is(err, ErrNotFound) {
+					err = nil
+				}
+				return false, err
+			}
+			if err := pod.loginProblem(); err != nil {
+				return false, err
+			}
 		}
 		for _, c := range pod.Status.Conditions {
 			if c.Type == "PodScheduled" && c.Reason == "Unschedulable" {
@@ -713,6 +759,12 @@ func (k *Kubernetes) resize(ctx context.Context, ref string, size Size) error {
 }
 
 func (k *Kubernetes) Start(ctx context.Context, ref string, size Size) error {
+	return k.start(ctx, ref, size, nil)
+}
+
+// start liga a sandbox com a conferência do login, ou, com nil, sem nenhuma. A que é recusada
+// fica parada, e o disco do Docker, que sairia com o StatefulSet, continua lá.
+func (k *Kubernetes) start(ctx context.Context, ref string, size Size, check *LoginCheck) error {
 	if size != (Size{}) {
 		if err := k.resize(ctx, ref, size); err != nil {
 			return fmt.Errorf("mudando os recursos da sandbox: %w", err)
@@ -723,11 +775,24 @@ func (k *Kubernetes) Start(ctx context.Context, ref string, size Size) error {
 	if err != nil {
 		return err
 	}
+	var set setState
+	if err := k.do(ctx, http.MethodGet, k.statefulSet(ref), nil, &set); err != nil {
+		return err
+	}
+	born := birth{uid: set.Metadata.UID}
+	if set.hasLogin() {
+		born.check = check.stamped()
+	}
+	if err := k.patchLoginCheck(ctx, ref, set, born.check); err != nil {
+		return err
+	}
+	born.denied, _ = k.denials(ctx, born.uid)
 	template := object{"spec": object{"hostAliases": aliases}}
 	if err := k.patchSet(ctx, ref, object{"replicas": 1, "template": template}); err != nil {
 		return err
 	}
-	return k.waitReady(ctx, ref)
+	_, err = k.settle(ctx, ref, true, k.waitReady(ctx, ref, born))
+	return err
 }
 
 // Stop encerra o pod com SIGTERM e espera: o agentd usa esse tempo para salvar o WIP.
@@ -735,12 +800,16 @@ func (k *Kubernetes) Stop(ctx context.Context, ref string) error {
 	if err := k.patchSet(ctx, ref, object{"replicas": 0}); err != nil {
 		return err
 	}
-	return k.waitGone(ctx, ref+"-0")
+	if err := k.waitGone(ctx, ref+"-0"); err != nil {
+		return err
+	}
+	k.uncheck(ctx, ref)
+	return nil
 }
 
 // Delete remove o StatefulSet e o Secret; só volta quando o pod liberou os volumes.
 func (k *Kubernetes) Delete(ctx context.Context, ref string) error {
-	secretErr := k.do(ctx, http.MethodDelete, k.core("secrets", ref), nil, nil)
+	secretErr := cmp.Or(k.dropLoginSecret(ctx, ref), k.do(ctx, http.MethodDelete, k.core("secrets", ref), nil, nil))
 	if err := k.do(ctx, http.MethodDelete, k.statefulSet(ref), object{"propagationPolicy": "Background"}, nil); err != nil {
 		return err
 	}
@@ -936,6 +1005,13 @@ func (k *Kubernetes) snapshots(name string) string {
 	return "/apis/snapshot.storage.k8s.io/v1/namespaces/" + url.PathEscape(k.cfg.Namespace) + "/volumesnapshots" + suffix(name)
 }
 
+func helperResources() object {
+	return object{
+		"requests": object{"cpu": "100m", "memory": "64Mi"},
+		"limits":   object{"cpu": "1", "memory": "512Mi"},
+	}
+}
+
 // runHelper roda um script num pod temporário com os volumes em /from (somente
 // leitura) e /to, se houver. Sem o rótulo de sandbox, a política de rede o deixa isolado.
 func (k *Kubernetes) runHelper(ctx context.Context, image, script, from, to string) (int, error) {
@@ -955,10 +1031,7 @@ func (k *Kubernetes) runHelperOutput(ctx context.Context, image, script, from, t
 		"name": "helper", "image": image, "imagePullPolicy": "IfNotPresent",
 		"command":      []string{"sh", "-c", script},
 		"volumeMounts": mounts,
-		"resources": object{
-			"requests": object{"cpu": "100m", "memory": "64Mi"},
-			"limits":   object{"cpu": "1", "memory": "512Mi"},
-		},
+		"resources":    helperResources(),
 	}, volumes)
 	pod["restartPolicy"] = "Never"
 	pod["activeDeadlineSeconds"] = helperTimeoutSec

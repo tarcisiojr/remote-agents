@@ -47,6 +47,44 @@ type fakeKube struct {
 	// node é onde as sandboxes caem, e slotNode, onde estão os pods das vagas prontas; vazio,
 	// eles ainda não têm um.
 	node, slotNode string
+	// login é como termina a conferência do login no pod da sandbox; nil, ela aprova sem login.
+	login map[string]any
+	// denied é a mensagem da política que recusa os pods das sandboxes.
+	denied string
+}
+
+// loginExit é a conferência que terminou assim.
+func loginExit(code int, message string) map[string]any {
+	return map[string]any{"state": map[string]any{"terminated": map[string]any{"exitCode": code, "message": message}}}
+}
+
+// approved diz se a conferência deixa o agente ligar.
+func (f *fakeKube) loginStatus() (status map[string]any, approved bool) {
+	status = maps.Clone(f.login)
+	if status == nil {
+		status = loginExit(0, "[]")
+	}
+	status["name"] = loginCheckName
+	state, _ := status["state"].(map[string]any)
+	end, _ := state["terminated"].(map[string]any)
+	return status, end != nil && end["exitCode"] == 0
+}
+
+// mergeLogin aplica o strategic merge da conferência, a única lista que o provider junta assim.
+func mergeLogin(set, body map[string]any) {
+	patch, _ := body["spec"].(map[string]any)["template"].(map[string]any)
+	list, _ := patch["spec"].(map[string]any)["initContainers"].([]any)
+	template, _ := set["spec"].(map[string]any)["template"].(map[string]any)
+	if len(list) == 0 || template == nil {
+		return
+	}
+	pod, meta := template["spec"].(map[string]any), template["metadata"].(map[string]any)
+	if list[0].(map[string]any)["$patch"] == "delete" {
+		delete(pod, "initContainers")
+		delete(meta, "annotations")
+		return
+	}
+	pod["initContainers"], meta["annotations"] = list, patch["metadata"].(map[string]any)["annotations"]
 }
 
 func (f *fakeKube) reply(w http.ResponseWriter, status int, v any) {
@@ -71,8 +109,9 @@ func (f *fakeKube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body map[string]any
-	if data, _ := io.ReadAll(r.Body); len(data) > 0 {
-		_ = json.Unmarshal(data, &body)
+	raw, _ := io.ReadAll(r.Body)
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &body)
 	}
 	if r.Method == http.MethodGet && (path == "statefulsets" || path == "pods") {
 		items := []any{}
@@ -117,6 +156,9 @@ func (f *fakeKube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if name, ok := strings.CutPrefix(path, "pods/"); ok {
 			body["metadata"].(map[string]any)["uid"] = "uid-" + name[:min(len(name), len("ra-helper"))]
 		}
+		if name, ok := strings.CutPrefix(path, "statefulsets/"); ok {
+			body["metadata"].(map[string]any)["uid"] = "uid-set-" + name
+		}
 		if f.created != nil {
 			f.created(body)
 		}
@@ -125,7 +167,12 @@ func (f *fakeKube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case http.MethodPatch:
 		if r.Header.Get("Content-Type") == "application/strategic-merge-patch+json" {
-			f.resized = body
+			if exists {
+				mergeLogin(obj, body)
+			}
+			if !strings.Contains(string(raw), `"initContainers"`) {
+				f.resized = body
+			}
 			break
 		}
 		f.patched = body
@@ -208,11 +255,23 @@ func (f *fakeKube) sync() {
 			if f.waiting != "" {
 				status["state"] = map[string]any{"waiting": map[string]any{"reason": f.waiting, "message": "detalhe"}}
 			}
-			f.objects["pods/"+set+"-0"] = map[string]any{
-				"metadata": map[string]any{"uid": "uid-" + set},
-				"spec":     podOn(template["spec"], f.node),
-				"status":   map[string]any{"containerStatuses": []any{status}},
+			if f.denied != "" {
+				delete(f.objects, "pods/"+set+"-0")
+				f.events = []map[string]any{{"metadata": map[string]any{"uid": "recusa"}, "involvedObject": map[string]any{"uid": "uid-set-" + set},
+					"reason": "FailedCreate", "message": f.denied, "count": len(f.calls)}}
+				continue
 			}
+			pod := podOn(template["spec"], f.node)
+			meta, podState := map[string]any{"uid": "uid-" + set}, map[string]any{"containerStatuses": []any{status}}
+			if pod["initContainers"] != nil {
+				meta["annotations"] = template["metadata"].(map[string]any)["annotations"]
+				login, approved := f.loginStatus()
+				podState["initContainerStatuses"] = []any{login}
+				if !approved {
+					status["ready"], status["state"] = false, map[string]any{"waiting": map[string]any{"reason": "PodInitializing"}}
+				}
+			}
+			f.objects["pods/"+set+"-0"] = map[string]any{"metadata": meta, "spec": pod, "status": podState}
 			if f.leaving {
 				f.objects["pods/"+set+"-0"]["metadata"] = map[string]any{"deletionTimestamp": "2026-01-02T03:04:05Z"}
 			}

@@ -277,14 +277,14 @@ func (k *Kubernetes) createOnSlot(ctx context.Context, spec Spec, aliases []obje
 	// Nada abaixo pode tocar nos discos de uma sandbox que já existe.
 	ref, err := k.Find(ctx, spec.SandboxID)
 	if err == nil { // uma queda não deixou guardar a referência
-		return ref, k.Start(ctx, ref, spec.size())
+		return ref, k.start(ctx, ref, spec.size(), spec.LoginCheck)
 	}
 	if !errors.Is(err, ErrNotFound) {
 		return "", err
 	}
-	landed := false
+	landed, born := false, birth{}
 	if spec.FitsSlot() {
-		ref, landed, err = k.launchOnSlot(ctx, spec, aliases)
+		ref, born, landed, err = k.launchOnSlot(ctx, spec, aliases)
 	}
 	if !landed {
 		if ctx.Err() != nil {
@@ -296,25 +296,26 @@ func (k *Kubernetes) createOnSlot(ctx context.Context, spec Spec, aliases []obje
 	if err := k.dropSlotPod(ctx, spec.SandboxID, slotDisk, nil); err != nil {
 		slog.WarnContext(ctx, "o disco da vaga pronta não foi solto", "sandbox", spec.SandboxID, "erro", err)
 	}
-	return ref, k.waitReady(ctx, ref)
+	// Daqui em diante, a falha é da sandbox, e não da vaga.
+	return k.settle(ctx, ref, false, k.waitReady(ctx, ref, born))
 }
 
 // launchOnSlot troca o lugar pela sandbox e diz se ela caiu no nó da vaga. A referência vem vazia
 // se ela não chegou a ser criada.
-func (k *Kubernetes) launchOnSlot(ctx context.Context, spec Spec, aliases []object) (ref string, landed bool, err error) {
+func (k *Kubernetes) launchOnSlot(ctx context.Context, spec Spec, aliases []object) (ref string, born birth, landed bool, err error) {
 	if err := k.vacate(ctx, spec.SandboxID); err != nil {
 		slog.WarnContext(ctx, "o lugar da vaga pronta não ficou livre", "sandbox", spec.SandboxID, "erro", err)
 	}
 	for _, volume := range []string{spec.WorkspaceVolume, spec.HomeVolume} {
 		if _, _, err := k.claim(ctx, volume); err != nil {
-			return "", false, err
+			return "", born, false, err
 		}
 	}
-	if ref, err = k.launch(ctx, spec, aliases); err != nil {
-		return "", false, err
+	if ref, born, err = k.launch(ctx, spec, aliases); err != nil {
+		return "", born, false, err
 	}
 	landed, err = k.landed(ctx, ref, spec.SlotNode)
-	return ref, landed, err
+	return ref, born, landed, err
 }
 
 // vacate solta o lugar. Que ele demore a sair não impede nada: a sandbox tenta assim mesmo.
@@ -368,7 +369,7 @@ func (k *Kubernetes) undoMissed(ctx context.Context, ref string, spec Spec) (str
 		return ref, failed(err)
 	}
 	// O pod tem 30 segundos para encerrar, mas não há nada a salvar nele.
-	err := cmp.Or(gone(k.core("secrets", ref), nil), gone(k.core("pods", ref+"-0"), object{"gracePeriodSeconds": 0}))
+	err := cmp.Or(gone(k.core("secrets", ref), nil), k.dropLoginSecret(ctx, ref), gone(k.core("pods", ref+"-0"), object{"gracePeriodSeconds": 0}))
 	if err == nil {
 		err = k.waitGone(ctx, ref+"-0")
 	}

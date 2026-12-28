@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -451,7 +452,7 @@ func (s *Service) provision(ctx context.Context, user User, sb Sandbox, bp Bluep
 	start := time.Now()
 	spec, err := s.newSpec(ctx, user, sb, bp)
 	if err == nil && spec.LoginVolume != "" {
-		err = s.checkLogins(ctx, sb)
+		spec.LoginCheck, err = s.guardLogins(ctx, sb)
 	}
 	var base RepoBase
 	known, fresh := false, false
@@ -467,12 +468,12 @@ func (s *Service) provision(ctx context.Context, user User, sb Sandbox, bp Bluep
 	var ref string
 	if err == nil {
 		s.reserveResources(ctx, sb.ID, spec.CPUs, spec.MemoryMB)
-		ref, err = s.create(ctx, spec)
+		ref, err = s.createChecked(ctx, sb, spec)
 	}
 	s.measure(StateProvisioning, start, err)
 	s.finish(ctx, sb.ID, StateProvisioning, ref, err)
 	switch {
-	case err != nil && known:
+	case err != nil && known && !refusedByLogin(err):
 		// Na dúvida, a próxima tentativa clona de novo.
 		ctx, cancel := ending(ctx)
 		defer cancel()
@@ -851,14 +852,17 @@ func (s *Service) Resume(ctx context.Context, user User, id string) (Sandbox, er
 		return nil
 	}
 	return s.changeState(ctx, user, id, EventResume, ResumeSandbox, "sandbox.resume", enter, func(ctx context.Context, sb Sandbox) (done outcome, err error) {
-		var login error // a recusa pelo login dos agentes
 		defer func() {
+			// Recusada depois de o ambiente sair, ela não volta a ser só uma suspensa.
+			_, lost := errors.AsType[*LossError](err)
+			login := !lost && refusedByLogin(err)
 			err = keepLoss(sb, err)
 			_, image := errors.AsType[*ImageError](err)
-			done.refused = sb.State == StateSuspended && (image || login != nil)
+			done.refused = sb.State == StateSuspended && (image || login)
 		}()
-		if login = s.checkLogins(ctx, sb); login != nil {
-			return outcome{}, login
+		check, err := s.guardLogins(ctx, sb)
+		if err != nil {
+			return outcome{}, err
 		}
 		bp, err := s.blueprints.ByID(ctx, sb.Blueprint)
 		if sb.ProviderRef == "" {
@@ -874,7 +878,8 @@ func (s *Service) Resume(ctx context.Context, user User, id string) (Sandbox, er
 				return outcome{}, err
 			}
 			s.reserveResources(ctx, sb.ID, spec.CPUs, spec.MemoryMB)
-			ref, err := s.create(ctx, spec)
+			spec.LoginCheck = check
+			ref, err := s.createChecked(ctx, sb, spec)
 			return outcome{ref: ref}, err
 		}
 		var size provider.Size
@@ -894,9 +899,9 @@ func (s *Service) Resume(ctx context.Context, user User, id string) (Sandbox, er
 			return outcome{}, err
 		}
 		if lost {
-			return s.replace(ctx, user, owner, sb)
+			return s.replace(ctx, user, owner, sb, check)
 		}
-		return s.turnOn(ctx, user, owner, sb, size)
+		return s.turnOn(ctx, user, owner, sb, size, check)
 	})
 }
 
@@ -1013,8 +1018,14 @@ func (s *Service) Reconcile(ctx context.Context) error {
 				running, _ = s.prov.Running(ctx, ref)
 			}
 		}
-		state, msg := StateFailed, "operação interrompida; tente retomar"
-		msg = keepLoss(sb, errors.New(msg)).Error()
+		interrupted := errors.New("operação interrompida; tente retomar")
+		if live := cmp.Or(ref, sb.ProviderRef); live != "" && (sb.State == StateProvisioning || sb.State == StateResuming) {
+			// O pod pode ter aprovado o login antes de a plataforma dar a palavra dela.
+			if running, err = s.settleInterrupted(ctx, sb, live, running); err != nil {
+				interrupted = err
+			}
+		}
+		state, msg := StateFailed, keepLoss(sb, interrupted).Error()
 		switch {
 		case running:
 			state, msg = StateRunning, startedNote(sb)

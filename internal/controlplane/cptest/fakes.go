@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"remote-agents/internal/agentlogin"
 	cp "remote-agents/internal/controlplane"
 	"remote-agents/internal/controlplane/memstore"
 	"remote-agents/internal/controlplane/provider"
@@ -40,6 +41,73 @@ type Provider struct {
 	Reachable []provider.Endpoint
 	// Logins são os guardados em cada volume; ver SetLogin.
 	Logins map[string][]protocol.SavedLogin
+	// Checks faz dele um provider que confere o login no pod da sandbox, como o Kubernetes.
+	Checks bool
+	// Checked é o que a conferência de cada container leu, e Started, os agentes que ligaram.
+	Checked map[string][]protocol.SavedLogin
+	Started []string
+}
+
+// ChecksLogins é Checks.
+func (f *Provider) ChecksLogins() bool { return f.Checks }
+
+// check confere como o agentd faria no pod: com a mesma regra e o login guardado agora.
+func (f *Provider) check(ref, volume string, check *provider.LoginCheck) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.Checked, ref)
+	if check != nil && volume != "" {
+		trusts, err := agentlogin.Decode(check.Known)
+		if err = cmp.Or(err, f.Fail["check"]); err != nil {
+			return fmt.Errorf("%w: %w", provider.ErrLoginUnread, err)
+		}
+		if f.Checked == nil {
+			f.Checked = map[string][]protocol.SavedLogin{}
+		}
+		if logins := f.Logins[volume]; !trusts.Allows(logins) {
+			return &provider.LoginRefusedError{Logins: logins}
+		}
+		f.Checked[ref] = slices.Clone(f.Logins[volume])
+	}
+	f.Started = append(f.Started, ref)
+	return nil
+}
+
+// StartChecked é Start com a conferência. O volume é o da Spec com que ela foi criada.
+func (f *Provider) StartChecked(ctx context.Context, ref string, size provider.Size, check provider.LoginCheck) error {
+	if err := f.missing(ref); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	i := slices.IndexFunc(f.Specs, func(s provider.Spec) bool { return f.Named[s.SandboxID] == ref })
+	f.mu.Unlock()
+	if err := f.check(ref, f.Specs[i].LoginVolume, &check); err != nil {
+		return err
+	}
+	return f.Start(ctx, ref, size)
+}
+
+// CheckedLogins devolve Checked.
+func (f *Provider) CheckedLogins(_ context.Context, ref string) ([]protocol.SavedLogin, bool, error) {
+	if err := f.Record("checked " + ref); err != nil {
+		return nil, true, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	logins, checked := f.Checked[ref]
+	return logins, checked, nil
+}
+
+// Withdraw desliga o container; sem keep, ele deixa de existir.
+func (f *Provider) Withdraw(_ context.Context, ref string, keep bool) error {
+	if err := f.Record(fmt.Sprintf("withdraw %s keep=%v", ref, keep)); err != nil {
+		return err
+	}
+	f.setUp(ref, false)
+	if !keep {
+		f.Remove(ref)
+	}
+	return nil
 }
 
 // Endpoints devolve Reachable.
@@ -97,9 +165,13 @@ func (f *Provider) Create(_ context.Context, s provider.Spec) (string, error) {
 		}
 	}
 	ref := "ref-" + s.SandboxID
+	if err := f.check(ref, s.LoginVolume, s.LoginCheck); err != nil {
+		return "", err
+	}
 	f.setUp(ref, true)
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	delete(f.Gone, ref)
 	f.Specs, f.Named[s.SandboxID] = append(f.Specs, s), ref
 	return ref, nil
 }
@@ -132,6 +204,9 @@ func (f *Provider) Recreate(_ context.Context, s provider.Spec) (string, error) 
 		return "", provider.ErrVolumeMissing
 	}
 	ref := "ref2-" + s.SandboxID
+	if err := f.check(ref, s.LoginVolume, s.LoginCheck); err != nil {
+		return "", err
+	}
 	f.setUp(ref, true)
 	f.mu.Lock()
 	defer f.mu.Unlock()

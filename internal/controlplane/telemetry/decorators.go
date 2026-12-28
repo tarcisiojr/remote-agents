@@ -88,6 +88,9 @@ func (p *prov) done(operation string, err error) error {
 			result = resultRefused
 		}
 	}
+	if _, refused := errors.AsType[*provider.LoginRefusedError](err); refused {
+		result = resultRefused
+	}
 	p.t.providers.Inc(operation, result)
 	return &providerError{err}
 }
@@ -160,6 +163,25 @@ func (p *prov) SavedLogins(ctx context.Context, image, volume string) ([]protoco
 
 func (p *prov) EraseLogin(ctx context.Context, image, volume string, login protocol.SavedLogin) error {
 	return p.done("erase_login", p.inner.EraseLogin(ctx, image, volume, login))
+}
+
+// ChecksLogins é falso se o provider não confere o login no pod da sandbox.
+func (p *prov) ChecksLogins() bool {
+	checker, ok := p.inner.(provider.LoginChecker)
+	return ok && checker.ChecksLogins()
+}
+
+func (p *prov) StartChecked(ctx context.Context, ref string, size provider.Size, check provider.LoginCheck) error {
+	return p.done("start", p.inner.(provider.LoginChecker).StartChecked(ctx, ref, size, check))
+}
+
+func (p *prov) CheckedLogins(ctx context.Context, ref string) ([]protocol.SavedLogin, bool, error) {
+	logins, checked, err := p.inner.(provider.LoginChecker).CheckedLogins(ctx, ref)
+	return logins, checked, p.done("checked_logins", err)
+}
+
+func (p *prov) Withdraw(ctx context.Context, ref string, keep bool) error {
+	return p.done("withdraw", p.inner.(provider.LoginChecker).Withdraw(ctx, ref, keep))
 }
 
 // Endpoints diz de quem é cada endereço, se o provider souber.

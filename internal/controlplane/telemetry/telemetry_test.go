@@ -124,6 +124,37 @@ func TestProviderDizDeQuemEOEndereco(t *testing.T) {
 	}
 }
 
+func TestProviderQueConfereOLoginNoPod(t *testing.T) {
+	f, ctx := setup(), context.Background()
+	if f.Provider(plainProvider{cptest.NewProvider()}).(provider.LoginChecker).ChecksLogins() {
+		t.Fatal("o original não confere")
+	}
+	fake := cptest.NewProvider()
+	fake.Checks = true
+	p := f.Provider(fake)
+	c := p.(provider.LoginChecker)
+	check := provider.LoginCheck{Known: `{"claude":{"accounts":["org-a"],"known":true}}`}
+	fake.SetLogin("ana", "claude", "org-a")
+	spec := provider.Spec{SandboxID: "sbx-1", LoginVolume: cp.LoginVolume("ana"), LoginCheck: &check}
+	ref, err := p.Create(ctx, spec)
+	if err != nil || !c.ChecksLogins() {
+		t.Fatal(err)
+	}
+	if logins, checked, err := c.CheckedLogins(ctx, ref); err != nil || !checked || len(logins) != 1 {
+		t.Errorf("%v %v %v", logins, checked, err)
+	}
+	fake.SetLogin("ana", "claude", "org-b")
+	if _, ok := errors.AsType[*provider.LoginRefusedError](c.StartChecked(ctx, ref, provider.Size{}, check)); !ok {
+		t.Error("a recusa passa inteira")
+	}
+	if err := c.Withdraw(ctx, ref, true); err != nil {
+		t.Error(err)
+	}
+	// Uma troca de conta não é uma falha do provider.
+	f.has(t, `provider_requests_total{operation="start",result="refused"} 1`, `provider_requests_total{operation="checked_logins",result="ok"} 1`,
+		`provider_requests_total{operation="withdraw",result="ok"} 1`)
+}
+
 // plainProvider só tem o que todo provider tem.
 type plainProvider struct{ provider.Provider }
 

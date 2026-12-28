@@ -276,13 +276,16 @@ func keepLoss(sb Sandbox, err error) error {
 }
 
 // turnOn liga a sandbox que já existiu ou, se ela sumiu, a refaz.
-func (s *Service) turnOn(ctx context.Context, user, owner User, sb Sandbox, size provider.Size) (outcome, error) {
-	err := s.prov.Start(ctx, sb.ProviderRef, size)
+func (s *Service) turnOn(ctx context.Context, user, owner User, sb Sandbox, size provider.Size, check *provider.LoginCheck) (outcome, error) {
+	err := s.start(ctx, sb, size, check)
+	if refusedByLogin(err) {
+		return outcome{}, err
+	}
 	if err == nil {
 		return outcome{note: startedNote(sb)}, nil
 	}
 	if errors.Is(err, provider.ErrNotFound) && s.gone(ctx, sb) {
-		return s.recreate(ctx, user, owner, sb)
+		return s.remake(ctx, user, owner, sb, false, "", check)
 	}
 	// No Kubernetes, o StatefulSet pode ter ficado sem os volumes dele: o pod
 	// espera por eles até o prazo acabar.
@@ -294,27 +297,31 @@ func (s *Service) turnOn(ctx context.Context, user, owner User, sb Sandbox, size
 		return outcome{}, s.withReplaced(ctx, sb, newLossError(sb, loss, nil))
 	case lossErr == nil && loss == LossHome:
 		// A credencial de agora foi com a home, e a do container é a primeira.
-		return s.remake(ctx, user, owner, sb, true, "")
+		return s.remake(ctx, user, owner, sb, true, "", check)
 	}
 	return outcome{}, err
 }
 
-// recreate refaz a sandbox sobre os volumes que ficaram, com o blueprint, os
-// recursos e os segredos de agora. user é quem pediu, e owner, o dono.
-func (s *Service) recreate(ctx context.Context, user, owner User, sb Sandbox) (outcome, error) {
-	return s.remake(ctx, user, owner, sb, false, "")
+// start religa a sandbox, com a conferência do login se check não é nil.
+func (s *Service) start(ctx context.Context, sb Sandbox, size provider.Size, check *provider.LoginCheck) error {
+	if check == nil {
+		return s.prov.Start(ctx, sb.ProviderRef, size)
+	}
+	_, err := s.loginVerdict(ctx, sb, sb.ProviderRef, true, s.loginChecker().StartChecked(ctx, sb.ProviderRef, size, *check))
+	return err
 }
 
 // replace refaz a sandbox cujo container não consegue mais entrar na
 // plataforma: o que ele tem no ambiente não serve, e só outro recebe credencial
 // nova. O container só sai depois de se saber que dá para refazê-lo.
-func (s *Service) replace(ctx context.Context, user, owner User, sb Sandbox) (outcome, error) {
-	return s.remake(ctx, user, owner, sb, true, replacedNote)
+func (s *Service) replace(ctx context.Context, user, owner User, sb Sandbox, check *provider.LoginCheck) (outcome, error) {
+	return s.remake(ctx, user, owner, sb, true, replacedNote, check)
 }
 
-// remake é a recriação. discard retira antes o container que existe, e why é o
+// remake é a recriação sobre os volumes que ficaram, com o blueprint, os recursos e os segredos
+// de agora. user é quem pediu, e owner, o dono. discard retira antes o container que existe, e why é o
 // motivo, para a pessoa, se não foi uma perda.
-func (s *Service) remake(ctx context.Context, user, owner User, sb Sandbox, discard bool, why string) (outcome, error) {
+func (s *Service) remake(ctx context.Context, user, owner User, sb Sandbox, discard bool, why string, check *provider.LoginCheck) (outcome, error) {
 	loss, err := s.findLoss(ctx, sb)
 	if err != nil {
 		return outcome{}, fmt.Errorf("%w: %w", errUnknownLoss, err)
@@ -360,7 +367,13 @@ func (s *Service) remake(ctx context.Context, user, owner User, sb Sandbox, disc
 		}
 	}
 	s.reserveResources(ctx, sb.ID, spec.CPUs, spec.MemoryMB)
+	if spec.LoginVolume != "" {
+		spec.LoginCheck = check
+	}
 	ref, err := s.recordDocker(ctx, spec, func() (string, error) { return s.prov.Recreate(ctx, spec) })
+	if spec.LoginCheck != nil {
+		ref, err = s.loginVerdict(ctx, sb, ref, false, err)
+	}
 	if errors.Is(err, provider.ErrVolumeMissing) { // sumiu depois da conferência
 		return outcome{}, s.withReplaced(ctx, sb, noWorkspace)
 	}

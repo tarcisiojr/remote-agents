@@ -85,6 +85,8 @@ type Spec struct {
 	// do usuário, para ele entrar uma vez só. Vazio, a sandbox fica sem ele.
 	LoginVolume string
 	LoginMount  string
+	// LoginCheck só vale nos providers que são LoginChecker; nil, o login não é conferido no pod.
+	LoginCheck *LoginCheck
 	// TemplateVolume, se definido, é copiado para o workspace na criação
 	// (blueprint configurado).
 	TemplateVolume string

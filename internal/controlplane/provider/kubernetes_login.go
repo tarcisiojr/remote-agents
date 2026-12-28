@@ -140,10 +140,13 @@ func (k *Kubernetes) loginOwner(ctx context.Context, volume string) (owner strin
 	return claim.Metadata.Labels[labelPrefix+"owner"], err == nil, err
 }
 
-// StartBudget é o máximo que conferir o login e iniciar a sandbox gastam, com esse prazo de
-// início e uma vaga pronta em que ela não coube. Precisa caber no da operação inteira, que é de quem chama o provider.
+// StartBudget é o máximo que uma sandbox leva para ligar, com esse prazo de início. Criar pode
+// perder uma vaga pronta e confere o login no próprio pod; a troca de sandbox não usa vagas e
+// confere num pod auxiliar. Precisa caber no prazo da operação inteira, que é de quem chama.
 func StartBudget(start time.Duration) time.Duration {
-	return NewKubernetes(KubernetesConfig{StartTimeout: start}, nil).loginsWait() + slotVacated + slotPlaced + slotUndone + start
+	k := NewKubernetes(KubernetesConfig{StartTimeout: start}, nil)
+	create := k.slotVacated + k.slotPlaced + k.slotUndone + start + k.loginCheck + loginWithdrawn
+	return max(create, k.loginsWait()+start)
 }
 
 // loginsWait é quanto o pod auxiliar espera. Ele também pode ser o primeiro num nó recém

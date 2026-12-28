@@ -27,6 +27,8 @@ const (
 	foundUp      finding = ""
 	foundGone    finding = "gone"
 	foundStopped finding = "stopped"
+	// foundRefused é a que o cluster refez, e o login guardado não deixou ligar.
+	foundRefused finding = "refused"
 )
 
 // absence é uma sandbox sem conexão.
@@ -158,8 +160,8 @@ func (c *LostCheck) Round(ctx context.Context) error {
 			default:
 				isMissing = false
 				present = append(present, sb)
-				if found == foundStopped && confirmed {
-					if err = c.s.stoppedOutside(ctx, sb, seen.outage); err == nil {
+				if found != foundUp && confirmed {
+					if err = c.s.stoppedOutside(ctx, sb, seen.outage, found == foundRefused); err == nil {
 						continue
 					}
 				}
@@ -291,6 +293,11 @@ func (c *LostCheck) ask(ctx context.Context, sb Sandbox) (finding, error) {
 	case stopped:
 		return foundStopped, nil
 	}
+	if refused, err := c.s.refusedOutside(ctx, sb); err != nil {
+		return foundUp, err
+	} else if refused {
+		return foundRefused, nil
+	}
 	return foundUp, nil
 }
 
@@ -315,8 +322,13 @@ func (s *Service) lose(ctx context.Context, sb Sandbox, loss Loss, outage bool) 
 
 // stoppedOutside passa a suspensa a sandbox desligada por fora. Passa por
 // suspending, como quem suspende: ninguém perguntou pelo trabalho não enviado, e
-// é lá que ele fica como "não se sabe".
-func (s *Service) stoppedOutside(ctx context.Context, sb Sandbox, outage bool) error {
+// é lá que ele fica como "não se sabe". refused é a que o cluster tenta religar sem poder: ela é
+// desligada antes, e a pessoa lê por quê.
+func (s *Service) stoppedOutside(ctx context.Context, sb Sandbox, outage, refused bool) error {
+	note := ""
+	if refused {
+		note = recreatedNote
+	}
 	changed, err := s.ifUnchanged(ctx, sb, func() error {
 		if err := s.endAtLastBeat(ctx, sb, outage); err != nil {
 			return err
@@ -324,7 +336,12 @@ func (s *Service) stoppedOutside(ctx context.Context, sb Sandbox, outage bool) e
 		if err := s.store.UpdateSandbox(ctx, sb.ID, sb.State, StateSuspending, "", ""); err != nil {
 			return err
 		}
-		return s.store.UpdateSandbox(ctx, sb.ID, StateSuspending, StateSuspended, "", "")
+		if refused {
+			if err := s.loginChecker().Withdraw(ctx, sb.ProviderRef, true); err != nil {
+				s.log.WarnContext(ctx, "a sandbox recusada pelo login não foi desligada; retomar a troca", "sandbox", sb.ID, "erro", err)
+			}
+		}
+		return s.store.UpdateSandbox(ctx, sb.ID, StateSuspending, StateSuspended, "", note)
 	})
 	if changed {
 		s.Decided(ctx, DecisionStopped, "sandbox.stopped_outside", sb.ID, "")
